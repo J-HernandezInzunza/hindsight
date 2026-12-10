@@ -1,0 +1,86 @@
+# Transcript format
+
+Claude Code's transcript format is **internal and undocumented**. Everything here was learned by
+reading transcripts written by Claude Code 2.1.x (late 2026), and may change in any release.
+
+hindsight keeps all of this knowledge in one module, `src/parse.mjs`, tested against synthetic fixtures
+for every case below. When the format changes, that module and its fixtures are the only things to update.
+
+## Location
+
+`<config dir>/projects/<project key>/<session id>.jsonl`
+
+- Config dir: `$CLAUDE_CONFIG_DIR`, else `~/.claude`.
+- Project key: derived from the session's working directory (`/Users/me/Projects/app` becomes
+  `-Users-me-Projects-app`). Use the `cwd` field inside the file for the real path; don't reverse the key.
+- One JSON object per line. Some lines fail to parse or aren't objects: skip them.
+- Subagent transcripts live in subdirectories of the project directory; hindsight reads only the
+  top-level session files.
+
+## Fields used
+
+| Field / record | Use |
+|---|---|
+| `uuid`, `parentUuid` | The message tree. Used for the active path and rewinds. |
+| `logicalParentUuid` | The parent across a compaction boundary, where `parentUuid` is null. |
+| `isSidechain: true` | Subagent traffic. Not part of the tree or the turn counts. |
+| `type: "user"`, text content | A prompt you typed, unless `isMeta`, `isCompactSummary`, or the text starts with `<` (command and hook wrappers) or `[Request interrupted`. Tool results are `user` lines without a text block. |
+| `type: "assistant"`, `message.content[]` | `tool_use` blocks: edits (`Edit`, `Write`, `MultiEdit`, `NotebookEdit` → `input.file_path`), commits and pushes (`Bash` `input.command` matching `git commit` / `git push`). The last `text` block is Claude's message. |
+| `message.id`, `message.usage.output_tokens` | Output tokens, once per message. |
+| `type: "system"`, `subtype: "compact_boundary"` | A compaction. `compactMetadata` holds `trigger`, `preTokens`, `postTokens`. |
+| `timestamp` | ISO time, UTC. |
+| `gitBranch` | Branch at that line. |
+| `cwd` | Working directory at that line. |
+| `forkedFrom: {sessionId, messageUuid}` | On every line a fork copied from its parent. |
+| `type: "continued-in"`, `continuedInSessionId` | The conversation moved to that session file. |
+| `type: "custom-title"`, `customTitle` | Name set by `/rename`, or by forking (`… (fork)`). Last one wins. |
+| `type: "ai-title"`, `aiTitle` | Generated title. Last one wins. |
+
+Every other record type is known and ignored on purpose; the list is `KNOWN_TYPES` in
+`src/parse.mjs`. A type outside that list produces an `unknown-record` warning.
+
+## Traps
+
+1. **The fork point is the *last* copied line, not the first.** Every copied line carries its own
+   `forkedFrom.messageUuid`. Reading the first one puts every fork at turn 0.
+2. **Turns before a fork point** = prompts on the parent's active path at or before the parent line that
+   the last copied line points to.
+3. **Rewinds leave abandoned turns in the file.** Counting every prompt in file order over-counts. Count
+   only prompts on the **active path**: start at the last `user`/`assistant` line and follow parents to
+   the root.
+4. **Detecting a rewind:** lines off the active path, grouped by their topmost off-path ancestor. The
+   group rejoins the path where the rewind happened. A group with at least one prompt is one rewind.
+5. **A fork can come from turns the parent later rewound.** Its `messageUuid` is then off the parent's
+   active path. Map it to the rewind point on the active path.
+6. **The parent may be gone.** `forkedFrom.sessionId` can name a file that no longer exists. The fork's
+   own copies still give its history.
+7. **Sessions keep growing.** Two reads minutes apart disagree. Read each file once per request and derive
+   everything from that read.
+8. **Fork titles mislead.** A fork's `customTitle` is usually its parent's title plus ` (fork)`, or its
+   first prompt.
+9. **Inherited lines are copies.** Skip copied lines when collecting a session's own turns and events;
+   they belong to the parent.
+10. **One assistant message can span several lines.** Each content block can be its own line, sharing
+    `message.id` and repeating `message.usage`. Count usage once per message id (the largest value).
+11. **A fork that copies nothing can't be detected.** Without a copied line there is no `forkedFrom`.
+    A fork taken before turn 1 is visible only when it copied a line from before the first prompt.
+12. **Compaction cuts the `parentUuid` chain.** The `compact_boundary` line has `parentUuid: null` and
+    `logicalParentUuid` pointing at the line before it, followed by a `user` line with
+    `isCompactSummary: true` that is not a prompt. Following `parentUuid` alone stops at the boundary
+    and loses every turn before it.
+13. **A continuation copies without `forkedFrom`.** After a `continued-in` record, the new session file
+    starts with copies of the old one's messages: same `uuid`s, `sessionId` rewritten, no `forkedFrom`.
+    Recognise them by uuid, or those turns count twice. The copy may cover only part of the old session,
+    and the new file may hold no conversation at all.
+14. **A session can move.** A `relocated` record (`relocatedCwd`) mid-file, often into a git worktree;
+    later lines carry the new `cwd`. The file stays in the original project directory.
+
+## Fixtures
+
+`test/fixtures/` holds a synthetic config dir per case, generated by `scripts/build-fixtures.mjs`
+(`npm run fixtures`). They are invented; no real transcript is in this repository. Cases: simple fork ·
+fork of a fork · several forks at one split · fork before turn 1 · fork with no turns · redo with the
+same prompt · redo with an edited prompt · near miss that is *not* a redo · in-session rewind · fork
+taken from rewound turns · missing parent · subagent lines · malformed lines · unknown record types ·
+one assistant message split across lines · compaction · relocation into a worktree · continuation
+(full copy, partial copy, empty target, missing target) · long prompts.

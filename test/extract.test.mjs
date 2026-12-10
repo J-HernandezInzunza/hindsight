@@ -1,0 +1,383 @@
+// One test per fixture, asserting the exact contract output (index and session detail).
+// Fixtures are built by scripts/build-fixtures.mjs; times there tick one minute per line from 09:00.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createExtractor } from '../src/index.mjs';
+
+const FIXTURES = fileURLToPath(new URL('./fixtures/', import.meta.url));
+const NOW = '2026-12-10T18:00:00.000Z';
+const t = (hhmm) => `2026-01-05T${hhmm}:00.000Z`;
+
+function open(name) {
+  const configDir = path.join(FIXTURES, name);
+  const x = createExtractor({ configDir, now: () => new Date(NOW) });
+  return { configDir, index: x.index(), session: (id) => x.session(id) };
+}
+
+const zero = { commits: 0, pushes: 0, files: 0, outputTokens: 0, rewinds: 0, compactions: 0 };
+const noQuestion = (prompt) => ({ prompt, endsOnQuestion: false, assistantTail: null });
+
+test('simple-fork', () => {
+  const { configDir, index, session } = open('simple-fork');
+  assert.deepEqual(index, {
+    version: 1,
+    generatedAt: NOW,
+    configDir,
+    warnings: [],
+    projects: [{ key: '-fx-simple-fork', cwd: '/fx/simple-fork', lastActive: t('09:16') }],
+    sessions: [
+      {
+        id: 'sf-root',
+        projectKey: '-fx-simple-fork',
+        name: { custom: 'Health check', ai: 'Add health check endpoint', firstPrompt: 'Add a health check endpoint to the API' },
+        parent: null,
+        start: t('09:00'), end: t('09:13'),
+        turnCount: 3,
+        branches: ['main', 'health-check'],
+        cwds: ['/fx/simple-fork'],
+        totals: { commits: 1, pushes: 1, files: 2, outputTokens: 415, rewinds: 0, compactions: 0 },
+        last: noQuestion('Push it to a new branch'),
+      },
+      {
+        id: 'sf-fork',
+        projectKey: '-fx-simple-fork',
+        // The fork-generated "Health check (fork)" is not a user rename.
+        name: { custom: null, ai: 'Add readiness check', firstPrompt: 'Add a readiness check as well' },
+        parent: { id: 'sf-root', kind: 'fork', missing: false, afterTurn: 2, promptAtSplit: 'Yes, add tests', redo: null },
+        start: t('09:14'), end: t('09:16'),
+        turnCount: 1,
+        branches: ['main'],
+        cwds: ['/fx/simple-fork'],
+        totals: { ...zero, files: 1, outputTokens: 90 },
+        last: { prompt: 'Add a readiness check as well', endsOnQuestion: true, assistantTail: 'Done. Should readiness include the database?' },
+      },
+    ],
+  });
+
+  assert.deepEqual(session('sf-root'), {
+    id: 'sf-root',
+    inherited: [],
+    turns: [
+      { turn: 1, ts: t('09:00'), prompt: 'Add a health check endpoint to the API', truncated: false, outputTokens: 160, commits: 0, pushes: 0, files: ['src/server.js'], branchChange: null },
+      { turn: 2, ts: t('09:05'), prompt: 'Yes, add tests', truncated: false, outputTokens: 230, commits: 1, pushes: 0, files: ['test/server.test.js'], branchChange: null },
+      { turn: 3, ts: t('09:11'), prompt: 'Push it to a new branch', truncated: false, outputTokens: 25, commits: 0, pushes: 1, files: [], branchChange: 'health-check' },
+    ],
+    rewinds: [],
+    compactions: [],
+  });
+
+  assert.deepEqual(session('sf-fork'), {
+    id: 'sf-fork',
+    inherited: [
+      { sessionId: 'sf-root', turn: 1, ts: t('09:00'), prompt: 'Add a health check endpoint to the API' },
+      { sessionId: 'sf-root', turn: 2, ts: t('09:05'), prompt: 'Yes, add tests' },
+    ],
+    turns: [
+      { turn: 3, ts: t('09:14'), prompt: 'Add a readiness check as well', truncated: false, outputTokens: 90, commits: 0, pushes: 0, files: ['src/server.js'], branchChange: null },
+    ],
+    rewinds: [],
+    compactions: [],
+  });
+
+  assert.equal(session('no-such-session'), null);
+});
+
+test('sidechain: subagent lines, meta lines, commands, interrupts and tool results are not turns', () => {
+  const { index, session } = open('sidechain');
+  assert.deepEqual(index.sessions, [
+    {
+      id: 'sc-main',
+      projectKey: '-fx-sidechain',
+      name: { custom: null, ai: null, firstPrompt: 'Find all TODO comments' },
+      parent: null,
+      start: t('09:00'), end: t('09:14'),
+      turnCount: 3,
+      branches: ['main'],
+      cwds: ['/fx/sidechain'],
+      totals: { ...zero, outputTokens: 85 },
+      last: noQuestion('Group them by directory instead'),
+    },
+  ]);
+  assert.deepEqual(session('sc-main').turns.map((x) => [x.turn, x.ts, x.prompt, x.outputTokens, x.files]), [
+    [1, t('09:02'), 'Find all TODO comments', 60, []],
+    [2, t('09:08'), 'Group them by file', 10, []],
+    [3, t('09:11'), 'Group them by directory instead', 15, []],
+  ]);
+});
+
+test('malformed-lines: one warning per session, the rest still parses', () => {
+  const { index } = open('malformed-lines');
+  assert.deepEqual(index.warnings, [
+    { sessionId: 'ml-main', code: 'malformed-line', detail: '3 lines, first at line 2' },
+  ]);
+  assert.deepEqual(index.sessions.map((s) => [s.id, s.turnCount, s.totals.outputTokens, s.last.prompt]), [
+    ['ml-main', 1, 50, 'Summarise the README'],
+  ]);
+});
+
+test('unknown-records: one warning per unknown type, none for known types', () => {
+  const { index } = open('unknown-records');
+  assert.deepEqual(index.warnings, [
+    { sessionId: 'ur-main', code: 'unknown-record', detail: 'hologram-sync' },
+    { sessionId: 'ur-main', code: 'unknown-record', detail: 'quantum-note' },
+    { sessionId: 'ur-main', code: 'unknown-record', detail: '(none)' },
+  ]);
+  assert.deepEqual(index.sessions.map((s) => [s.id, s.turnCount, s.totals.outputTokens]), [['ur-main', 1, 40]]);
+});
+
+test('split-assistant-message: tokens count once per message id, the largest value', () => {
+  const { index, session } = open('split-assistant-message');
+  assert.deepEqual(index.sessions[0].totals, { ...zero, commits: 1, files: 2, outputTokens: 345 });
+  assert.deepEqual(session('sm-main').turns, [
+    { turn: 1, ts: t('09:00'), prompt: 'Rename the helper and update its callers', truncated: false, outputTokens: 345, commits: 1, pushes: 0, files: ['src/a.js', 'src/b.js'], branchChange: null },
+  ]);
+});
+
+test('rewind: only active-path turns count; each rewind lists what it discarded', () => {
+  const { index, session } = open('rewind');
+  assert.deepEqual(index.sessions, [
+    {
+      id: 'rw-main',
+      projectKey: '-fx-rewind',
+      name: { custom: null, ai: null, firstPrompt: 'Create a config loader' },
+      parent: null,
+      start: t('09:00'), end: t('09:16'),
+      turnCount: 3,
+      branches: ['main'],
+      cwds: ['/fx/rewind'],
+      // The commit and src/env.js were on discarded turns.
+      totals: { commits: 0, pushes: 0, files: 1, outputTokens: 200, rewinds: 2, compactions: 0 },
+      last: noQuestion('Validate with a schema instead'),
+    },
+  ]);
+  const detail = session('rw-main');
+  assert.deepEqual(detail.turns.map((x) => [x.turn, x.ts, x.prompt, x.outputTokens, x.files]), [
+    [1, t('09:00'), 'Create a config loader', 100, ['src/config.js']],
+    [2, t('09:10'), 'Support JSON and env overrides', 70, ['src/config.js']],
+    [3, t('09:15'), 'Validate with a schema instead', 30, []],
+  ]);
+  assert.deepEqual(detail.rewinds, [
+    {
+      afterTurn: 1,
+      discarded: [{ ts: t('09:03'), prompt: 'Switch it to YAML' }, { ts: t('09:07'), prompt: 'Also support env overrides' }],
+      commits: 1, files: 2,
+    },
+    { afterTurn: 2, discarded: [{ ts: t('09:13'), prompt: 'Add a schema' }], commits: 0, files: 0 },
+  ]);
+});
+
+test('compaction: turns before a boundary still count; each compaction is listed', () => {
+  const { index, session } = open('compaction');
+  assert.deepEqual(index.sessions, [
+    {
+      id: 'cp-main',
+      projectKey: '-fx-compaction',
+      name: { custom: null, ai: null, firstPrompt: 'Plan the data migration' },
+      parent: null,
+      start: t('09:00'), end: t('09:15'),
+      turnCount: 4,
+      branches: ['main'],
+      cwds: ['/fx/compaction'],
+      totals: { commits: 0, pushes: 0, files: 1, outputTokens: 1480, rewinds: 0, compactions: 2 },
+      last: { prompt: 'Now production', endsOnQuestion: true, assistantTail: 'Which time window should I use?' },
+    },
+  ]);
+  const detail = session('cp-main');
+  assert.deepEqual(detail.turns.map((x) => [x.turn, x.prompt, x.outputTokens]), [
+    [1, 'Plan the data migration', 500],
+    [2, 'Write the migration script', 900],
+    [3, 'Run it against staging', 50],
+    [4, 'Now production', 30],
+  ]);
+  assert.deepEqual(detail.rewinds, []);
+  assert.deepEqual(detail.compactions, [
+    { afterTurn: 2, ts: t('09:06'), trigger: 'manual', preTokens: 182000, postTokens: 12400 },
+    { afterTurn: 3, ts: t('09:12'), trigger: 'auto', preTokens: 160000, postTokens: 9000 },
+  ]);
+});
+
+test('fork-of-fork: conversation turn numbers, inherited turns credited to the session that owns them', () => {
+  const { index, session } = open('fork-of-fork');
+  const pick = (s) => [s.id, s.name.custom, s.parent, s.start, s.turnCount, s.last.prompt];
+  assert.deepEqual(index.sessions.map(pick), [
+    ['ff-root', 'CLI design', null, t('09:00'), 3, 'Add a --quiet flag'],
+    ['ff-a', null, { id: 'ff-root', kind: 'fork', missing: false, afterTurn: 2, promptAtSplit: 'Add a --json flag', redo: null }, t('09:06'), 2, 'Write the help text'],
+    ['ff-b', null, { id: 'ff-a', kind: 'fork', missing: false, afterTurn: 3, promptAtSplit: 'Add a --verbose flag instead', redo: null }, t('09:10'), 1, 'Generate a man page'],
+  ]);
+  assert.deepEqual(session('ff-b').inherited, [
+    { sessionId: 'ff-root', turn: 1, ts: t('09:00'), prompt: 'Sketch the CLI interface' },
+    { sessionId: 'ff-root', turn: 2, ts: t('09:02'), prompt: 'Add a --json flag' },
+    { sessionId: 'ff-a', turn: 3, ts: t('09:06'), prompt: 'Add a --verbose flag instead' },
+  ]);
+  assert.deepEqual(session('ff-b').turns.map((x) => [x.turn, x.prompt]), [[4, 'Generate a man page']]);
+  assert.deepEqual(session('ff-a').turns.map((x) => [x.turn, x.prompt]), [[3, 'Add a --verbose flag instead'], [4, 'Write the help text']]);
+});
+
+test('forks-at-one-split: several forks share the split turn', () => {
+  const { index } = open('forks-at-one-split');
+  assert.deepEqual(index.sessions.map((s) => [s.id, s.parent?.afterTurn ?? null, s.parent?.promptAtSplit ?? null, s.parent?.redo ?? null]), [
+    ['ms-root', null, null, null],
+    ['ms-a', 1, 'Draft the onboarding email', null],
+    ['ms-b', 1, 'Draft the onboarding email', null],
+    ['ms-c', 1, 'Draft the onboarding email', null],
+  ]);
+});
+
+test('fork-before-turn-1: a fork that copied only a pre-prompt line splits after turn 0', () => {
+  const { index, session } = open('fork-before-turn-1');
+  assert.deepEqual(index.sessions.find((s) => s.id === 'fb-a').parent,
+    { id: 'fb-root', kind: 'fork', missing: false, afterTurn: 0, promptAtSplit: null, redo: null });
+  assert.deepEqual(session('fb-a').inherited, []);
+  assert.deepEqual(session('fb-a').turns.map((x) => [x.turn, x.prompt]), [[1, 'Set up a monorepo instead']]);
+});
+
+test('fork-no-turns: a fork with no turns of its own', () => {
+  const { index, session } = open('fork-no-turns');
+  assert.deepEqual(index.sessions.map((s) => s.id), ['fn-root', 'fn-a']);
+  assert.deepEqual(index.sessions[1], {
+    id: 'fn-a',
+    projectKey: '-fx-fork-no-turns',
+    name: { custom: null, ai: null, firstPrompt: null },
+    parent: { id: 'fn-root', kind: 'fork', missing: false, afterTurn: 2, promptAtSplit: 'Add an index', redo: null },
+    start: null, end: null,
+    turnCount: 0,
+    branches: [],
+    cwds: [],
+    totals: zero,
+    last: { prompt: null, endsOnQuestion: false, assistantTail: null },
+  });
+  assert.deepEqual(session('fn-a'), {
+    id: 'fn-a',
+    inherited: [
+      { sessionId: 'fn-root', turn: 1, ts: t('09:00'), prompt: 'Profile the slow query' },
+      { sessionId: 'fn-root', turn: 2, ts: t('09:02'), prompt: 'Add an index' },
+    ],
+    turns: [],
+    rewinds: [],
+    compactions: [],
+  });
+});
+
+const redoOf = (index) => Object.fromEntries(index.sessions.filter((s) => s.parent).map((s) => [s.id, s.parent.redo]));
+
+test('redo-same: same prompt after normalizing case and whitespace', () => {
+  const { index } = open('redo-same');
+  assert.deepEqual(redoOf(index), { 'rs-a': 'same' });
+  assert.equal(index.sessions.find((s) => s.id === 'rs-a').parent.promptAtSplit, 'Write a parser for the log format');
+});
+
+test('redo-edited: close by words, or the old prompt is a word-boundary prefix of the new one', () => {
+  const { index } = open('redo-edited');
+  assert.deepEqual(redoOf(index), { 're-a': 'edited', 're-b': 'edited' });
+});
+
+test('near-miss: same long path prefix, different file, is not a redo', () => {
+  const { index } = open('near-miss');
+  assert.deepEqual(redoOf(index), { 'nm-a': null, 'nm-b': null });
+});
+
+test('fork-from-rewound: a fork of rewound turns splits at the rewind point and keeps its copied turns', () => {
+  const { index, session } = open('fork-from-rewound');
+  assert.deepEqual(index.sessions.find((s) => s.id === 'fr-a').parent,
+    { id: 'fr-root', kind: 'fork', missing: false, afterTurn: 1, promptAtSplit: 'Add caching to the API client', redo: null });
+  assert.deepEqual(session('fr-a').inherited, [
+    { sessionId: 'fr-root', turn: 1, ts: t('09:00'), prompt: 'Add caching to the API client' },
+    { sessionId: 'fr-root', turn: 2, ts: t('09:02'), prompt: 'Use an LRU cache' },
+  ]);
+  assert.deepEqual(session('fr-a').turns.map((x) => [x.turn, x.prompt]), [[3, 'Make the LRU size configurable']]);
+  assert.deepEqual(session('fr-root').rewinds.map((r) => [r.afterTurn, r.discarded.map((d) => d.prompt)]), [[1, ['Use an LRU cache']]]);
+});
+
+test('missing-parent: the parent file is gone; numbering and history come from the copies', () => {
+  const { index, session } = open('missing-parent');
+  assert.deepEqual(index.sessions, [
+    {
+      id: 'mp-a',
+      projectKey: '-fx-missing-parent',
+      name: { custom: null, ai: null, firstPrompt: 'Remove the retries and fix the race' },
+      parent: { id: 'mp-gone', kind: 'fork', missing: true, afterTurn: null, promptAtSplit: null, redo: null },
+      start: t('09:04'), end: t('09:05'),
+      turnCount: 1,
+      branches: ['main'],
+      cwds: ['/fx/missing-parent'],
+      totals: { ...zero, outputTokens: 10 },
+      last: noQuestion('Remove the retries and fix the race'),
+    },
+  ]);
+  assert.deepEqual(session('mp-a').inherited, [
+    { sessionId: 'mp-gone', turn: 1, ts: t('09:00'), prompt: 'Investigate the flaky test' },
+    { sessionId: 'mp-gone', turn: 2, ts: t('09:02'), prompt: 'Add retries' },
+  ]);
+  assert.deepEqual(session('mp-a').turns.map((x) => [x.turn, x.prompt]), [[3, 'Remove the retries and fix the race']]);
+});
+
+test('relocation: a move into a worktree is noted; paths stay relative to where each edit ran', () => {
+  const { index, session } = open('relocation');
+  assert.deepEqual(index.projects, [{ key: '-fx-relocation', cwd: '/fx/relocation', lastActive: t('09:07') }]);
+  const s = index.sessions[0];
+  assert.deepEqual([s.branches, s.cwds, s.totals.files], [
+    ['main', 'feature-x'],
+    ['/fx/relocation', '/fx/relocation/.claude/worktrees/feature-x'],
+    2,
+  ]);
+  assert.deepEqual(session('rl-main').turns.map((x) => [x.turn, x.files, x.branchChange]), [
+    [1, ['src/app.js'], null],
+    [2, ['src/app.js', '/fx/relocation/README.md'], 'feature-x'],
+  ]);
+});
+
+test('continuation: the conversation moved to a new file; copied turns are inherited, not counted twice', () => {
+  const { index, session } = open('continuation');
+  const cont = (id, afterTurn, promptAtSplit) => ({ id, kind: 'continuation', missing: false, afterTurn, promptAtSplit, redo: null });
+  const pick = (s) => [s.id, s.name, s.parent, s.start, s.end, s.turnCount, s.totals.compactions];
+  assert.deepEqual(index.sessions.map(pick), [
+    ['ct-src', { custom: null, ai: null, firstPrompt: 'Design the settings page' }, null, t('09:00'), t('09:03'), 2, 0],
+    ['ct-dst', { custom: null, ai: 'Settings page', firstPrompt: 'Persist the toggle in local storage' },
+      cont('ct-src', 2, 'Add a dark mode toggle'), t('09:05'), t('09:06'), 1, 0],
+    ['ct-src2', { custom: null, ai: null, firstPrompt: 'Collect the error logs' }, null, t('09:07'), t('09:15'), 3, 1],
+    // Only the part after the source's compaction was copied; numbering still follows the source.
+    ['ct-dst2', { custom: null, ai: null, firstPrompt: 'Open tickets for the top three' },
+      cont('ct-src2', 3, 'Rank them by frequency'), t('09:17'), t('09:18'), 1, 0],
+    ['ct-src3', { custom: null, ai: null, firstPrompt: 'Write release notes' }, null, t('09:19'), t('09:20'), 1, 0],
+    // The target of ct-src4 is not on disk: ct-src4 is an ordinary root.
+    ['ct-src4', { custom: null, ai: null, firstPrompt: 'Tidy the changelog' }, null, t('09:22'), t('09:23'), 1, 0],
+    // A target with no conversation.
+    ['ct-dst3', { custom: null, ai: 'Release notes', firstPrompt: null }, cont('ct-src3', 1, 'Write release notes'), null, null, 0, 0],
+  ]);
+  assert.deepEqual(index.warnings, []);
+
+  assert.deepEqual(session('ct-dst'), {
+    id: 'ct-dst',
+    inherited: [
+      { sessionId: 'ct-src', turn: 1, ts: t('09:00'), prompt: 'Design the settings page' },
+      { sessionId: 'ct-src', turn: 2, ts: t('09:02'), prompt: 'Add a dark mode toggle' },
+    ],
+    turns: [
+      { turn: 3, ts: t('09:05'), prompt: 'Persist the toggle in local storage', truncated: false, outputTokens: 10, commits: 0, pushes: 0, files: [], branchChange: null },
+    ],
+    rewinds: [],
+    compactions: [],
+  });
+  assert.deepEqual(session('ct-dst2').inherited, [{ sessionId: 'ct-src2', turn: 3, ts: t('09:14'), prompt: 'Rank them by frequency' }]);
+  assert.deepEqual(session('ct-dst2').turns.map((x) => [x.turn, x.prompt]), [[4, 'Open tickets for the top three']]);
+  assert.deepEqual(session('ct-dst2').compactions, []);
+  assert.deepEqual(session('ct-src2').compactions, [{ afterTurn: 2, ts: t('09:12'), trigger: 'manual', preTokens: 120000, postTokens: 8000 }]);
+  assert.deepEqual(session('ct-dst3').inherited, []);
+});
+
+test('long-prompt: text caps (index 200 on one line, detail 4,000 flagged, assistant tail 160)', () => {
+  const { index, session } = open('long-prompt');
+  const log = Array.from({ length: 500 }, (_, i) => `line ${String(i).padStart(3, '0')}: ok`).join('\n');
+  const full = `Review this log:\n${log}`;
+  const s = index.sessions[0];
+  assert.equal(s.name.firstPrompt, full.replace(/\s+/g, ' ').slice(0, 200));
+  assert.equal(s.last.prompt, s.name.firstPrompt);
+  assert.equal(s.last.endsOnQuestion, true);
+  assert.equal(s.last.assistantTail.length, 160);
+  assert.ok(s.last.assistantTail.endsWith('timings. Should I open a ticket?'));
+  const [turn] = session('lp-main').turns;
+  assert.equal(turn.truncated, true);
+  assert.equal(turn.prompt, full.slice(0, 4000));
+});

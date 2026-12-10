@@ -26,6 +26,21 @@ knowledge of it in one module, and degrades to showing sessions without fork dat
 
 Tests and screenshots use synthetic sessions only. No real transcripts are in this repository.
 
+## Docs
+
+| File | What it holds |
+|---|---|
+| [docs/data-contract.md](docs/data-contract.md) | The JSON the extractor produces and every view reads |
+| [docs/transcript-format.md](docs/transcript-format.md) | What hindsight reads from Claude Code's transcripts, and the traps |
+
+## Development
+
+```
+npm test               # node --test
+npm run fixtures       # rebuild the synthetic fixtures in test/fixtures/
+node bin/hindsight.mjs json [--session <id>]   # print the data contract for your config dir
+```
+
 ## License
 
 MIT.
