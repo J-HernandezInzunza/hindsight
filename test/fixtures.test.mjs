@@ -8,10 +8,10 @@ import { generate, CASE_NAMES } from '../scripts/build-fixtures.mjs';
 
 const committed = fileURLToPath(new URL('./fixtures/', import.meta.url));
 
-// Manual walk: readdirSync's `recursive` option needs Node 18.17+.
-function listFiles(dir, base = dir) {
-  return fs.readdirSync(dir, { withFileTypes: true })
-    .flatMap((e) => (e.isDirectory() ? listFiles(path.join(dir, e.name), base) : [path.relative(base, path.join(dir, e.name))]))
+function listFiles(dir) {
+  return fs.readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => path.relative(dir, path.join(e.parentPath, e.name)))
     .sort();
 }
 

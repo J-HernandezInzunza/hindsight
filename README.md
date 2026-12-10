@@ -19,7 +19,7 @@ session to read every turn, see where forks, rewinds and compactions happened, a
   calls.
 - **Read-only.** It never edits your transcripts. It shows `claude --resume` and `--fork-session`
   commands for you to copy.
-- **Node 18+, zero dependencies.** No `npm install`.
+- **Node 22+, zero dependencies.** No `npm install`.
 
 Claude Code's transcript format is internal and can change between releases. hindsight keeps all
 knowledge of it in one module, and degrades to showing sessions without fork data rather than failing.
