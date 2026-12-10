@@ -1,0 +1,5 @@
+# Real transcript data and the prototype built from it. Never commit.
+local/
+
+node_modules/
+.DS_Store
