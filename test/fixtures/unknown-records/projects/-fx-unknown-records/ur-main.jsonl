@@ -1,0 +1,9 @@
+{"type":"file-history-snapshot","snapshot":{},"sessionId":"ur-main"}
+{"parentUuid":null,"isSidechain":false,"userType":"external","cwd":"/fx/unknown-records","sessionId":"ur-main","version":"2.1.300","gitBranch":"main","type":"user","message":{"role":"user","content":"Explain the build script"},"uuid":"ur-main:1","timestamp":"2026-01-05T09:00:00.000Z"}
+{"type":"hologram-sync","payload":1,"sessionId":"ur-main"}
+{"type":"queue-operation","operation":"enqueue","sessionId":"ur-main"}
+{"parentUuid":"ur-main:1","isSidechain":false,"userType":"external","cwd":"/fx/unknown-records","sessionId":"ur-main","version":"2.1.300","gitBranch":"main","type":"assistant","message":{"id":"msg_unknown-records_1","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"text","text":"It bundles the app with esbuild."}],"stop_reason":"end_turn","usage":{"input_tokens":12,"output_tokens":40}},"uuid":"ur-main:2","timestamp":"2026-01-05T09:01:00.000Z"}
+{"type":"hologram-sync","payload":2,"sessionId":"ur-main"}
+{"type":"quantum-note","sessionId":"ur-main"}
+{"note":"a record with no type","sessionId":"ur-main"}
+{"type":"cost-state","cost":0,"sessionId":"ur-main"}

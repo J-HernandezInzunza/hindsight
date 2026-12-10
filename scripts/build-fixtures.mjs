@@ -1,0 +1,501 @@
+#!/usr/bin/env node
+// Builds the synthetic transcript fixtures in test/fixtures/.
+//
+//   node scripts/build-fixtures.mjs
+//
+// Each fixture is a self-contained config dir: test/fixtures/<case>/projects/<key>/<session>.jsonl.
+// Everything here is invented. Never copy a real transcript into a fixture.
+// Output is deterministic: ids are readable counters and the clock is fixed.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const VERSION = '2.1.300';
+const MODEL = 'claude-sonnet-5-5';
+const START = Date.parse('2026-01-05T09:00:00.000Z');
+
+export const projectKey = (cwd) => cwd.replace(/[^a-zA-Z0-9]/g, '-');
+
+class Fixture {
+  constructor(name) {
+    this.name = name;
+    this.cwd = `/fx/${name}`;
+    this.sessions = [];
+    this.clock = START;
+    this.messages = 0;
+    this.tools = 0;
+  }
+
+  now() {
+    const t = new Date(this.clock).toISOString();
+    this.clock += 60_000;
+    return t;
+  }
+
+  session(id, opts) {
+    const s = new Session(this, id, opts);
+    this.sessions.push(s);
+    return s;
+  }
+}
+
+class Session {
+  constructor(fx, id, { cwd = fx.cwd, branch = 'main', onDisk = true } = {}) {
+    Object.assign(this, { fx, id, cwd, branch, onDisk });
+    this.lines = [];
+    this.count = 0;
+    this.cursor = null; // uuid the next conversation line hangs off
+    this.sideCursor = null;
+  }
+
+  // A line in the message tree.
+  conv(type, fields, { parent = this.cursor, logicalParent, sidechain = false } = {}) {
+    const uuid = `${this.id}:${++this.count}`;
+    const line = { parentUuid: sidechain ? this.sideCursor : parent };
+    if (logicalParent !== undefined) line.logicalParentUuid = logicalParent;
+    Object.assign(line, {
+      isSidechain: sidechain,
+      userType: 'external',
+      cwd: this.cwd,
+      sessionId: this.id,
+      version: VERSION,
+      gitBranch: this.branch,
+      type,
+      ...fields,
+      uuid,
+      timestamp: this.fx.now(),
+    });
+    this.lines.push(line);
+    if (sidechain) this.sideCursor = uuid;
+    else this.cursor = uuid;
+    return line;
+  }
+
+  prompt(text) {
+    this.conv('user', { message: { role: 'user', content: text } });
+    return this;
+  }
+
+  meta(text) {
+    this.conv('user', { isMeta: true, message: { role: 'user', content: text } });
+    return this;
+  }
+
+  command(name) {
+    const content = `<command-name>/${name}</command-name>\n<command-message>${name}</command-message>`;
+    this.conv('user', { message: { role: 'user', content } });
+    return this;
+  }
+
+  interrupt() {
+    this.conv('user', { message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] } });
+    return this;
+  }
+
+  attachment() {
+    this.conv('attachment', { attachment: { type: 'todo', content: [] } });
+    return this;
+  }
+
+  // One assistant message. `tokens` is a number, or one number per line when split.
+  // split: write each content block on its own line, sharing the message id (as Claude Code does).
+  reply({ text, edits = [], writes = [], bash = [], tokens = 100, split = false, sidechain = false } = {}) {
+    const id = `msg_${this.fx.name}_${++this.fx.messages}`;
+    const blocks = [];
+    if (text) blocks.push({ type: 'text', text });
+    const tool = (name, input) => ({ type: 'tool_use', id: `toolu_${this.fx.name}_${++this.fx.tools}`, name, input });
+    for (const file_path of edits) blocks.push(tool('Edit', { file_path, old_string: 'a', new_string: 'b' }));
+    for (const file_path of writes) blocks.push(tool('Write', { file_path, content: '...' }));
+    for (const command of bash) blocks.push(tool('Bash', { command }));
+    const groups = split ? blocks.map((b) => [b]) : [blocks];
+    groups.forEach((content, i) => {
+      const output_tokens = Array.isArray(tokens) ? tokens[i] : tokens;
+      const message = {
+        id, type: 'message', role: 'assistant', model: MODEL, content,
+        stop_reason: blocks.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn',
+        usage: { input_tokens: 12, output_tokens },
+      };
+      this.conv('assistant', { message }, { sidechain });
+    });
+    for (const b of blocks.filter((b) => b.type === 'tool_use')) {
+      this.conv('user', {
+        message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: b.id, content: 'ok' }] },
+        toolUseResult: 'ok',
+      }, { sidechain });
+    }
+    return this;
+  }
+
+  // Subagent traffic written inline, on its own chain.
+  side(text, reply) {
+    this.conv('user', { message: { role: 'user', content: text } }, { sidechain: true });
+    return this.reply({ ...reply, sidechain: true });
+  }
+
+  record(fields) {
+    this.lines.push({ ...fields, sessionId: this.id });
+    return this;
+  }
+
+  title(customTitle) {
+    return this.record({ type: 'custom-title', customTitle });
+  }
+
+  aiTitle(aiTitle) {
+    return this.record({ type: 'ai-title', aiTitle });
+  }
+
+  raw(text) {
+    this.lines.push(text);
+    return this;
+  }
+
+  rewind(uuid) {
+    this.cursor = uuid;
+    return this;
+  }
+
+  checkout(branch) {
+    this.branch = branch;
+    return this;
+  }
+
+  relocate(cwd) {
+    this.lines.push({ type: 'relocated', relocatedCwd: cwd, sessionId: this.id, timestamp: this.fx.now() });
+    this.cwd = cwd;
+    return this;
+  }
+
+  compact({ trigger, preTokens, postTokens }) {
+    this.command('compact');
+    this.conv('system', {
+      subtype: 'compact_boundary',
+      content: 'Conversation compacted',
+      level: 'info',
+      compactMetadata: { trigger, preTokens, postTokens, durationMs: 42000 },
+    }, { parent: null, logicalParent: this.cursor });
+    this.conv('user', {
+      isCompactSummary: true,
+      isVisibleInTranscriptOnly: true,
+      message: { role: 'user', content: 'This session is being continued from a previous conversation. Summary: ...' },
+    });
+    return this;
+  }
+
+  // The lines from the start of the chain to `uuid`, following parentUuid only.
+  // A compaction boundary has parentUuid null, so a chain ending after one starts at the boundary.
+  chain(uuid) {
+    const byUuid = new Map(this.lines.filter((l) => typeof l === 'object' && l.uuid).map((l) => [l.uuid, l]));
+    const out = [];
+    for (let u = uuid; u && byUuid.has(u); u = byUuid.get(u).parentUuid) out.unshift(byUuid.get(u));
+    return out;
+  }
+}
+
+// A fork copies the parent's chain up to `at`: new uuids, each copy pointing back with forkedFrom.
+function fork(parent, id, { at = parent.cursor, title, onDisk } = {}) {
+  const copies = parent.chain(at);
+  const tail = copies.at(-1);
+  const s = parent.fx.session(id, { cwd: tail.cwd, branch: tail.gitBranch, onDisk });
+  const ids = new Map();
+  for (const line of copies) {
+    ids.set(line.uuid, `${id}:${line.uuid}`);
+    s.lines.push({
+      ...line,
+      parentUuid: line.parentUuid === null ? null : ids.get(line.parentUuid),
+      sessionId: id,
+      uuid: ids.get(line.uuid),
+      forkedFrom: { sessionId: parent.id, messageUuid: line.uuid },
+    });
+  }
+  s.cursor = ids.get(tail.uuid);
+  if (title) s.title(title);
+  return s;
+}
+
+// A continuation: the conversation moves to a new session file. The source records where it went;
+// the target copies the source's chain with the same uuids and no forkedFrom.
+function continuation(source, id, { copy = true, aiTitle, onDisk } = {}) {
+  source.record({ type: 'continued-in', continuedInSessionId: id, timestamp: source.fx.now() });
+  const s = source.fx.session(id, { cwd: source.cwd, branch: source.branch, onDisk });
+  if (aiTitle) s.aiTitle(aiTitle);
+  s.record({ type: 'agent-name', agentName: 'handoff' });
+  if (copy) {
+    for (const line of source.chain(source.cursor)) s.lines.push({ ...line, sessionId: id });
+    s.cursor = source.cursor;
+  }
+  return s;
+}
+
+const CASES = {
+  'simple-fork'(fx) {
+    const root = fx.session('sf-root');
+    root.record({ type: 'permission-mode', permissionMode: 'default' })
+      .prompt('Add a health check endpoint to the API')
+      .attachment()
+      .reply({ text: "I'll add it to the server.", edits: ['/fx/simple-fork/src/server.js'], tokens: 120 })
+      .reply({ text: 'Added GET /health. Want tests too?', tokens: 40 })
+      .prompt('Yes, add tests')
+      .reply({ writes: ['/fx/simple-fork/test/server.test.js'], bash: ['npm test'], tokens: 200 })
+      .reply({ text: 'Tests pass.', bash: ['git add -A && git commit -m "Add health check"'], tokens: 30 });
+    const split = root.cursor;
+    root.prompt('Push it to a new branch')
+      .checkout('health-check')
+      .reply({ text: 'Pushed.', bash: ['git checkout -b health-check && git push -u origin health-check'], tokens: 25 })
+      .record({ type: 'last-prompt', lastPrompt: 'Push it to a new branch' })
+      .title('Health check')
+      .aiTitle('Add health check endpoint');
+    fork(root, 'sf-fork', { at: split, title: 'Health check (fork)' })
+      .prompt('Add a readiness check as well')
+      .reply({ text: 'Done. Should readiness include the database?', edits: ['/fx/simple-fork/src/server.js'], tokens: 90 })
+      .aiTitle('Add readiness check');
+  },
+
+  sidechain(fx) {
+    fx.session('sc-main')
+      .meta('Caveat: the messages below were generated by the user while running local commands.')
+      .command('clear')
+      .prompt('Find all TODO comments')
+      .side('Search the repo for TODO comments', { text: 'Found 3.', edits: ['/fx/sidechain/notes.md'], tokens: 999 })
+      .reply({ text: 'Found 3 TODO comments.', bash: ['grep -rn TODO src'], tokens: 60 })
+      .prompt('Group them by file')
+      .reply({ text: 'Grouping', tokens: 10 })
+      .interrupt()
+      .prompt('Group them by directory instead')
+      .reply({ text: 'Grouped by directory.', tokens: 15 })
+      // The file ends on subagent traffic: the active path must still start from the main chain.
+      .side('Double-check the grouping', { text: 'Looks right.', tokens: 500 });
+  },
+
+  'malformed-lines'(fx) {
+    fx.session('ml-main')
+      .prompt('Summarise the README')
+      .raw('{"type":"user","message":')
+      .raw('[1,2,3]')
+      .raw('')
+      .raw('42')
+      .reply({ text: 'It describes the install steps.', tokens: 50 });
+  },
+
+  'unknown-records'(fx) {
+    fx.session('ur-main')
+      .record({ type: 'file-history-snapshot', snapshot: {} })
+      .prompt('Explain the build script')
+      .record({ type: 'hologram-sync', payload: 1 })
+      .record({ type: 'queue-operation', operation: 'enqueue' })
+      .reply({ text: 'It bundles the app with esbuild.', tokens: 40 })
+      .record({ type: 'hologram-sync', payload: 2 })
+      .record({ type: 'quantum-note' })
+      .record({ note: 'a record with no type' })
+      .record({ type: 'cost-state', cost: 0 });
+  },
+
+  'split-assistant-message'(fx) {
+    fx.session('sm-main')
+      .prompt('Rename the helper and update its callers')
+      .reply({ text: 'Renaming.', edits: ['/fx/split-assistant-message/src/a.js', '/fx/split-assistant-message/src/b.js'], tokens: 300, split: true })
+      .reply({ text: 'Updated both callers.', bash: ['git commit -am "Rename helper"'], tokens: [5, 45], split: true });
+  },
+
+  rewind(fx) {
+    const s = fx.session('rw-main');
+    s.prompt('Create a config loader')
+      .reply({ text: 'Created.', edits: ['/fx/rewind/src/config.js'], tokens: 100 });
+    const a = s.cursor;
+    s.prompt('Switch it to YAML')
+      .reply({ text: 'Switched.', edits: ['/fx/rewind/src/config.js'], bash: ['git commit -am "YAML config"'], tokens: 80 })
+      .prompt('Also support env overrides')
+      .reply({ text: 'Added.', edits: ['/fx/rewind/src/env.js'], tokens: 60 })
+      .rewind(a)
+      .prompt('Support JSON and env overrides')
+      .reply({ text: 'Supported.', edits: ['/fx/rewind/src/config.js'], tokens: 70 });
+    const b = s.cursor;
+    s.prompt('Add a schema')
+      .reply({ text: 'Done.', tokens: 20 })
+      .rewind(b)
+      .prompt('Validate with a schema instead')
+      .reply({ text: 'Validated.', tokens: 30 });
+  },
+
+  compaction(fx) {
+    fx.session('cp-main')
+      .prompt('Plan the data migration')
+      .reply({ text: 'Here is the plan.', tokens: 500 })
+      .prompt('Write the migration script')
+      .reply({ text: 'Written.', writes: ['/fx/compaction/scripts/migrate.js'], tokens: 900 })
+      .compact({ trigger: 'manual', preTokens: 182000, postTokens: 12400 })
+      .prompt('Run it against staging')
+      .reply({ text: 'It ran cleanly.', bash: ['npm run migrate -- --env staging'], tokens: 50 })
+      .compact({ trigger: 'auto', preTokens: 160000, postTokens: 9000 })
+      .prompt('Now production')
+      .reply({ text: 'Which time window should I use?', tokens: 30 });
+  },
+
+  'fork-of-fork'(fx) {
+    const root = fx.session('ff-root');
+    root.prompt('Sketch the CLI interface').reply({ text: 'Sketched.', tokens: 10 })
+      .prompt('Add a --json flag').reply({ text: 'Added.', tokens: 10 });
+    const rootSplit = root.cursor;
+    root.prompt('Add a --quiet flag').reply({ text: 'Added.', tokens: 10 })
+      .title('CLI design');
+    const a = fork(root, 'ff-a', { at: rootSplit, title: 'CLI design (fork)' });
+    a.prompt('Add a --verbose flag instead').reply({ text: 'Added.', tokens: 10 });
+    const aSplit = a.cursor;
+    a.prompt('Write the help text').reply({ text: 'Written.', tokens: 10 });
+    fork(a, 'ff-b', { at: aSplit, title: 'CLI design (fork) (fork)' })
+      .prompt('Generate a man page').reply({ text: 'Generated.', tokens: 10 });
+  },
+
+  'forks-at-one-split'(fx) {
+    const root = fx.session('ms-root');
+    root.prompt('Draft the onboarding email').reply({ text: 'Drafted.', tokens: 10 });
+    const split = root.cursor;
+    root.prompt('Make it shorter').reply({ text: 'Shortened.', tokens: 10 });
+    fork(root, 'ms-a', { at: split }).prompt('Make it friendlier').reply({ text: 'Done.', tokens: 10 });
+    fork(root, 'ms-b', { at: split }).prompt('Translate it to Spanish').reply({ text: 'Done.', tokens: 10 });
+    fork(root, 'ms-c', { at: split }).prompt('Add a call to action').reply({ text: 'Done.', tokens: 10 });
+  },
+
+  'fork-before-turn-1'(fx) {
+    const root = fx.session('fb-root');
+    root.meta('Session started.');
+    const split = root.cursor;
+    root.prompt('Set up the repo').reply({ text: 'Set up.', tokens: 10 })
+      .prompt('Add CI').reply({ text: 'Added.', tokens: 10 });
+    fork(root, 'fb-a', { at: split }).prompt('Set up a monorepo instead').reply({ text: 'Set up.', tokens: 10 });
+  },
+
+  'fork-no-turns'(fx) {
+    const root = fx.session('fn-root');
+    root.prompt('Profile the slow query').reply({ text: 'Profiled.', tokens: 10 })
+      .prompt('Add an index').reply({ text: 'Added.', tokens: 10 })
+      .title('Slow query');
+    fork(root, 'fn-a', { title: 'Slow query (fork)' });
+  },
+
+  'redo-same'(fx) {
+    const root = fx.session('rs-root');
+    root.prompt('Write a parser for the log format').reply({ text: 'Written.', tokens: 10 });
+    const split = root.cursor;
+    root.prompt('Handle multiline entries').reply({ text: 'Handled.', tokens: 10 });
+    fork(root, 'rs-a', { at: split }).prompt('handle  multiline entries').reply({ text: 'Handled differently.', tokens: 10 });
+  },
+
+  'redo-edited'(fx) {
+    const root = fx.session('re-root');
+    root.prompt('Write a migration for the users table').reply({ text: 'Written.', tokens: 10 });
+    const split = root.cursor;
+    root.prompt('Add an index on email and created_at').reply({ text: 'Added.', tokens: 10 });
+    // Close enough by words (Jaccard 7/11).
+    fork(root, 're-a', { at: split }).prompt('Add an index on email and created_at, but make it unique').reply({ text: 'Added.', tokens: 10 });
+
+    const root2 = fx.session('re-root2');
+    root2.prompt('Look at the payments code').reply({ text: 'Looked.', tokens: 10 });
+    const split2 = root2.cursor;
+    root2.prompt('Refactor the payment module').reply({ text: 'Refactored.', tokens: 10 });
+    // Few shared words, but the old prompt is a word-boundary prefix of the new one.
+    fork(root2, 're-b', { at: split2 })
+      .prompt('Refactor the payment module so each provider lives in its own file with shared retry logic')
+      .reply({ text: 'Refactored.', tokens: 10 });
+  },
+
+  'near-miss'(fx) {
+    const root = fx.session('nm-root');
+    root.prompt('Set up linting').reply({ text: 'Set up.', tokens: 10 });
+    const split = root.cursor;
+    root.prompt('Fix the lint errors in src/components/checkout/payment/PaymentForm.vue').reply({ text: 'Fixed.', tokens: 10 });
+    // Same long path prefix, different file: not a redo.
+    fork(root, 'nm-a', { at: split })
+      .prompt('Fix the lint errors in src/components/checkout/payment/PaymentSummary.vue').reply({ text: 'Fixed.', tokens: 10 });
+    // A character prefix that is not a word boundary: not a redo either.
+    fork(root, 'nm-b', { at: split })
+      .prompt('Fix the lint errors in src/components/checkout/payment/PaymentForm.vue.bak').reply({ text: 'Fixed.', tokens: 10 });
+  },
+
+  'fork-from-rewound'(fx) {
+    const root = fx.session('fr-root');
+    root.prompt('Add caching to the API client').reply({ text: 'Added.', tokens: 10 });
+    const kept = root.cursor;
+    root.prompt('Use an LRU cache').reply({ text: 'Using LRU.', tokens: 10 });
+    const rewound = root.cursor;
+    root.rewind(kept)
+      .prompt('Use a TTL cache').reply({ text: 'Using TTL.', tokens: 10 })
+      .prompt('Add cache metrics').reply({ text: 'Added.', tokens: 10 });
+    fork(root, 'fr-a', { at: rewound }).prompt('Make the LRU size configurable').reply({ text: 'Done.', tokens: 10 });
+  },
+
+  'missing-parent'(fx) {
+    const gone = fx.session('mp-gone', { onDisk: false });
+    gone.prompt('Investigate the flaky test').reply({ text: 'Investigated.', tokens: 10 })
+      .prompt('Add retries').reply({ text: 'Added.', tokens: 10 });
+    fork(gone, 'mp-a', { title: 'Flaky test (fork)' })
+      .prompt('Remove the retries and fix the race').reply({ text: 'Fixed.', tokens: 10 });
+  },
+
+  relocation(fx) {
+    fx.session('rl-main')
+      .prompt('Start the feature')
+      .reply({ text: 'Started.', edits: ['/fx/relocation/src/app.js'], tokens: 10 })
+      .relocate('/fx/relocation/.claude/worktrees/feature-x')
+      .checkout('feature-x')
+      .prompt('Continue in the worktree')
+      .reply({ text: 'Continued.', edits: ['/fx/relocation/.claude/worktrees/feature-x/src/app.js', '/fx/relocation/README.md'], tokens: 10 });
+  },
+
+  'long-prompt'(fx) {
+    const log = Array.from({ length: 500 }, (_, i) => `line ${String(i).padStart(3, '0')}: ok`).join('\n');
+    const question = `${'I looked through every line of the log and the timings. '.repeat(4)}Should I open a ticket?`;
+    fx.session('lp-main')
+      .prompt(`Review this log:\n${log}`)
+      .reply({ text: question, tokens: 10 });
+  },
+
+  continuation(fx) {
+    // Full copy.
+    const src = fx.session('ct-src');
+    src.prompt('Design the settings page').reply({ text: 'Designed.', tokens: 10 })
+      .prompt('Add a dark mode toggle').reply({ text: 'Added.', tokens: 10 });
+    continuation(src, 'ct-dst', { aiTitle: 'Settings page' })
+      .prompt('Persist the toggle in local storage').reply({ text: 'Persisted.', tokens: 10 });
+
+    // Partial copy: only the part after a compaction.
+    const src2 = fx.session('ct-src2');
+    src2.prompt('Collect the error logs').reply({ text: 'Collected.', tokens: 10 })
+      .prompt('Group errors by service').reply({ text: 'Grouped.', tokens: 10 })
+      .compact({ trigger: 'manual', preTokens: 120000, postTokens: 8000 })
+      .prompt('Rank them by frequency').reply({ text: 'Ranked.', tokens: 10 });
+    continuation(src2, 'ct-dst2')
+      .prompt('Open tickets for the top three').reply({ text: 'Opened.', tokens: 10 });
+
+    // Target with no conversation.
+    const src3 = fx.session('ct-src3');
+    src3.prompt('Write release notes').reply({ text: 'Written.', tokens: 10 });
+    continuation(src3, 'ct-dst3', { copy: false, aiTitle: 'Release notes' });
+
+    // Target not on disk.
+    const src4 = fx.session('ct-src4');
+    src4.prompt('Tidy the changelog').reply({ text: 'Tidied.', tokens: 10 });
+    continuation(src4, 'ct-gone', { onDisk: false });
+  },
+};
+
+export const CASE_NAMES = Object.keys(CASES);
+
+export function generate(outDir) {
+  fs.rmSync(outDir, { recursive: true, force: true });
+  for (const [name, build] of Object.entries(CASES)) {
+    const fx = new Fixture(name);
+    build(fx);
+    const dir = path.join(outDir, name, 'projects', projectKey(fx.cwd));
+    fs.mkdirSync(dir, { recursive: true });
+    for (const s of fx.sessions.filter((s) => s.onDisk)) {
+      const text = s.lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\n') + '\n';
+      fs.writeFileSync(path.join(dir, `${s.id}.jsonl`), text);
+    }
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  generate(fileURLToPath(new URL('../test/fixtures/', import.meta.url)));
+}
