@@ -1,0 +1,247 @@
+// The only module that knows Claude Code's transcript format. The format is internal and
+// undocumented; everything here was learned from real transcripts and may change.
+//
+// readTranscript(text) turns one session file into normalized lines.
+// analyzeSession(transcript, { continuedFrom }) derives one session's structure from them: active
+// path, turns, events, rewinds, compactions and the fork point. Turn numbers here are local: counted
+// over the prompts in this file.
+
+const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+
+// Every record type seen in real transcripts (2026-12). A type outside this list may mean the format
+// changed, so it is reported as a warning. Only some are used; the rest are ignored on purpose.
+const KNOWN_TYPES = new Set([
+  'user', 'assistant', 'system', 'custom-title', 'ai-title',
+  'attachment', 'api-request', 'api-request-blob', 'api-request-route', 'api-request-shape',
+  'last-prompt', 'atis-latch', 'mode', 'session-owner', 'permission-mode', 'queue-operation',
+  'agent-name', 'file-history-snapshot', 'file-history-delta', 'pr-link', 'tools-used', 'frame-link',
+  'cost-state', 'artifact-autoreact-ledger', 'artifact-comment-monitor', 'isolation-latch',
+  'relocated', 'worktree-state', 'continued-in', 'fork-context-ref', 'started', 'agent-setting',
+  'launched',
+]);
+
+export function readTranscript(text) {
+  const lines = [];
+  const titles = { custom: null, ai: null };
+  let firstCwd = null;
+  let continuedIn = null;
+  const malformed = [];
+  const unknown = [];
+
+  text.split('\n').forEach((source, i) => {
+    if (!source.trim()) return;
+    let o;
+    try { o = JSON.parse(source); } catch { o = null; }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) {
+      malformed.push(i + 1);
+      return;
+    }
+    if (!KNOWN_TYPES.has(o.type)) {
+      const name = typeof o.type === 'string' ? o.type : '(none)';
+      if (!unknown.includes(name)) unknown.push(name);
+    }
+
+    if (typeof o.cwd === 'string' && firstCwd === null) firstCwd = o.cwd;
+    if (o.type === 'custom-title' && typeof o.customTitle === 'string') titles.custom = o.customTitle;
+    if (o.type === 'ai-title' && typeof o.aiTitle === 'string') titles.ai = o.aiTitle;
+    // The conversation moved to another session file (a continuation).
+    if (o.type === 'continued-in' && typeof o.continuedInSessionId === 'string') continuedIn = o.continuedInSessionId;
+    if (typeof o.uuid !== 'string') return;
+
+    lines.push({
+      uuid: o.uuid,
+      // A compaction boundary has parentUuid null; the chain continues through logicalParentUuid.
+      parent: typeof o.parentUuid === 'string' ? o.parentUuid
+        : typeof o.logicalParentUuid === 'string' ? o.logicalParentUuid : null,
+      ts: typeof o.timestamp === 'string' ? o.timestamp : null,
+      branch: typeof o.gitBranch === 'string' ? o.gitBranch : null,
+      cwd: typeof o.cwd === 'string' ? o.cwd : null,
+      sidechain: o.isSidechain === true, // subagent traffic: counts for session times only
+      copiedFrom: o.forkedFrom && typeof o.forkedFrom.sessionId === 'string'
+        ? { sessionId: o.forkedFrom.sessionId, uuid: o.forkedFrom.messageUuid }
+        : null,
+      isConversation: o.type === 'user' || o.type === 'assistant',
+      prompt: promptText(o),
+      assistant: o.type === 'assistant' ? assistantFacts(o) : null,
+      compaction: o.type === 'system' && o.subtype === 'compact_boundary' ? compactionFacts(o) : null,
+    });
+  });
+
+  const warnings = [];
+  if (malformed.length) {
+    const n = malformed.length;
+    warnings.push({ code: 'malformed-line', detail: `${n} line${n === 1 ? '' : 's'}, first at line ${malformed[0]}` });
+  }
+  for (const name of unknown) warnings.push({ code: 'unknown-record', detail: name });
+  const uuids = new Set(lines.map((l) => l.uuid));
+  return { lines, uuids, titles, firstCwd, continuedIn, warnings };
+}
+
+function promptText(o) {
+  if (o.type !== 'user' || o.isMeta || o.isCompactSummary) return null;
+  const content = o.message && o.message.content;
+  const text = typeof content === 'string'
+    ? content
+    : Array.isArray(content) ? content.find((b) => b && b.type === 'text')?.text : null;
+  if (typeof text !== 'string') return null;
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.startsWith('<') || trimmed.startsWith('[Request interrupted')) return null;
+  return trimmed;
+}
+
+function assistantFacts(o) {
+  const m = o.message || {};
+  const facts = {
+    // One message can span several lines that share its id and repeat its usage.
+    messageId: typeof m.id === 'string' ? m.id : null,
+    tokens: m.usage?.output_tokens || 0,
+    text: null, edits: [], commits: 0, pushes: 0,
+  };
+  for (const b of Array.isArray(m.content) ? m.content : []) {
+    if (!b || typeof b !== 'object') continue;
+    if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) facts.text = b.text.trim();
+    if (b.type !== 'tool_use') continue;
+    const input = b.input || {};
+    if (EDIT_TOOLS.has(b.name) && typeof input.file_path === 'string') facts.edits.push(input.file_path);
+    if (b.name === 'Bash' && typeof input.command === 'string') {
+      if (/\bgit\s+commit\b/.test(input.command)) facts.commits++;
+      if (/\bgit\s+push\b/.test(input.command)) facts.pushes++;
+    }
+  }
+  return facts;
+}
+
+function compactionFacts(o) {
+  const m = o.compactMetadata || {};
+  const num = (v) => (typeof v === 'number' ? v : null);
+  return { trigger: typeof m.trigger === 'string' ? m.trigger : null, preTokens: num(m.preTokens), postTokens: num(m.postTokens) };
+}
+
+function relativeTo(file, cwd) {
+  if (!cwd) return file;
+  const base = cwd.endsWith('/') ? cwd : `${cwd}/`;
+  return file.startsWith(base) ? file.slice(base.length) : file;
+}
+
+// continuedFrom: { sessionId, uuids } when this session continues another. A continuation copies the
+// source's lines with the same uuids and no forkedFrom, so those lines are recognised by uuid.
+export function analyzeSession(transcript, { continuedFrom = null } = {}) {
+  const { lines } = transcript;
+  const tree = lines.filter((l) => !l.sidechain);
+  const byUuid = new Map(tree.map((l) => [l.uuid, l]));
+  const copiedFrom = (l) => l.copiedFrom
+    ?? (continuedFrom && continuedFrom.uuids.has(l.uuid) ? { sessionId: continuedFrom.sessionId, uuid: l.uuid } : null);
+  const inherited = (l) => copiedFrom(l) !== null;
+
+  // Active path: from the last conversation line back to the root.
+  const tail = [...tree].reverse().find((l) => l.isConversation);
+  const path = [];
+  const onPath = new Set();
+  for (let l = tail; l && !onPath.has(l.uuid); l = byUuid.get(l.parent)) {
+    onPath.add(l.uuid);
+    path.unshift(l);
+  }
+
+  // Prompts on the path, and the local turn count at each path line.
+  const countAt = new Map();
+  const pathPrompts = [];
+  for (const l of path) {
+    if (l.prompt !== null) pathPrompts.push({ uuid: l.uuid, ts: l.ts, text: l.prompt, from: copiedFrom(l) });
+    countAt.set(l.uuid, pathPrompts.length);
+  }
+  const inheritedPrompts = pathPrompts.filter((p) => p.from !== null);
+
+  // Own turns: own prompts on the path and the lines that follow each.
+  const turns = [];
+  const branches = [];
+  const cwds = [];
+  let branch = null;
+  let lastText = null;
+  const messages = new Map(); // message id -> { turn, tokens } counted so far
+  for (const l of path) {
+    const own = !inherited(l);
+    if (own && l.branch && !branches.includes(l.branch)) branches.push(l.branch);
+    if (own && l.cwd && !cwds.includes(l.cwd)) cwds.push(l.cwd);
+    const changed = branch !== null && l.branch && l.branch !== branch ? l.branch : null;
+    if (l.branch) branch = l.branch;
+    if (!own) continue;
+    if (l.prompt !== null) {
+      turns.push({ local: countAt.get(l.uuid), ts: l.ts, text: l.prompt, outputTokens: 0, commits: 0, pushes: 0, files: [], branchChange: null });
+    }
+    const turn = turns.at(-1);
+    if (!turn) continue;
+    if (changed) turn.branchChange = changed;
+    const a = l.assistant;
+    if (!a) continue;
+    const seen = a.messageId && messages.get(a.messageId);
+    if (!seen) {
+      turn.outputTokens += a.tokens;
+      if (a.messageId) messages.set(a.messageId, { turn, tokens: a.tokens });
+    } else if (a.tokens > seen.tokens) {
+      seen.turn.outputTokens += a.tokens - seen.tokens;
+      seen.tokens = a.tokens;
+    }
+    turn.commits += a.commits;
+    turn.pushes += a.pushes;
+    for (const f of a.edits.map((f) => relativeTo(f, l.cwd))) if (!turn.files.includes(f)) turn.files.push(f);
+    if (a.text) lastText = a.text;
+  }
+
+  // Rewinds: own lines off the active path, grouped by their topmost off-path ancestor. The group
+  // rejoins the path where the rewind happened. A group with no prompt is not a rewind.
+  const groups = new Map(); // topmost off-path uuid -> { join, lines }
+  const joinOf = new Map(); // off-path uuid -> the path line its group rejoins (or null)
+  for (const l of tree) {
+    if (onPath.has(l.uuid) || inherited(l)) continue;
+    let top = l;
+    const climbed = new Set([l.uuid]);
+    for (let p = byUuid.get(top.parent); p && !onPath.has(p.uuid) && !climbed.has(p.uuid); p = byUuid.get(p.parent)) {
+      climbed.add(p.uuid);
+      top = p;
+    }
+    if (!groups.has(top.uuid)) groups.set(top.uuid, { join: onPath.has(top.parent) ? top.parent : null, lines: [] });
+    groups.get(top.uuid).lines.push(l);
+    joinOf.set(l.uuid, groups.get(top.uuid).join);
+  }
+  const rewinds = [...groups.values()]
+    .filter((g) => g.lines.some((l) => l.prompt !== null))
+    .map((g) => {
+      const facts = g.lines.filter((l) => l.assistant);
+      return {
+        local: g.join ? countAt.get(g.join) : 0,
+        discarded: g.lines.filter((l) => l.prompt !== null).map((l) => ({ ts: l.ts, text: l.prompt })),
+        commits: facts.reduce((n, l) => n + l.assistant.commits, 0),
+        files: new Set(facts.flatMap((l) => l.assistant.edits.map((f) => relativeTo(f, l.cwd)))).size,
+      };
+    })
+    .sort((x, y) => x.local - y.local || ((x.discarded[0].ts ?? '') < (y.discarded[0].ts ?? '') ? -1 : 1));
+
+  const compactions = path
+    .filter((l) => l.compaction && !inherited(l))
+    .map((l) => ({ local: countAt.get(l.uuid), ts: l.ts, ...l.compaction }));
+
+  const ownTimes = lines.filter((l) => !inherited(l) && l.ts).map((l) => l.ts);
+  const lastCopiedLine = tree.filter(inherited).at(-1);
+
+  return {
+    pathPrompts,
+    inheritedCount: inheritedPrompts.length,
+    turns,
+    rewinds,
+    compactions,
+    branches,
+    cwds,
+    start: ownTimes[0] ?? null,
+    end: ownTimes.at(-1) ?? null,
+    lastText,
+    lastCopied: lastCopiedLine ? copiedFrom(lastCopiedLine) : null,
+    copiedFromOf: (uuid) => (byUuid.has(uuid) ? copiedFrom(byUuid.get(uuid)) : null),
+    // Local turn count at a line. A rewound line counts as the point its rewind went back to.
+    turnAt: (uuid) => {
+      if (countAt.has(uuid)) return countAt.get(uuid);
+      if (!joinOf.has(uuid)) return null;
+      const join = joinOf.get(uuid);
+      return join === null ? 0 : countAt.get(join);
+    },
+  };
+}
