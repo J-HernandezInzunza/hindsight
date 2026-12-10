@@ -1,0 +1,61 @@
+# Contributing to hindsight
+
+## Setup
+
+Node 22 or later. There are no dependencies, so there is nothing to install:
+
+```sh
+git clone https://github.com/J-HernandezInzunza/hindsight.git
+cd hindsight
+npm test
+```
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `npm test` | runs every `test/*.test.mjs` with `node --test` |
+| `npm run fixtures` | rebuilds `test/fixtures/` from `scripts/build-fixtures.mjs` |
+| `node bin/hindsight.mjs json [--session <id>]` | prints the data contract for your config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`) |
+
+To try the CLI on a fixture instead of your own sessions:
+
+```sh
+CLAUDE_CONFIG_DIR=test/fixtures/simple-fork node bin/hindsight.mjs json
+```
+
+## Rules
+
+- **One parser.** `src/parse.mjs` is the only module that knows Claude Code's transcript format. The
+  format is internal and changes between releases, so keeping it in one place keeps a format change to
+  one file. Everything else reads the JSON in [docs/data-contract.md](docs/data-contract.md).
+- **Read-only.** Nothing writes to a Claude config dir, in code or in tests. Tests point
+  `CLAUDE_CONFIG_DIR` at a fixture.
+- **Synthetic data only.** Never commit a real transcript, a piece of one, or a screenshot of real
+  sessions. Fixtures, examples and screenshots are invented.
+- **Test first.** A test fails before the code that makes it pass.
+
+## Fixtures
+
+Each fixture in `test/fixtures/<case>/` is a small, self-contained config dir. They're written by
+`scripts/build-fixtures.mjs` (deterministic ids and a fixed clock), not by hand, and a test checks that
+the generator reproduces them byte for byte.
+
+To add a case:
+
+1. Add it to `CASES` in `scripts/build-fixtures.mjs`.
+2. Run `npm run fixtures` and commit the generated files with the change.
+3. Add a test in `test/extract.test.mjs` that asserts the exact contract output for it.
+
+When you learn something new about the transcript format, add it to
+[docs/transcript-format.md](docs/transcript-format.md) with a fixture that shows it.
+
+## CI
+
+`.github/workflows/ci.yml` runs `npm test` on Node 22 and 24, on macOS, Linux and Windows, for every pull
+request and every push to `main`.
+
+## Commits
+
+Semantic messages (`feat(extractor): …`, `fix(parse): …`, `docs: …`, `ci: …`). Add a line to
+`CHANGELOG.md` under Unreleased for anything a user would notice.
