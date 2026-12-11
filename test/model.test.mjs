@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale } from '../web/model.js';
+import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale, isQuiet } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -361,4 +361,17 @@ test('turnScale: with no per-turn limit, turns spread to fill the room', () => {
   const at = turnScale([0.5, 1.5, 4.5], 300, { perTurn: Infinity, minGap: 24 });
   assert.ok(Math.abs(at(4.5) - 300) < 0.5, `ends at ${at(4.5)}`);
   assert.ok(Math.abs(at(1.5) - 75) < 0.5, `first key at ${at(1.5)}`); // 1 of 4 turns
+});
+
+test('isQuiet: a lone session with at most one turn is quiet; one in a family never is', () => {
+  const lone = families(load('long-prompt').index)[0];
+  assert.equal(lone.members.length, 1);
+  assert.equal(lone.root.turnCount, 1);
+  assert.equal(isQuiet(lone), true);
+  // ff-b has one turn, but it's a fork in a family of three.
+  assert.equal(isQuiet(families(load('fork-of-fork').index)[0]), false);
+  // A lone session with more turns is not quiet.
+  const comp = families(load('compaction').index)[0];
+  assert.ok(comp.root.turnCount > 1);
+  assert.equal(isQuiet(comp), false);
 });

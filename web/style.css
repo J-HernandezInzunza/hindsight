@@ -27,6 +27,7 @@ header { background: var(--band); color: #fff; padding-block: 14px; }
 .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; }
 h1 { font: 700 24px/1.1 var(--sans); letter-spacing: -.02em; margin: 0; }
 .lede { color: #cfe3d9; margin: 0; flex: 1 1 280px; }
+.lede .link { color: #fff; font-size: inherit; }
 .headright { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; color: #cfe3d9; max-width: 100%; }
 .headright .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: min(40ch, 100%); }
 .btn.ghost { background: transparent; color: #ffd2c9; border-color: #ff8a77; }

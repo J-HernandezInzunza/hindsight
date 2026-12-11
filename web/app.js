@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, label, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale } from './model.js';
+import { families, label, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, isQuiet } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -38,6 +38,7 @@ const state = {
   openProjects: new Set(),
   q: '', // rail search
   on: new Set(), // active rail filters
+  showQuiet: false, // show single-turn sessions on their own (isQuiet), hidden by default
   scale: 1, // timeline Scale, 0.5 to 1.5
   turnsScroll: 0, // where the turn list was when Compare opened
   mapW: 180, // the minimap side strip's width, set by dragging its edge
@@ -72,11 +73,21 @@ function setIndex(index) {
   if (state.sel && !state.byId.has(state.sel.id)) state.sel = null;
   if (state.zoom && !state.byId.has(state.zoom.id)) state.zoom = null;
   if (!state.sel && state.fams.length) {
-    state.sel = { id: startSession(state.fams, new URLSearchParams(location.search).get('session')) };
+    // The session in the URL, else the newest that isn't hidden as single-turn.
+    const wanted = new URLSearchParams(location.search).get('session');
+    const shown = state.fams.filter((f) => !isQuiet(f));
+    state.sel = { id: startSession(wanted && state.byId.has(wanted) ? state.fams : shown.length ? shown : state.fams, wanted) };
   }
 }
 
 const famOf = (id) => state.fams.find((f) => f.members.some((s) => s.id === id)) ?? null;
+
+// The session the page was opened on (from /hindsight:hindsight), which is never hidden.
+const OPENED_ON = new URLSearchParams(location.search).get('session');
+// Families hidden from the rail: single-turn sessions on their own, unless shown, selected, or the
+// one the page opened on.
+const hiddenQuiet = () => (state.showQuiet ? [] : state.fams.filter((f) => isQuiet(f) && f.root.id !== state.sel?.id && f.root.id !== OPENED_ON));
+const railFams = () => { const hide = new Set(hiddenQuiet()); return state.fams.filter((f) => !hide.has(f)); };
 const projectOf = (key) => state.index.projects.find((p) => p.key === key);
 
 // Detail for every session in a family: the column layout needs each session's turns.
@@ -123,7 +134,12 @@ function renderHeader() {
   const ix = state.index;
   const forks = ix.sessions.filter((s) => s.parent?.kind === 'fork').length;
   const multi = state.fams.filter((f) => f.members.length > 1).length;
-  $('summary').textContent = `${plural(ix.sessions.length, 'session')} in ${plural(ix.projects.length, 'project')} · ${plural(forks, 'fork')} · ${plural(multi, 'family', 'families')} with forks or continuations`;
+  const quiet = state.fams.filter(isQuiet).length;
+  const hidden = hiddenQuiet().length;
+  const toggle = !quiet ? ''
+    : hidden ? ` · <button class="link" data-quiet title="Sessions on their own with one turn or none">${plural(hidden, 'single-turn session')} hidden · Show</button>`
+      : ` · <button class="link" data-quiet>Hide ${plural(quiet, 'single-turn session')}</button>`;
+  $('summary').innerHTML = `${plural(ix.sessions.length, 'session')} in ${plural(ix.projects.length, 'project')} · ${plural(forks, 'fork')} · ${plural(multi, 'family', 'families')} with forks or continuations${toggle}`;
   $('configdir').textContent = ix.configDir;
   $('configdir').title = ix.configDir;
   const w = $('warnbtn');
@@ -157,9 +173,9 @@ function renderRail() {
   if (selFam) state.openProjects.add(selFam.projectKey);
   const q = state.q.trim().toLowerCase();
   const active = Boolean(q) || state.on.size > 0;
-  const { hits, fams } = railFilter(state.fams, projectName, state.q, state.on);
+  const { hits, fams } = railFilter(railFams(), projectName, state.q, state.on);
   const groups = new Map(state.index.projects.map((p) => [p.key, []]));
-  for (const f of active ? fams : state.fams) {
+  for (const f of active ? fams : railFams()) {
     if (!groups.has(f.projectKey)) groups.set(f.projectKey, []);
     groups.get(f.projectKey).push(f);
   }
@@ -191,7 +207,7 @@ function renderRail() {
 // The Filter menu (with how many sessions each filter would leave), the active filters as removable
 // pills, and the match count.
 function renderFilters(active, nHits) {
-  const count = (key) => railFilter(state.fams, projectName, state.q, new Set([...state.on, key])).hits.size;
+  const count = (key) => railFilter(railFams(), projectName, state.q, new Set([...state.on, key])).hits.size;
   $('fmenu').innerHTML = RAIL_FILTERS.map((f) => `<label><input type="checkbox" data-f="${f.key}" ${state.on.has(f.key) ? 'checked' : ''}>${esc(f.label)}<span class="n">${count(f.key)}</span></label>`).join('');
   $('fbtn').innerHTML = `Filter${state.on.size ? `<span class="badge">${state.on.size}</span>` : ''} ▾`;
   const pills = RAIL_FILTERS.filter((f) => state.on.has(f.key))
@@ -577,6 +593,7 @@ function selectCard(el) {
   const changed = state.sel?.id !== el.dataset.sel;
   state.sel = { id: el.dataset.sel };
   if (changed) remember();
+  renderHeader();
   renderRail();
   renderDetail();
   markLineage('on', state.sel.id);
@@ -595,7 +612,7 @@ function markLineage(cls, id) {
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.pop')) toggleMenu(false);
   if (state.mapHelp && !e.target.closest('.mlegend, [data-maphelp]')) { state.mapHelp = false; drawMinimap(); }
-  const t = e.target.closest('[data-foff],[data-fclear],[data-scale],[data-maphelp],#fbtn,[data-pick],[data-sel],[data-zoom],[data-zin],[data-zout],[data-anc],[data-cmpf],[data-cmpr],[data-cmpx],[data-copy],[data-wclose],#warnbtn');
+  const t = e.target.closest('[data-foff],[data-fclear],[data-scale],[data-maphelp],[data-quiet],#fbtn,[data-pick],[data-sel],[data-zoom],[data-zin],[data-zout],[data-anc],[data-cmpf],[data-cmpr],[data-cmpx],[data-copy],[data-wclose],#warnbtn');
   if (!t) return;
   const ds = t.dataset;
   if (ds.scale !== undefined) {
@@ -604,6 +621,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (ds.maphelp !== undefined) { state.mapHelp = !state.mapHelp; drawMinimap(); return; }
+  if (ds.quiet !== undefined) { state.showQuiet = !state.showQuiet; renderHeader(); renderRail(); return; }
   if (t.id === 'fbtn') { toggleMenu($('fmenu').hidden); return; }
   if (ds.foff) { state.on.delete(ds.foff); renderRail(); $('fbtn').focus(); return; }
   if (ds.fclear !== undefined) { state.q = ''; $('q').value = ''; state.on.clear(); renderRail(); $('q').focus(); return; }

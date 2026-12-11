@@ -17,6 +17,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Browser Back and Forward step through what you looked at: the selected session, the turn view and
   comparisons, each with its scroll position. The URL keeps the turn view, so a reload reopens it.
 - Double-click a card to open its turns.
+- Single-turn sessions on their own are hidden by default, so the rail opens on the sessions worth a
+  look. The header says how many are hidden, with a button to show them. The session the view opened
+  on is never hidden, and a one-turn fork still shows as part of its family.
 - `npm run screenshots` retakes the README images; CI warns when a change to the view comes without
   them.
 

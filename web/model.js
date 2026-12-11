@@ -278,6 +278,10 @@ export function turnScale(keys, room, { perTurn = 28, minGap = 24 } = {}) {
   };
 }
 
+// A quiet family: one session on its own with at most one turn. Hidden by default, since the view's
+// value is in forks, rewinds and longer sessions; a one-turn fork stays, as part of its family.
+export const isQuiet = (family) => family.members.length === 1 && family.root.turnCount <= 1;
+
 // The rail's filters, each read from one index field. Active filters narrow together.
 export const RAIL_FILTERS = [
   { key: 'fork', label: '⑂ Forks', test: (s) => s.parent?.kind === 'fork' },
