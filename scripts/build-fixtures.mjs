@@ -443,6 +443,83 @@ const CASES = {
       .reply({ text: 'Continued.', edits: ['/fx/relocation/.claude/worktrees/feature-x/src/app.js', '/fx/relocation/README.md'], tokens: 10 });
   },
 
+  'windows-paths'(fx) {
+    // Paths as Claude Code on Windows reports them: drive letter, backslashes. The project key keeps
+    // the drive (C:\ becomes C--).
+    fx.cwd = 'C:\\fx\\windows-paths';
+    fx.session('wp-main')
+      .prompt('Fix the build on Windows')
+      .reply({
+        text: 'Fixed.',
+        edits: [
+          'C:\\fx\\windows-paths\\src\\app.js',
+          'C:/fx/windows-paths/src/lib.js',
+          'c:\\fx\\windows-paths\\docs\\a.md',
+          'C:\\fx\\windows-paths-old\\x.js',
+          'D:\\notes.md',
+        ],
+        tokens: 10,
+      });
+  },
+
+  // The demo set: what the README screenshots show (served from all three together). Invented
+  // projects under /Users/demo, one family with each feature the view draws.
+  'demo-storefront'(fx) {
+    fx.cwd = '/Users/demo/code/storefront';
+    const src = (f) => `${fx.cwd}/src/checkout/${f}`;
+    const root = fx.session('demo-checkout').title('Checkout redesign');
+    root.prompt('Sketch the new checkout flow: cart, shipping, payment, review')
+      .reply({ text: 'Here is the flow, with a component per step.', writes: [src('Flow.tsx'), src('Steps.tsx')], tokens: 2400 })
+      .prompt('Add address autocomplete to the shipping step')
+      .reply({ text: 'Added, with a fallback to manual entry.', edits: [src('Shipping.tsx')], bash: ['git commit -am "Address autocomplete"'], tokens: 1800 });
+    const split = root.cursor;
+    root.prompt('Wire up the payment step')
+      .reply({ text: 'Wired to the payments API.', edits: [src('Payment.tsx'), `${fx.cwd}/src/api/payments.ts`], tokens: 2100 });
+    const paid = root.cursor;
+    root.prompt('Add Apple Pay as a payment option')
+      .reply({ text: 'Added behind a feature flag.', edits: [src('Payment.tsx')], tokens: 900 })
+      .rewind(paid)
+      .prompt('Show saved cards before the new-card form')
+      .reply({ text: 'Saved cards come first now.', edits: [src('Payment.tsx'), src('SavedCards.tsx')], bash: ['git commit -am "Saved cards first"'], tokens: 1500 })
+      .compact({ trigger: 'manual', preTokens: 168000, postTokens: 14200 })
+      .prompt('Add the order summary sidebar')
+      .reply({ text: 'Added and pushed.', writes: [src('Summary.tsx')], bash: ['git commit -am "Order summary"', 'git push'], tokens: 1300 });
+
+    fork(root, 'demo-single-page', { at: split })
+      .prompt('Try a single-page checkout instead of steps')
+      .reply({ text: 'One page, sections collapse as they complete.', writes: [src('OnePage.tsx')], tokens: 2600 })
+      .prompt('Keep the shipping section open on mobile')
+      .reply({ text: 'Done.', edits: [src('OnePage.tsx')], bash: ['git commit -am "Single-page checkout"'], tokens: 700 });
+
+    fork(root, 'demo-stripe', { at: split })
+      .prompt('Wire up the payment step with Stripe Elements')
+      .reply({ text: 'Wired with Stripe Elements.', edits: [src('Payment.tsx')], tokens: 1900 })
+      .prompt('Handle 3-D Secure challenges')
+      .reply({ text: 'Challenges open in a modal now. Should a failed challenge retry automatically, or send the customer back to the card form?', edits: [src('Payment.tsx')], tokens: 1100 });
+  },
+
+  'demo-api-gateway'(fx) {
+    fx.cwd = '/Users/demo/code/api-gateway';
+    fx.clock -= 2 * 86_400_000;
+    const root = fx.session('demo-rate-limit');
+    root.prompt('Add rate limiting per API key')
+      .reply({ text: 'Added a fixed window limiter.', writes: [`${fx.cwd}/src/limits.ts`], tokens: 1600 });
+    const split = root.cursor;
+    root.prompt('Return the remaining quota in headers')
+      .reply({ text: 'Added X-RateLimit headers.', edits: [`${fx.cwd}/src/limits.ts`], bash: ['git commit -am "Rate limits"'], tokens: 600 });
+    fork(root, 'demo-token-bucket', { at: split })
+      .prompt('Use a token bucket instead, so bursts are allowed')
+      .reply({ text: 'Switched to a token bucket.', edits: [`${fx.cwd}/src/limits.ts`], tokens: 1400 });
+  },
+
+  'demo-docs-site'(fx) {
+    fx.cwd = '/Users/demo/code/docs-site';
+    fx.clock -= 5 * 86_400_000;
+    fx.session('demo-astro')
+      .prompt('Migrate the docs site to Astro')
+      .reply({ text: 'Migrated; every page builds.', writes: [`${fx.cwd}/astro.config.mjs`], bash: ['git commit -am "Astro"'], tokens: 3100 });
+  },
+
   'long-prompt'(fx) {
     const log = Array.from({ length: 500 }, (_, i) => `line ${String(i).padStart(3, '0')}: ok`).join('\n');
     const question = `${'I looked through every line of the log and the timings. '.repeat(4)}Should I open a ticket?`;

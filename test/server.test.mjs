@@ -32,12 +32,14 @@ async function start(t, opts = {}) {
 }
 
 // Raw request, so tests control the Host header and the path exactly (fetch normalizes both).
-function get(url, { path: p, method = 'GET', host } = {}) {
+// Sends the token from the URL, as the page does, unless `token` says otherwise (null: none).
+function get(url, { path: p, method = 'GET', host, token } = {}) {
   const u = new URL(url);
+  const t = token === undefined ? u.searchParams.get('t') : token;
   return new Promise((resolve, reject) => {
     const req = http.request({
       hostname: u.hostname, port: u.port, path: p ?? u.pathname, method,
-      headers: { host: host ?? u.host },
+      headers: { host: host ?? u.host, ...(t === null ? {} : { 'x-hindsight-token': t }) },
     }, (res) => {
       let body = '';
       res.setEncoding('utf8');
@@ -54,7 +56,7 @@ test('listens on 127.0.0.1 on a free port and reports the URL', async (t) => {
   const { address, port } = s.server.address();
   assert.equal(address, '127.0.0.1');
   assert.ok(port > 0);
-  assert.equal(s.url, `http://127.0.0.1:${port}/`);
+  assert.match(s.url, new RegExp(`^http://127\\.0\\.0\\.1:${port}/\\?t=[0-9a-f]{32}$`));
 });
 
 test('/api/index returns the index for the config dir', async (t) => {
@@ -119,6 +121,30 @@ test('a request with a foreign Host header is refused (DNS rebinding)', async (t
   const { port } = s.server.address();
   assert.equal((await get(s.url, { path: '/api/index', host: `evil.example:${port}` })).status, 403);
   assert.equal((await get(s.url, { path: '/api/index', host: `localhost:${port}` })).status, 200);
+});
+
+test('the API needs the token from the URL; the page and its files do not', async (t) => {
+  const s = await start(t);
+  assert.equal((await get(s.url, { path: '/api/index' })).status, 200);
+  assert.equal((await get(s.url, { path: '/api/index', token: null })).status, 403);
+  assert.equal((await get(s.url, { path: '/api/session/sf-fork', token: '0'.repeat(32) })).status, 403);
+  assert.equal((await get(s.url, { path: '/api/index', token: 'short' })).status, 403);
+  assert.equal((await get(s.url, { path: '/', token: null })).status, 200);
+  assert.equal((await get(s.url, { path: '/app.js', token: null })).status, 200);
+});
+
+test('each start gets its own token', async (t) => {
+  const [a, b] = [await start(t), await start(t)];
+  assert.notEqual(new URL(a.url).searchParams.get('t'), new URL(b.url).searchParams.get('t'));
+});
+
+test('requests without the token do not reset the idle timer', async (t) => {
+  const s = await start(t, { idleMs: 300 });
+  for (let i = 0; i < 4; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    await get(s.url, { path: '/api/index', token: null }).catch(() => {});
+  }
+  assert.equal(s.server.listening, false);
 });
 
 test('only GET and HEAD are allowed', async (t) => {

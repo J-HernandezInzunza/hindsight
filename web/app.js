@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, lanes, segments, label, splitText, forksLaterFirst, continuationOf, startSession } from './model.js';
+import { families, lanes, segments, label, splitText, forksLaterFirst, continuationOf, startSession, chipRows } from './model.js';
 
 const POLL_MS = 30_000;
 const LW = 250; // lane width
@@ -44,8 +44,11 @@ const state = {
   stopped: false,
 };
 
+// The server's token, from the URL it opened the page with (see server.mjs).
+const TOKEN = new URLSearchParams(location.search).get('t') ?? '';
+
 async function getJSON(url) {
-  const r = await fetch(url, { cache: 'no-store' });
+  const r = await fetch(url, { cache: 'no-store', headers: { 'X-Hindsight-Token': TOKEN } });
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return r.json();
 }
@@ -165,23 +168,28 @@ function familyCounts(f) {
 
 // ---------- timeline ----------
 
-function chips(st) {
+// What a card's chips say, and their classes; chips() renders them, cardHeight() sizes for them.
+function chipList(st) {
   const c = [];
-  if (st.rewinds) c.push(`<span class="chip rwc">↺ ${plural(st.rewinds, 'rewind')}</span>`);
-  if (st.compactions) c.push(`<span class="chip cpc">▤ compacted${st.compactions > 1 ? ` ×${st.compactions}` : ''}</span>`);
-  if (st.commits) c.push(`<span class="chip c">${plural(st.commits, 'commit')}</span>`);
-  if (st.pushes) c.push(`<span class="chip c">${plural(st.pushes, 'push', 'pushes')}</span>`);
-  if (st.files) c.push(`<span class="chip">${plural(st.files, 'file')}</span>`);
-  if (st.branches.length) c.push(`<span class="chip mono">${esc(st.branches.join(' → ').slice(0, 44))}</span>`);
+  if (st.rewinds) c.push(['chip rwc', `↺ ${plural(st.rewinds, 'rewind')}`]);
+  if (st.compactions) c.push(['chip cpc', `▤ compacted${st.compactions > 1 ? ` ×${st.compactions}` : ''}`]);
+  if (st.commits) c.push(['chip c', plural(st.commits, 'commit')]);
+  if (st.pushes) c.push(['chip c', plural(st.pushes, 'push', 'pushes')]);
+  if (st.files) c.push(['chip', plural(st.files, 'file')]);
+  if (st.branches.length) c.push(['chip mono', st.branches.join(' → ').slice(0, 44)]);
+  return c;
+}
+
+function chips(st) {
+  const c = chipList(st).map(([cls, text]) => `<span class="${cls}">${esc(text)}</span>`);
   return c.length ? `<div class="chips">${c.join('')}</div>` : '';
 }
 
 // Absolute layout needs each card's height up front: estimate it from what the card shows.
 function cardHeight(title, from, g) {
   const titleLines = title ? Math.min(2, Math.ceil(title.length / 28)) : 0;
-  const chipCount = [g.rewinds, g.compactions, g.commits, g.pushes, g.files].filter(Boolean).length + (g.branches.length ? 1 : 0);
-  const chipRows = Math.ceil(chipCount / 3);
-  return 18 + titleLines * 19 + (from ? 20 : 0) + 18 + 17 + chipRows * 23;
+  const rows = chipRows(chipList(g).map(([, text]) => text));
+  return 22 + titleLines * 19 + (from ? 20 : 0) + 18 + 17 + rows * 23;
 }
 
 function timeline(fam) {

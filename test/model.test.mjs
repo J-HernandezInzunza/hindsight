@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, segments, label, splitText, startSession } from '../web/model.js';
+import { families, lanes, segments, label, splitText, startSession, chipRows } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -170,4 +170,12 @@ test('without a known session in the URL, it starts on the newest session of the
   assert.equal(startSession(fams, null), 'ff-b');
   assert.equal(startSession(fams, 'not-a-session'), 'ff-b');
   assert.equal(startSession([], 'ff-a'), null);
+});
+
+test('chip rows wrap by estimated width, not by count', () => {
+  assert.equal(chipRows([]), 0);
+  assert.equal(chipRows(['2 commits', '4 files', 'main']), 1);
+  // The demo's root card: three rows, where three-per-row guessed two and clipped the last.
+  assert.equal(chipRows(['↺ 1 rewind', '▤ compacted', '2 commits', '1 push', '4 files', 'main']), 3);
+  assert.equal(chipRows(['main → feature/a-very-long-branch-name-here']), 1);
 });

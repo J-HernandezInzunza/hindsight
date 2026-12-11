@@ -117,10 +117,13 @@ function compactionFacts(o) {
   return { trigger: typeof m.trigger === 'string' ? m.trigger : null, preTokens: num(m.preTokens), postTokens: num(m.postTokens) };
 }
 
+// Compared with either separator, and a Windows drive letter in either case, so C:\app holds
+// c:/app/x.js; the part kept is as reported.
 function relativeTo(file, cwd) {
   if (!cwd) return file;
-  const base = cwd.endsWith('/') ? cwd : `${cwd}/`;
-  return file.startsWith(base) ? file.slice(base.length) : file;
+  const norm = (p) => p.replaceAll('\\', '/').replace(/^[a-z]:/, (d) => d.toUpperCase());
+  const base = norm(cwd).replace(/\/?$/, '/');
+  return norm(file).startsWith(base) ? file.slice(base.length) : file;
 }
 
 // continuedFrom: { sessionId, uuids } when this session continues another. A continuation copies the

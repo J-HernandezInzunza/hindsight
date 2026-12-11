@@ -18,6 +18,7 @@ npm test
 | `npm run fixtures` | rebuilds `test/fixtures/` from `scripts/build-fixtures.mjs` |
 | `node src/cli.mjs serve [--no-open] [--session <id>] [--detach]` | starts the view on `127.0.0.1` (a random port) and opens it, on the given session; `--detach` returns once it's up and leaves it running. Stops after 15 minutes with no page open, or 12 hours |
 | `node src/cli.mjs json [--session <id>]` | prints the data contract for your config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`) |
+| `node src/cli.mjs doctor` | prints versions, the config dir, session count, read time and format warnings (what `/hindsight:doctor` shows) |
 
 To try it on a fixture instead of your own sessions:
 
@@ -55,9 +56,23 @@ To add a case:
 When you learn something new about the transcript format, add it to
 [docs/transcript-format.md](docs/transcript-format.md) with a fixture that shows it.
 
+### Screenshots
+
+The README's screenshots show the `demo-*` fixtures (invented projects under `/Users/demo`). To retake
+them, serve those three from a neutral path, so no username shows in the header:
+
+```sh
+rm -rf /tmp/hindsight-demo && mkdir -p /tmp/hindsight-demo/.claude/projects
+cp -R test/fixtures/demo-*/projects/* /tmp/hindsight-demo/.claude/projects/
+CLAUDE_CONFIG_DIR=/tmp/hindsight-demo/.claude node src/cli.mjs serve --session demo-stripe
+```
+
+Capture the page at 1600×900 in light and dark mode, and save the images as
+`docs/images/timeline-light.png` and `timeline-dark.png`.
+
 ## CI
 
-`.github/workflows/ci.yml` runs `npm test` on Node 22 and 24, on macOS, Linux and Windows, for every pull
+`.github/workflows/ci.yml` runs `npm test` on Node 22, 24 and 26, on macOS, Linux and Windows, for every pull
 request and every push to `main`.
 
 ## Commits

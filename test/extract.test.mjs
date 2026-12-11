@@ -367,6 +367,19 @@ test('continuation: the conversation moved to a new file; copied turns are inher
   assert.deepEqual(session('ct-dst3').inherited, []);
 });
 
+test('windows-paths: drive letters and backslashes; inside the cwd is relative, separators as reported', () => {
+  const { index, session } = open('windows-paths');
+  assert.deepEqual(index.projects.map((p) => [p.key, p.cwd]), [['C--fx-windows-paths', 'C:\\fx\\windows-paths']]);
+  assert.equal(index.sessions[0].totals.files, 5);
+  assert.deepEqual(session('wp-main').turns[0].files, [
+    'src\\app.js',
+    'src/lib.js',
+    'docs\\a.md',
+    'C:\\fx\\windows-paths-old\\x.js',
+    'D:\\notes.md',
+  ]);
+});
+
 test('long-prompt: text caps (index 200 on one line, detail 4,000 flagged, assistant tail 160)', () => {
   const { index, session } = open('long-prompt');
   const log = Array.from({ length: 500 }, (_, i) => `line ${String(i).padStart(3, '0')}: ok`).join('\n');
@@ -380,4 +393,17 @@ test('long-prompt: text caps (index 200 on one line, detail 4,000 flagged, assis
   const [turn] = session('lp-main').turns;
   assert.equal(turn.truncated, true);
   assert.equal(turn.prompt, full.slice(0, 4000));
+});
+
+test('demo (README screenshots): parses cleanly and shows a rewind, a compaction, a new-direction fork and an edited redo', () => {
+  const { index, session } = open('demo-storefront');
+  assert.deepEqual(index.warnings, []);
+  const byId = Object.fromEntries(index.sessions.map((s) => [s.id, s]));
+  assert.equal(byId['demo-checkout'].name.custom, 'Checkout redesign');
+  assert.deepEqual([byId['demo-checkout'].totals.rewinds, byId['demo-checkout'].totals.compactions], [1, 1]);
+  assert.deepEqual([byId['demo-single-page'].parent.afterTurn, byId['demo-single-page'].parent.redo], [2, null]);
+  assert.deepEqual([byId['demo-stripe'].parent.afterTurn, byId['demo-stripe'].parent.redo], [2, 'edited']);
+  assert.equal(byId['demo-stripe'].last.endsOnQuestion, true);
+  assert.deepEqual(session('demo-checkout').turns.map((t) => t.files.length), [2, 1, 2, 2, 1]);
+  for (const name of ['demo-api-gateway', 'demo-docs-site']) assert.deepEqual(open(name).index.warnings, []);
 });

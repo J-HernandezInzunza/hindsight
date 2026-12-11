@@ -117,6 +117,8 @@ There are two payloads, so the first load stays fast: a light **index** of every
 - File paths are relative to the working directory of the edit when inside it, else absolute. An edit
   made after moving into a worktree reads the same as one made before. `totals.files` counts distinct
   paths as reported.
+- "Inside" ignores the separator and the case of a Windows drive letter: `c:/app/src/a.js` is inside
+  `C:\app` and reads `src/a.js`. The relative part keeps its separators as reported.
 
 **Names and text**
 - `name.custom` is a title the user set. On a fork, a title ending in ` (fork)` or equal to the fork's
