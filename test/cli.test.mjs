@@ -44,7 +44,7 @@ test('bad usage exits 2 and prints usage', () => {
   }
 });
 
-test('serve --no-open prints the URL and serves the page and the API', async (t) => {
+test('serve --no-open prints the URL and serves the page and the API', { timeout: 10_000 }, async (t) => {
   const child = spawn(process.execPath, [BIN, 'serve', '--no-open'], {
     env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURE },
   });
@@ -53,6 +53,7 @@ test('serve --no-open prints the URL and serves the page and the API', async (t)
   child.stdout.setEncoding('utf8');
   while (!/http:\/\/127\.0\.0\.1:\d+\//.test(out)) out += (await once(child.stdout, 'data'))[0];
   const url = out.match(/http:\/\/127\.0\.0\.1:\d+\//)[0];
+  while (!/Read \d+ sessions? in [\d.]+ s\./.test(out)) out += (await once(child.stdout, 'data'))[0];
 
   const page = await fetch(url);
   assert.equal(page.status, 200);

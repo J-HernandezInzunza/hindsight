@@ -5,7 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startServer } from '../src/server.mjs';
+import { startServer, readReport, SLOW_INDEX_MS } from '../src/server.mjs';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/simple-fork', import.meta.url));
 
@@ -149,4 +149,18 @@ test('nothing in the config dir is written', async (t) => {
   await get(s.url, { path: '/api/index' });
   await get(s.url, { path: '/api/session/sf-root' });
   assert.deepEqual(fs.readdirSync(FIXTURE, { recursive: true }).sort(), before);
+});
+
+test('warm() builds the index up front and reports how many sessions and how long', async (t) => {
+  const s = await start(t);
+  const r = s.warm();
+  assert.equal(r.sessions, 2);
+  assert.ok(r.ms >= 0);
+});
+
+test('readReport says how long reading took, and notes when it was slow', () => {
+  assert.equal(SLOW_INDEX_MS, 3500);
+  assert.equal(readReport(699, 3400), 'Read 699 sessions in 3.4 s.');
+  assert.equal(readReport(1, 120), 'Read 1 session in 0.1 s.');
+  assert.match(readReport(900, 3600), /^Read 900 sessions in 3\.6 s\.\nThat's slower than hindsight aims for \(3\.5 s\)/);
 });

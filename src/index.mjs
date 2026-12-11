@@ -19,10 +19,14 @@ const indexText = (s) => (s == null ? null : oneLine(s).slice(0, INDEX_TEXT_CAP)
 export function createExtractor({ configDir, now = () => new Date() }) {
   configDir = path.resolve(configDir);
   const cache = new Map(); // file -> { mtimeMs, size, transcript }
-  const stats = { reads: 0 };
+  const stats = { reads: 0, models: 0 };
+  let built = null; // the last model, reused while no file is read again, added or removed
 
   // Read every session file once, reusing the cached read when mtime and size are unchanged.
+  // changed: a file was read again, added or removed since the last load.
   function load() {
+    const readsBefore = stats.reads;
+    let removed = false;
     const projectsDir = path.join(configDir, 'projects');
     const files = new Map(); // session id -> { id, projectKey, file, transcript }
     for (const dir of readdir(projectsDir).filter((d) => d.isDirectory())) {
@@ -41,8 +45,10 @@ export function createExtractor({ configDir, now = () => new Date() }) {
       }
     }
     const seen = new Set([...files.values()].map((s) => s.file));
-    for (const file of cache.keys()) if (!seen.has(file)) cache.delete(file);
-    return files;
+    for (const file of cache.keys()) {
+      if (!seen.has(file)) { cache.delete(file); removed = true; }
+    }
+    return { files, changed: removed || stats.reads !== readsBefore };
   }
 
   function read(file) {
@@ -56,7 +62,14 @@ export function createExtractor({ configDir, now = () => new Date() }) {
   }
 
   function model() {
-    const files = load();
+    const { files, changed } = load();
+    if (built && !changed) return built;
+    stats.models++;
+    built = build(files);
+    return built;
+  }
+
+  function build(files) {
     const memo = new Map();
 
     // Continuations: target id -> source id, when the target is on disk.
@@ -163,7 +176,7 @@ export function createExtractor({ configDir, now = () => new Date() }) {
   }
 
   function index() {
-    const { sessions } = model();
+    const sessions = [...model().sessions];
     sessions.sort((x, y) => cmpNullsLast(x.a.start, y.a.start) || cmp(x.id, y.id));
     const projects = new Map();
     for (const s of sessions) {
