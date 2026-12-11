@@ -3,8 +3,13 @@
 See where your Claude Code sessions went: where they forked, rewound and compacted, and where they ended up.
 
 [![License: MIT](https://img.shields.io/github/license/J-HernandezInzunza/hindsight)](LICENSE)
-[![Node 22+](https://img.shields.io/badge/node-%3E%3D22-brightgreen)](https://nodejs.org)
+[![Node 24+](https://img.shields.io/badge/node-%3E%3D24-brightgreen)](https://nodejs.org)
 [![Sponsor](https://img.shields.io/badge/sponsor-%E2%99%A5-ea4aaa)](https://github.com/sponsors/J-HernandezInzunza)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/timeline-dark.png">
+  <img alt="hindsight showing a session that forked twice after its second turn: one fork tries a different approach, the other redoes turn 3 with an edited prompt. The detail panel shows the selected fork." src="docs/images/timeline-light.png">
+</picture>
 
 Claude Code lets you fork a conversation (`/branch`, `--fork-session`) and rewind one (`/rewind`, Esc Esc).
 The `/resume` picker shows forks as a flat list, often with identical names. hindsight reads your local
@@ -45,18 +50,21 @@ from. Pick any project or session from the rail on the left. The server stops on
 after you close the page, and after 12 hours in any case; run the command again to reopen it.
 Claude Code prints the server's process id if you want to stop it sooner.
 
+To report a bug, run `/hindsight:doctor` and paste its output: versions, config dir, session count and
+read time, with no prompts in it.
+
 ## Requirements
 
 - Claude Code.
-- Node 22 or later. No `npm install`: hindsight has no dependencies.
+- Node 24 or later. No `npm install`: hindsight has no dependencies.
 - A browser.
 - macOS, Linux or Windows.
 
 ## Privacy and security
 
 - **Local only.** Transcripts are read from `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR`) each time
-  the page asks. The server binds to `127.0.0.1`. Nothing leaves your machine: no telemetry, no network
-  calls.
+  the page asks. The server binds to `127.0.0.1`, and its API answers only with the random token in the
+  URL it opens. Nothing leaves your machine: no telemetry, no network calls.
 - **Read-only.** It never edits your transcripts or anything else in your Claude config dir. It shows
   `claude --resume` and `--fork-session` commands for you to copy.
 - **No dependencies.** No third-party code runs.
@@ -84,7 +92,7 @@ hindsight leaves nothing else behind: it writes no files.
 
 ## Troubleshooting
 
-- **"hindsight needs Node 22 or later"**, or `node` not found: install Node 22 or later from
+- **"hindsight needs Node 24 or later"**, or `node` not found: install Node 24 or later from
   [nodejs.org](https://nodejs.org). Claude Code's native installer doesn't include Node.
 - **No browser opened**: open the URL Claude shows you.
 - **The page says the server stopped**: run `/hindsight:hindsight` again.
@@ -111,6 +119,7 @@ npm test               # node --test
 npm run fixtures       # rebuild the synthetic fixtures in test/fixtures/
 node src/cli.mjs serve [--no-open] [--session <id>] [--detach]   # start the view and open it
 node src/cli.mjs json [--session <id>]                            # print the data contract
+node src/cli.mjs doctor                                           # versions, config dir, counts, read time
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules (one parser, read-only, synthetic data) and how to

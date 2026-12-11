@@ -22,6 +22,12 @@ body:
     validations:
       required: true
   - type: textarea
+    id: doctor
+    attributes:
+      label: Output of /hindsight:doctor
+      description: Run `/hindsight:doctor` in Claude Code (or `node src/cli.mjs doctor` in a clone) and paste the output. It holds no prompts.
+      render: text
+  - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce

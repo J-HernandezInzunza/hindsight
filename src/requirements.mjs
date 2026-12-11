@@ -1,7 +1,7 @@
 // What hindsight needs from the machine it runs on. Kept free of anything newer than old Node, so
 // the CLI can load it and explain the problem before loading the rest.
 
-export const MIN_NODE = 22;
+export const MIN_NODE = 24;
 
 // A message when this Node is too old, else null.
 export function nodeProblem(version = process.versions.node) {

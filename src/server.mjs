@@ -1,7 +1,9 @@
 // The local server behind the view: the data contract at /api/index and /api/session/:id, and the
 // page from web/. Binds to 127.0.0.1 only, accepts only loopback Host headers (so a web page can't
-// reach it through DNS rebinding), and shuts down after a period with no requests. Read-only.
+// reach it through DNS rebinding), answers the API only with the token from its URL, and shuts down
+// after a period with no requests. Read-only.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -34,6 +36,14 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
 export function startServer({ configDir, webDir, idleMs = DEFAULT_IDLE_MS, maxLifeMs = DEFAULT_MAX_LIFE_MS }) {
   const extractor = createExtractor({ configDir });
   webDir = path.resolve(webDir);
+
+  // In the URL the page is opened with; the page sends it back on every API call. Keeps other local
+  // users and processes, which can reach 127.0.0.1 too, from reading the API.
+  const token = crypto.randomBytes(16).toString('hex');
+  const hasToken = (req) => {
+    const sent = Buffer.from(String(req.headers['x-hindsight-token'] ?? ''));
+    return sent.length === token.length && crypto.timingSafeEqual(sent, Buffer.from(token));
+  };
 
   let idle;
   let life;
@@ -68,9 +78,10 @@ export function startServer({ configDir, webDir, idleMs = DEFAULT_IDLE_MS, maxLi
     const [name, hostPort] = host.split(':');
     if (!LOOPBACK_HOSTS.has(name) || Number(hostPort) !== port) return send(res, 403, 'text/plain', 'forbidden');
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'text/plain', 'method not allowed');
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname.startsWith('/api/') && !hasToken(req)) return send(res, 403, 'text/plain', 'forbidden');
     resetIdle();
 
-    const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/api/index') return json(res, 200, extractor.index());
     if (url.pathname.startsWith('/api/session/')) {
       const id = decodeURIComponent(url.pathname.slice('/api/session/'.length));
@@ -107,7 +118,7 @@ export function startServer({ configDir, webDir, idleMs = DEFAULT_IDLE_MS, maxLi
       resetIdle();
       life = setTimeout(() => close(), maxLifeMs);
       const { port } = server.address();
-      resolve({ server, url: `http://127.0.0.1:${port}/`, close, closed, warm });
+      resolve({ server, url: `http://127.0.0.1:${port}/?t=${token}`, close, closed, warm });
     });
   });
 }

@@ -15,7 +15,7 @@ Tell the user in two or three short lines, and do nothing else:
   (if no browser opened, they can open the URL). It reads their transcripts locally and read-only,
   and it stops on its own 15 minutes after the page is closed. Repeat the `Read … sessions` line,
   and any note after it.
-- If it says `node` was not found: hindsight needs Node.js 22 or later, from https://nodejs.org.
+- If it says `node` was not found: hindsight needs Node.js 24 or later, from https://nodejs.org.
 - Anything else: show the output as it is and suggest reporting it at
   https://github.com/J-HernandezInzunza/hindsight/issues.
 

@@ -133,3 +133,16 @@ export function startSession(fams, wanted) {
   if (!fams.length) return null;
   return fams[0].members.reduce((m, s) => ((s.end ?? '') > (m.end ?? '') ? s : m)).id;
 }
+
+// How many rows a card's chips wrap onto, by estimated width (12px text at up to 7px a character,
+// 17px of padding and border, 4px gaps) inside a card's 225px of content. Overestimating only makes
+// a card a little taller; underestimating clips its last row.
+export function chipRows(labels, width = 225) {
+  let rows = 0;
+  let used = width;
+  for (const text of labels) {
+    const w = text.length * 7 + 17;
+    if (used + 4 + w > width) { rows++; used = w; } else used += 4 + w;
+  }
+  return rows;
+}
