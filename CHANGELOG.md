@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
 ### Added
 
 - Search and filters in the rail: search by session or project name, and filter for forks, redo
@@ -20,8 +22,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Single-turn sessions on their own are hidden by default, so the rail opens on the sessions worth a
   look. The header says how many are hidden, with a button to show them. The session the view opened
   on is never hidden, and a one-turn fork still shows as part of its family.
-- `npm run screenshots` retakes the README images, now including the turn view with its minimap; CI warns when a change to the view comes without
-  them.
+- `npm run screenshots` retakes the README images, now including the turn view with its minimap.
+  CI warns when a change to the view comes without them.
 
 ### Changed
 
@@ -62,5 +64,6 @@ First release.
 - Windows paths: edited files inside the working directory are shown relative to it.
 - Requires Node 24 or later, with a clear message on older Node.
 
-[Unreleased]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/J-HernandezInzunza/hindsight/releases/tag/v0.1.0
