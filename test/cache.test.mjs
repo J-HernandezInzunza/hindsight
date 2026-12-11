@@ -46,6 +46,39 @@ test('unchanged files are read once; a changed file is read again', (t) => {
   assert.equal(fork.last.prompt, 'One more thing');
 });
 
+test('the model is built once and reused until a file changes', (t) => {
+  const dir = copyFixture('fork-of-fork');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const x = createExtractor({ configDir: dir });
+
+  const first = x.index();
+  for (const s of first.sessions) x.session(s.id);
+  x.index();
+  assert.equal(x.stats.models, 1, 'no file changed, so the model is reused');
+
+  const file = path.join(dir, 'projects', '-fx-fork-of-fork', 'ff-b.jsonl');
+  const line = JSON.stringify({
+    parentUuid: null, isSidechain: false, cwd: '/fx/fork-of-fork', sessionId: 'ff-b', gitBranch: 'main',
+    type: 'user', message: { role: 'user', content: 'And a completion script' }, uuid: 'ff-b:new', timestamp: '2026-01-05T09:40:00.000Z',
+  });
+  fs.appendFileSync(file, `${line}\n`);
+  x.session('ff-a');
+  assert.equal(x.stats.models, 2, 'a changed file rebuilds the model');
+
+  fs.rmSync(file);
+  assert.equal(x.index().sessions.some((s) => s.id === 'ff-b'), false);
+  assert.equal(x.stats.models, 3, 'a deleted file rebuilds the model');
+});
+
+test('a reused model gives the same output as a fresh one', () => {
+  const dir = fixture('fork-of-fork');
+  const reused = createExtractor({ configDir: dir, now: () => new Date(0) });
+  reused.index();
+  const fresh = createExtractor({ configDir: dir, now: () => new Date(0) });
+  assert.deepEqual(reused.index(), fresh.index());
+  for (const s of fresh.index().sessions) assert.deepEqual(reused.session(s.id), fresh.session(s.id));
+});
+
 test('a deleted file drops out of the index', (t) => {
   const dir = copyFixture('simple-fork');
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

@@ -15,4 +15,5 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `hindsight serve`: a local view of your sessions on `127.0.0.1`. A project rail, a split timeline per
   family of sessions (forks branch right where they split), a detail panel, a turn-by-turn zoom with
   rewinds and compactions marked, and side-by-side compare for redo forks and rewinds. Light and dark.
+  It reads your sessions as it starts and prints how long that took.
 - CI on Node 22 and 24, on macOS, Linux and Windows.
