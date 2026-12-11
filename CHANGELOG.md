@@ -20,11 +20,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Single-turn sessions on their own are hidden by default, so the rail opens on the sessions worth a
   look. The header says how many are hidden, with a button to show them. The session the view opened
   on is never hidden, and a one-turn fork still shows as part of its family.
-- `npm run screenshots` retakes the README images; CI warns when a change to the view comes without
+- `npm run screenshots` retakes the README images, now including the turn view with its minimap; CI warns when a change to the view comes without
   them.
 
 ### Changed
 
+- The command that opens the view is now `/hindsight:lookback` (it was `/hindsight:hindsight`): look
+  back at your sessions in hindsight.
 - The page fills the window; the rail, timeline and detail panel each scroll on their own. On medium
   widths the rail and timeline fill the window and the detail panel sits below.
 - Hovering a card highlights its whole path back to the start, and a click selects that path.

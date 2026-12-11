@@ -334,7 +334,7 @@ export function splitText(s) {
   return `forked after turn ${p.afterTurn}${p.promptAtSplit ? `: “${p.promptAtSplit}”` : ''}`;
 }
 
-// The session the page opens on: the one named in its URL (?session=, from /hindsight:hindsight),
+// The session the page opens on: the one named in its URL (?session=, from /hindsight:lookback),
 // else the newest session of the newest family. null when there are no sessions.
 export function startSession(fams, wanted) {
   if (wanted && fams.some((f) => f.members.some((s) => s.id === wanted))) return wanted;

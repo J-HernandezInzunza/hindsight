@@ -62,11 +62,12 @@ The README's screenshots show the `demo-*` fixtures (invented projects under `/U
 change to `web/` or the demo fixtures, retake them and commit the result:
 
 ```sh
-npm run screenshots   # writes docs/images/timeline-light.png and timeline-dark.png
+npm run screenshots   # writes docs/images/timeline-*.png and turns-*.png, light and dark
 ```
 
 It serves the demo fixtures from `/tmp/hindsight-demo`, so no username shows in the header, and
-captures the page with your installed Chrome at 1600×900, in Eastern time. Set `CHROME_PATH` if
+captures the timeline at 1600×900 and the turn view at 1800×900 with your installed Chrome, in
+Eastern time. Set `CHROME_PATH` if
 Chrome isn't found. CI warns on a pull request that changes `web/` without new images.
 
 ## CI

@@ -42,7 +42,7 @@ claude plugin install hindsight@hindsight
 ## Usage
 
 ```
-/hindsight:hindsight
+/hindsight:lookback
 ```
 
 It starts a small server on `127.0.0.1` and opens the view in your browser, on the session you ran it
@@ -50,6 +50,14 @@ from. Pick any project or session from the rail on the left, or search it and fi
 rewinds and compactions. The server stops on its own 15 minutes
 after you close the page, and after 12 hours in any case; run the command again to reopen it.
 Claude Code prints the server's process id if you want to stop it sooner.
+
+Zoom into any session to read it turn by turn. The minimap beside the turns shows where you are in
+the family: the path back to the start in coral, the turns on screen, and where each fork split off.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/turns-dark.png">
+  <img alt="hindsight zoomed into a redo fork: its turns read top to bottom after a coral marker saying it redid turn 3 with an edited prompt, and a minimap on the right shows the family's three sessions with the path to this fork in coral." src="docs/images/turns-light.png">
+</picture>
 
 To report a bug, run `/hindsight:doctor` and paste its output: versions, config dir, session count and
 read time, with no prompts in it.
@@ -96,9 +104,9 @@ hindsight leaves nothing else behind: it writes no files.
 - **"hindsight needs Node 24 or later"**, or `node` not found: install Node 24 or later from
   [nodejs.org](https://nodejs.org). Claude Code's native installer doesn't include Node.
 - **No browser opened**: open the URL Claude shows you.
-- **The page says the server stopped**: run `/hindsight:hindsight` again.
+- **The page says the server stopped**: run `/hindsight:lookback` again.
 - **`/hindsight` is an unknown command**: plugin commands carry the plugin's name; use
-  `/hindsight:hindsight`.
+  `/hindsight:lookback`.
 - **Slow to load**: hindsight prints how long it took to read your sessions. If it notes that this was
   slow, please [open an issue](https://github.com/J-HernandezInzunza/hindsight/issues) with your session
   count.

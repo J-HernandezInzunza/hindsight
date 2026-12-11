@@ -82,7 +82,7 @@ function setIndex(index) {
 
 const famOf = (id) => state.fams.find((f) => f.members.some((s) => s.id === id)) ?? null;
 
-// The session the page was opened on (from /hindsight:hindsight), which is never hidden.
+// The session the page was opened on (from /hindsight:lookback), which is never hidden.
 const OPENED_ON = new URLSearchParams(location.search).get('session');
 // Families hidden from the rail: single-turn sessions on their own, unless shown, selected, or the
 // one the page opened on.
