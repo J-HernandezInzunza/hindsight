@@ -79,3 +79,7 @@ request and every push to `main`.
 
 Semantic messages (`feat(extractor): …`, `fix(parse): …`, `docs: …`, `ci: …`). Add a line to
 `CHANGELOG.md` under Unreleased for anything a user would notice.
+
+## Releases
+
+Maintainers release by following [RELEASING.md](RELEASING.md).

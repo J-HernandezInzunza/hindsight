@@ -18,7 +18,7 @@ column, each fork leaves at the turn where it split and runs down its own, and y
 session to read every turn, see where forks, rewinds and compactions happened, and compare a redo
 against the original.
 
-**Status: early development.** No release yet; installing follows `main`.
+**Status: early development** (0.1.0). Expect rough edges; [issues](https://github.com/J-HernandezInzunza/hindsight/issues) are welcome.
 
 ## Install
 
