@@ -1,6 +1,6 @@
 {
   "name": "hindsight",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "See where your Claude Code sessions went: where they forked, rewound and compacted, and where they ended up.",
   "license": "MIT",
   "private": true,
