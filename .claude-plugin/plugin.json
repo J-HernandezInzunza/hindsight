@@ -1,7 +1,7 @@
 {
   "name": "hindsight",
   "version": "0.0.0",
-  "description": "See where your Claude Code sessions forked, why, and what each line did: a local, read-only timeline of forks, rewinds and compactions.",
+  "description": "See where your Claude Code sessions went: where they forked, rewound and compacted, and where they ended up.",
   "author": {
     "name": "J-HernandezInzunza",
     "url": "https://github.com/J-HernandezInzunza"

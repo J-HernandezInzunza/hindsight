@@ -1,6 +1,6 @@
 # hindsight
 
-See where your Claude Code sessions forked, why, and what each line did.
+See where your Claude Code sessions went: where they forked, rewound and compacted, and where they ended up.
 
 [![License: MIT](https://img.shields.io/github/license/J-HernandezInzunza/hindsight)](LICENSE)
 [![Node 22+](https://img.shields.io/badge/node-%3E%3D22-brightgreen)](https://nodejs.org)

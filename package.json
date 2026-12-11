@@ -1,7 +1,7 @@
 {
   "name": "hindsight",
   "version": "0.0.0",
-  "description": "See where your Claude Code sessions forked, why, and what each line did.",
+  "description": "See where your Claude Code sessions went: where they forked, rewound and compacted, and where they ended up.",
   "license": "MIT",
   "private": true,
   "type": "module",
