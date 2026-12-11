@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "bin": {
-    "hindsight": "bin/hindsight.mjs"
+    "hindsight": "src/cli.mjs"
   },
   "scripts": {
     "test": "node --test",

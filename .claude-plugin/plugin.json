@@ -1,0 +1,13 @@
+{
+  "name": "hindsight",
+  "version": "0.0.0",
+  "description": "See where your Claude Code sessions forked, why, and what each line did: a local, read-only timeline of forks, rewinds and compactions.",
+  "author": {
+    "name": "J-HernandezInzunza",
+    "url": "https://github.com/J-HernandezInzunza"
+  },
+  "homepage": "https://github.com/J-HernandezInzunza/hindsight",
+  "repository": "https://github.com/J-HernandezInzunza/hindsight",
+  "license": "MIT",
+  "keywords": ["sessions", "fork", "rewind", "timeline", "transcripts"]
+}

@@ -1,0 +1,22 @@
+---
+description: Open hindsight, a local timeline of where your Claude Code sessions forked, rewound and compacted.
+disable-model-invocation: true
+---
+
+# hindsight
+
+hindsight was just started (`src/cli.mjs serve --detach` on this session) and printed:
+
+!`node "${CLAUDE_PLUGIN_ROOT}/src/cli.mjs" serve --detach --session "${CLAUDE_SESSION_ID}" 2>&1`
+
+Tell the user in two or three short lines, and do nothing else:
+
+- If it printed `hindsight is running at <url>`: the view opened in their browser on this session
+  (if no browser opened, they can open the URL). It reads their transcripts locally and read-only,
+  and it stops on its own 15 minutes after the page is closed. Repeat the `Read … sessions` line,
+  and any note after it.
+- If it says `node` was not found: hindsight needs Node.js 22 or later, from https://nodejs.org.
+- Anything else: show the output as it is and suggest reporting it at
+  https://github.com/J-HernandezInzunza/hindsight/issues.
+
+Don't run the command again or try to fix anything.

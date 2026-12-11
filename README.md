@@ -13,17 +13,37 @@ column, each fork leaves at the turn where it split and runs down its own, and y
 session to read every turn, see where forks, rewinds and compactions happened, and compare a redo
 against the original.
 
-**Status: early development.** The parser and the view work from a clone (`node bin/hindsight.mjs serve`);
-the Claude Code plugin is next.
+**Status: early development.** No release yet; installing follows `main`.
 
 ## Install
 
-Coming with the first release, as a Claude Code plugin.
+In Claude Code (2.1.275 or later):
+
+```
+/plugin install hindsight --marketplace J-HernandezInzunza/hindsight
+/reload-plugins
+```
+
+<details>
+<summary>From a terminal, or an older Claude Code</summary>
+
+```sh
+claude plugin marketplace add J-HernandezInzunza/hindsight
+claude plugin install hindsight@hindsight
+```
+
+</details>
 
 ## Usage
 
-Coming with the first release: one command that starts a small local server and opens the view in your
-browser.
+```
+/hindsight:hindsight
+```
+
+It starts a small server on `127.0.0.1` and opens the view in your browser, on the session you ran it
+from. Pick any project or session from the rail on the left. The server stops on its own 15 minutes
+after you close the page, and after 12 hours in any case; run the command again to reopen it.
+Claude Code prints the server's process id if you want to stop it sooner.
 
 ## Requirements
 
@@ -44,6 +64,36 @@ browser.
 Tests and screenshots use synthetic sessions only. No real transcripts are in this repository. To report
 a vulnerability, see [SECURITY.md](SECURITY.md).
 
+## Updating
+
+Auto-update is off by default for marketplaces other than Anthropic's. To update:
+
+```sh
+claude plugin marketplace update hindsight
+claude plugin update hindsight@hindsight
+```
+
+## Uninstall
+
+```sh
+claude plugin uninstall hindsight@hindsight
+claude plugin marketplace remove hindsight
+```
+
+hindsight leaves nothing else behind: it writes no files.
+
+## Troubleshooting
+
+- **"hindsight needs Node 22 or later"**, or `node` not found: install Node 22 or later from
+  [nodejs.org](https://nodejs.org). Claude Code's native installer doesn't include Node.
+- **No browser opened**: open the URL Claude shows you.
+- **The page says the server stopped**: run `/hindsight:hindsight` again.
+- **`/hindsight` is an unknown command**: plugin commands carry the plugin's name; use
+  `/hindsight:hindsight`.
+- **Slow to load**: hindsight prints how long it took to read your sessions. If it notes that this was
+  slow, please [open an issue](https://github.com/J-HernandezInzunza/hindsight/issues) with your session
+  count.
+
 ## How it works
 
 Claude Code's transcript format is internal and can change between releases. hindsight keeps all
@@ -59,12 +109,12 @@ knowledge of it in one module, and degrades to showing sessions without fork dat
 ```sh
 npm test               # node --test
 npm run fixtures       # rebuild the synthetic fixtures in test/fixtures/
-node bin/hindsight.mjs serve [--no-open]       # start the view on 127.0.0.1 and open it
-node bin/hindsight.mjs json [--session <id>]   # print the data contract for your config dir
+node src/cli.mjs serve [--no-open] [--session <id>] [--detach]   # start the view and open it
+node src/cli.mjs json [--session <id>]                            # print the data contract
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the rules (one parser, read-only, synthetic data) and how to
-add a fixture. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+add a fixture. Try the plugin from a clone with `claude --plugin-dir .`. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Support hindsight
 

@@ -8,6 +8,8 @@ import path from 'node:path';
 import { createExtractor } from './index.mjs';
 
 export const DEFAULT_IDLE_MS = 15 * 60_000;
+// A forgotten open tab polls forever; this bounds how long a detached server can live.
+export const DEFAULT_MAX_LIFE_MS = 12 * 60 * 60_000;
 
 // Cold reads slower than this are reported; past it, parsing in worker threads would be worth it.
 export const SLOW_INDEX_MS = 3500;
@@ -29,16 +31,17 @@ const TYPES = {
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
 
-export function startServer({ configDir, webDir, idleMs = DEFAULT_IDLE_MS }) {
+export function startServer({ configDir, webDir, idleMs = DEFAULT_IDLE_MS, maxLifeMs = DEFAULT_MAX_LIFE_MS }) {
   const extractor = createExtractor({ configDir });
   webDir = path.resolve(webDir);
 
   let idle;
-  const server = http.createServer((req, res) => {
+  let life;
+  const resetIdle = () => {
     clearTimeout(idle);
     idle = setTimeout(() => close(), idleMs);
-    handle(req, res);
-  });
+  };
+  const server = http.createServer(handle);
 
   let resolveClosed;
   const closed = new Promise((r) => { resolveClosed = r; });
@@ -53,6 +56,7 @@ export function startServer({ configDir, webDir, idleMs = DEFAULT_IDLE_MS }) {
 
   function close() {
     clearTimeout(idle);
+    clearTimeout(life);
     if (server.listening) server.close();
     server.closeAllConnections();
     return closed;
@@ -64,6 +68,7 @@ export function startServer({ configDir, webDir, idleMs = DEFAULT_IDLE_MS }) {
     const [name, hostPort] = host.split(':');
     if (!LOOPBACK_HOSTS.has(name) || Number(hostPort) !== port) return send(res, 403, 'text/plain', 'forbidden');
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'text/plain', 'method not allowed');
+    resetIdle();
 
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/api/index') return json(res, 200, extractor.index());
@@ -99,7 +104,8 @@ export function startServer({ configDir, webDir, idleMs = DEFAULT_IDLE_MS }) {
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
-      idle = setTimeout(() => close(), idleMs);
+      resetIdle();
+      life = setTimeout(() => close(), maxLifeMs);
       const { port } = server.address();
       resolve({ server, url: `http://127.0.0.1:${port}/`, close, closed, warm });
     });

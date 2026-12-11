@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, segments, label, splitText } from '../web/model.js';
+import { families, lanes, segments, label, splitText, startSession } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -157,4 +157,17 @@ test('a rewind belongs to the segment where the kept turns resume; a compaction 
   const [before, after] = segments(root, detail, fam).segments;
   assert.deepEqual([before.rewinds, after.rewinds], [1, 1]);
   assert.deepEqual([before.compactions, after.compactions], [1, 1]);
+});
+
+test('the page starts on the session named in its URL', () => {
+  const { index } = load('fork-of-fork');
+  assert.equal(startSession(families(index), 'ff-a'), 'ff-a');
+});
+
+test('without a known session in the URL, it starts on the newest session of the newest family', () => {
+  const { index } = load('fork-of-fork');
+  const fams = families(index);
+  assert.equal(startSession(fams, null), 'ff-b');
+  assert.equal(startSession(fams, 'not-a-session'), 'ff-b');
+  assert.equal(startSession([], 'ff-a'), null);
 });

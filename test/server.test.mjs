@@ -143,6 +143,27 @@ test('each request resets the idle timer', async (t) => {
   assert.equal(s.server.listening, true);
 });
 
+test('refused requests do not reset the idle timer', async (t) => {
+  const s = await start(t, { idleMs: 300 });
+  const { port } = s.server.address();
+  for (let i = 0; i < 4; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    await get(s.url, { path: '/api/index', host: `evil.example:${port}` }).catch(() => {});
+  }
+  // 400 ms in: past the 300 ms idle limit unless the refused requests reset it.
+  assert.equal(s.server.listening, false);
+});
+
+test('stops at its maximum lifetime even while requests keep coming', async (t) => {
+  const s = await start(t, { idleMs: 10_000, maxLifeMs: 400 });
+  const t0 = Date.now();
+  while (s.server.listening && Date.now() - t0 < 2_000) {
+    await get(s.url, { path: '/api/index' }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(s.server.listening, false);
+});
+
 test('nothing in the config dir is written', async (t) => {
   const before = fs.readdirSync(FIXTURE, { recursive: true }).sort();
   const s = await start(t);
