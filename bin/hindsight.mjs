@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { startServer } from '../src/server.mjs';
+import { startServer, readReport } from '../src/server.mjs';
 
 const USAGE = 'usage: hindsight serve [--no-open]\n       hindsight json [--session <id>]';
 const WEB_DIR = fileURLToPath(new URL('../web/', import.meta.url));
@@ -43,9 +43,11 @@ async function serve(args) {
     if (a === '--no-open') open = false;
     else fail(USAGE, 2);
   }
-  const { url, closed } = await startServer({ configDir, webDir: WEB_DIR });
+  const { url, closed, warm } = await startServer({ configDir, webDir: WEB_DIR });
   process.stdout.write(`hindsight is running at ${url}\nIt stops after 15 minutes with no page open, or press Ctrl+C.\n`);
   if (open) openBrowser(url);
+  const { sessions, ms } = warm();
+  process.stdout.write(`${readReport(sessions, ms)}\n`);
   process.on('SIGINT', () => process.exit(0));
   await closed;
 }

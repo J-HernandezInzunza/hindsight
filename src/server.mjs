@@ -9,6 +9,15 @@ import { createExtractor } from './index.mjs';
 
 export const DEFAULT_IDLE_MS = 15 * 60_000;
 
+// Cold reads slower than this are reported; past it, parsing in worker threads would be worth it.
+export const SLOW_INDEX_MS = 3500;
+
+export function readReport(sessions, ms) {
+  const line = `Read ${sessions} session${sessions === 1 ? '' : 's'} in ${(ms / 1000).toFixed(1)} s.`;
+  if (ms <= SLOW_INDEX_MS) return line;
+  return `${line}\nThat's slower than hindsight aims for (${(SLOW_INDEX_MS / 1000).toFixed(1)} s). Please report it, with your session count: https://github.com/J-HernandezInzunza/hindsight/issues`;
+}
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -34,6 +43,13 @@ export function startServer({ configDir, webDir, idleMs = DEFAULT_IDLE_MS }) {
   let resolveClosed;
   const closed = new Promise((r) => { resolveClosed = r; });
   server.on('close', () => resolveClosed());
+
+  // Builds the index now, so the page's first request is served from the cache.
+  function warm() {
+    const t0 = performance.now();
+    const { sessions } = extractor.index();
+    return { sessions: sessions.length, ms: performance.now() - t0 };
+  }
 
   function close() {
     clearTimeout(idle);
@@ -85,7 +101,7 @@ export function startServer({ configDir, webDir, idleMs = DEFAULT_IDLE_MS }) {
     server.listen(0, '127.0.0.1', () => {
       idle = setTimeout(() => close(), idleMs);
       const { port } = server.address();
-      resolve({ server, url: `http://127.0.0.1:${port}/`, close, closed });
+      resolve({ server, url: `http://127.0.0.1:${port}/`, close, closed, warm });
     });
   });
 }
