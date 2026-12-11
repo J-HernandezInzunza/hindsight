@@ -5,6 +5,40 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Search and filters in the rail: search by session or project name, and filter for forks, redo
+  forks, rewinds, compactions and sessions left on a question, with a count for each.
+- A minimap in the turn view: the whole family on one map, with the path to the session you're in,
+  the turns on screen and the turn under the pointer. A strip beside the turns on wide windows
+  (drag its edge to resize), a map in the header on narrower ones. Click a session on it to open it.
+- Drag the timeline to move around, and scale it from 50% to 150% (Ctrl+scroll, pinch, or the
+  − 100% + control).
+- Browser Back and Forward step through what you looked at: the selected session, the turn view and
+  comparisons, each with its scroll position. The URL keeps the turn view, so a reload reopens it.
+- Double-click a card to open its turns.
+- Single-turn sessions on their own are hidden by default, so the rail opens on the sessions worth a
+  look. The header says how many are hidden, with a button to show them. The session the view opened
+  on is never hidden, and a one-turn fork still shows as part of its family.
+- `npm run screenshots` retakes the README images; CI warns when a change to the view comes without
+  them.
+
+### Changed
+
+- The page fills the window; the rail, timeline and detail panel each scroll on their own. On medium
+  widths the rail and timeline fill the window and the detail panel sits below.
+- Hovering a card highlights its whole path back to the start, and a click selects that path.
+- Fork rows across columns line up, outcome cards fit their content, and the page uses the full
+  width of large screens.
+- In the turn view, a fork's marker matches the timeline's coral, Compare sits inside it, and the
+  list starts with a "Session start" row. Back to turns returns to where you were.
+- Format warnings open in a dialog.
+
+### Fixed
+
+- In families three or more forks deep, the deepest forks' connecting lines were cut off.
+- Long session names in the detail panel's breadcrumb ran over each other.
+
 ## [0.1.0] - 2026-12-11
 
 First release.

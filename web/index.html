@@ -18,11 +18,18 @@
 <div class="banner" id="banner" role="status" hidden></div>
 <main class="band">
   <div class="wrap grid">
-    <nav class="rail" id="rail" aria-label="Sessions by project"></nav>
+    <nav class="rail" id="rail" aria-label="Sessions by project">
+      <div class="tools">
+        <div class="sbar"><input class="search" id="q" type="search" placeholder="Search" aria-label="Search projects and sessions" autocomplete="off">
+          <div class="pop"><button class="btn" id="fbtn" aria-haspopup="true" aria-expanded="false">Filter ▾</button><div class="menu" id="fmenu" hidden></div></div></div>
+        <div id="fstate"></div>
+      </div>
+      <div id="raillist"></div>
+    </nav>
     <section id="view" aria-live="polite"></section>
     <aside class="detail" id="detail" aria-label="Selected session"></aside>
   </div>
-  <div class="wrap" id="warnings" hidden></div>
 </main>
+<dialog id="warnings" aria-label="Format warnings"></dialog>
 </body>
 </html>

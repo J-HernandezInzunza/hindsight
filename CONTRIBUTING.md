@@ -58,17 +58,16 @@ When you learn something new about the transcript format, add it to
 
 ### Screenshots
 
-The README's screenshots show the `demo-*` fixtures (invented projects under `/Users/demo`). To retake
-them, serve those three from a neutral path, so no username shows in the header:
+The README's screenshots show the `demo-*` fixtures (invented projects under `/Users/demo`). After any
+change to `web/` or the demo fixtures, retake them and commit the result:
 
 ```sh
-rm -rf /tmp/hindsight-demo && mkdir -p /tmp/hindsight-demo/.claude/projects
-cp -R test/fixtures/demo-*/projects/* /tmp/hindsight-demo/.claude/projects/
-CLAUDE_CONFIG_DIR=/tmp/hindsight-demo/.claude node src/cli.mjs serve --session demo-stripe
+npm run screenshots   # writes docs/images/timeline-light.png and timeline-dark.png
 ```
 
-Capture the page at 1600×900 in light and dark mode, and save the images as
-`docs/images/timeline-light.png` and `timeline-dark.png`.
+It serves the demo fixtures from `/tmp/hindsight-demo`, so no username shows in the header, and
+captures the page with your installed Chrome at 1600×900, in Eastern time. Set `CHROME_PATH` if
+Chrome isn't found. CI warns on a pull request that changes `web/` without new images.
 
 ## CI
 
