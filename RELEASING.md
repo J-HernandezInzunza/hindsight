@@ -85,7 +85,7 @@ claude plugin update hindsight@hindsight
 claude plugin list                         # hindsight@hindsight shows the new version
 ```
 
-Then run `/hindsight:hindsight` in a new session: the page opens on that session.
+Then run `/hindsight:lookback` in a new session: the page opens on that session.
 `/hindsight:doctor` shows the new version.
 
 ## If something goes wrong

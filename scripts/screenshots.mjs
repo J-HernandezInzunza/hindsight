@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// npm run screenshots: retakes docs/images/timeline-{light,dark}.png from the demo-* fixtures, so the
+// npm run screenshots: retakes docs/images/{timeline,turns}-{light,dark}.png from the demo-* fixtures, so the
 // README's images follow every UI change. Uses the installed Chrome (or CHROME_PATH); no dependencies.
 
 import { spawn } from 'node:child_process';
@@ -12,8 +12,12 @@ import { startServer } from '../src/server.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FIXTURES = path.join(ROOT, 'test', 'fixtures');
 const OUT = path.join(ROOT, 'docs', 'images');
-const SESSION = 'demo-stripe';
-const SIZE = '1600,900';
+// Each shot: its file name, the window size, and the page's query. The turn view is wider, so its
+// minimap shows as the side strip.
+const SHOTS = [
+  { name: 'timeline', size: '1600,900', query: { session: 'demo-stripe' } },
+  { name: 'turns', size: '1800,900', query: { session: 'demo-stripe', view: 'turns' } },
+];
 
 const CHROMES = {
   darwin: ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium'],
@@ -40,16 +44,16 @@ for (const dir of fs.readdirSync(FIXTURES).filter((d) => d.startsWith('demo-')))
 
 const server = await startServer({ configDir, webDir: path.join(ROOT, 'web') });
 try {
-  const url = new URL(server.url);
-  url.searchParams.set('session', SESSION);
   fs.mkdirSync(OUT, { recursive: true });
-  for (const scheme of ['light', 'dark']) {
+  for (const shot of SHOTS) for (const scheme of ['light', 'dark']) {
+    const url = new URL(server.url);
+    for (const [k, v] of Object.entries(shot.query)) url.searchParams.set(k, v);
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'hindsight-chrome-'));
-    const file = path.join(OUT, `timeline-${scheme}.png`);
+    const file = path.join(OUT, `${shot.name}-${scheme}.png`);
     // Async, not execFileSync: the server runs in this process and must keep answering.
     await run(chrome, [
       '--headless', '--disable-gpu', '--hide-scrollbars', '--no-first-run', `--user-data-dir=${profile}`,
-      `--window-size=${SIZE}`, `--blink-settings=preferredColorScheme=${scheme === 'dark' ? 0 : 1}`,
+      `--window-size=${shot.size}`, `--blink-settings=preferredColorScheme=${scheme === 'dark' ? 0 : 1}`,
       '--virtual-time-budget=5000', `--screenshot=${file}`, url.href,
     ]);
     fs.rmSync(profile, { recursive: true, force: true });

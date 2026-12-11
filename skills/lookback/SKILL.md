@@ -1,9 +1,9 @@
 ---
-description: Open hindsight, a local timeline of where your Claude Code sessions forked, rewound and compacted.
+description: Look back at your sessions in your browser, on a timeline of where they forked, rewound and compacted.
 disable-model-invocation: true
 ---
 
-# hindsight
+# hindsight: lookback
 
 hindsight was just started (`src/cli.mjs serve --detach` on this session) and printed:
 
