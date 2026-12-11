@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nodeProblem } from './requirements.mjs';
 
-// Before loading the rest, which may use anything Node 22 has.
+// Before loading the rest, which may use anything Node 24 has.
 const tooOld = nodeProblem();
 if (tooOld) {
   process.stderr.write(`${tooOld}\n`);

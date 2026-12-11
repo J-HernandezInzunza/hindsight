@@ -11,5 +11,5 @@ hindsight's doctor ran and printed (counts, paths and record types only, no prom
 
 Show the user that output as it is, in a code block, and say it's safe to paste into a bug report at
 https://github.com/J-HernandezInzunza/hindsight/issues/new?template=bug_report.yml. If it says `node`
-was not found, or that Node is too old: hindsight needs Node.js 22 or later, from https://nodejs.org.
+was not found, or that Node is too old: hindsight needs Node.js 24 or later, from https://nodejs.org.
 Don't run anything else.

@@ -18,12 +18,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
   It reads your sessions as it starts and prints how long that took.
 - Claude Code plugin: `/hindsight:hindsight` opens the view on the session you ran it from. The server
   runs detached, and stops 15 minutes after the page closes or after 12 hours.
-- A clear message when Node is older than 22.
+- Requires Node 24 or later, with a clear message on older Node. Node 22 reaches end of life on
+  2027-04-30.
 - `/hindsight:doctor` (`hindsight doctor`): versions, config dir, session count, read time and format
   warnings, safe to paste into an issue (no prompts).
 - The server's API answers only with a random token from the URL it opens, so other users and processes
   on the same machine can't read your sessions.
-- CI on Node 22, 24 and 26, on macOS, Linux and Windows, and `claude plugin validate --strict`.
+- CI on Node 24 and 26, on macOS, Linux and Windows, and `claude plugin validate --strict`.
 
 ### Changed
 

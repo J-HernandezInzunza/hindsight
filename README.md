@@ -3,7 +3,7 @@
 See where your Claude Code sessions went: where they forked, rewound and compacted, and where they ended up.
 
 [![License: MIT](https://img.shields.io/github/license/J-HernandezInzunza/hindsight)](LICENSE)
-[![Node 22+](https://img.shields.io/badge/node-%3E%3D22-brightgreen)](https://nodejs.org)
+[![Node 24+](https://img.shields.io/badge/node-%3E%3D24-brightgreen)](https://nodejs.org)
 [![Sponsor](https://img.shields.io/badge/sponsor-%E2%99%A5-ea4aaa)](https://github.com/sponsors/J-HernandezInzunza)
 
 <picture>
@@ -56,7 +56,7 @@ read time, with no prompts in it.
 ## Requirements
 
 - Claude Code.
-- Node 22 or later. No `npm install`: hindsight has no dependencies.
+- Node 24 or later. No `npm install`: hindsight has no dependencies.
 - A browser.
 - macOS, Linux or Windows.
 
@@ -92,7 +92,7 @@ hindsight leaves nothing else behind: it writes no files.
 
 ## Troubleshooting
 
-- **"hindsight needs Node 22 or later"**, or `node` not found: install Node 22 or later from
+- **"hindsight needs Node 24 or later"**, or `node` not found: install Node 24 or later from
   [nodejs.org](https://nodejs.org). Claude Code's native installer doesn't include Node.
 - **No browser opened**: open the URL Claude shows you.
 - **The page says the server stopped**: run `/hindsight:hindsight` again.

@@ -2,7 +2,7 @@
 
 ## Setup
 
-Node 22 or later. There are no dependencies, so there is nothing to install:
+Node 24 or later. There are no dependencies, so there is nothing to install:
 
 ```sh
 git clone https://github.com/J-HernandezInzunza/hindsight.git
@@ -72,7 +72,7 @@ Capture the page at 1600×900 in light and dark mode, and save the images as
 
 ## CI
 
-`.github/workflows/ci.yml` runs `npm test` on Node 22, 24 and 26, on macOS, Linux and Windows, for every pull
+`.github/workflows/ci.yml` runs `npm test` on Node 24 and 26, on macOS, Linux and Windows, for every pull
 request and every push to `main`.
 
 ## Commits
