@@ -48,3 +48,22 @@ jobs:
 
       # Pinned so a new Claude Code release can't fail unrelated PRs; bump it on purpose.
       - run: npx --yes @anthropic-ai/claude-code@2.1.341 plugin validate --strict .
+
+  screenshots:
+    name: Screenshots up to date
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # A warning, not a failure: images are retaken locally with `npm run screenshots`.
+      - env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          changed=$(git diff --name-only "origin/$BASE...HEAD")
+          if echo "$changed" | grep -qE '^(web/|test/fixtures/demo-)' && ! echo "$changed" | grep -q '^docs/images/'; then
+            echo "::warning::This PR changes web/ or the demo fixtures but not docs/images/. Run npm run screenshots and commit the images."
+          fi

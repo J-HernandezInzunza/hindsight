@@ -46,7 +46,8 @@ claude plugin install hindsight@hindsight
 ```
 
 It starts a small server on `127.0.0.1` and opens the view in your browser, on the session you ran it
-from. Pick any project or session from the rail on the left. The server stops on its own 15 minutes
+from. Pick any project or session from the rail on the left, or search it and filter for forks,
+rewinds and compactions. The server stops on its own 15 minutes
 after you close the page, and after 12 hours in any case; run the command again to reopen it.
 Claude Code prints the server's process id if you want to stop it sooner.
 
