@@ -18,7 +18,7 @@ A report that any of these doesn't hold is a security issue.
 
 ## Supported versions
 
-Only the latest release gets fixes. hindsight is in early development; there is no release yet.
+Only the latest release gets fixes. hindsight is in early development.
 
 ## Reporting a vulnerability
 
