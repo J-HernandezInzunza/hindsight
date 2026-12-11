@@ -1,0 +1,101 @@
+// The local server behind the view: the data contract at /api/index and /api/session/:id, and the
+// page from web/. Binds to 127.0.0.1 only, accepts only loopback Host headers (so a web page can't
+// reach it through DNS rebinding), and shuts down after a period with no requests. Read-only.
+
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { createExtractor } from './index.mjs';
+
+export const DEFAULT_IDLE_MS = 15 * 60_000;
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+};
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
+
+export function startServer({ configDir, webDir, idleMs = DEFAULT_IDLE_MS }) {
+  const extractor = createExtractor({ configDir });
+  webDir = path.resolve(webDir);
+
+  let idle;
+  const server = http.createServer((req, res) => {
+    clearTimeout(idle);
+    idle = setTimeout(() => close(), idleMs);
+    handle(req, res);
+  });
+
+  let resolveClosed;
+  const closed = new Promise((r) => { resolveClosed = r; });
+  server.on('close', () => resolveClosed());
+
+  function close() {
+    clearTimeout(idle);
+    if (server.listening) server.close();
+    server.closeAllConnections();
+    return closed;
+  }
+
+  function handle(req, res) {
+    const { port } = server.address();
+    const host = req.headers.host ?? '';
+    const [name, hostPort] = host.split(':');
+    if (!LOOPBACK_HOSTS.has(name) || Number(hostPort) !== port) return send(res, 403, 'text/plain', 'forbidden');
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'text/plain', 'method not allowed');
+
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/api/index') return json(res, 200, extractor.index());
+    if (url.pathname.startsWith('/api/session/')) {
+      const id = decodeURIComponent(url.pathname.slice('/api/session/'.length));
+      const detail = extractor.session(id);
+      return detail === null ? json(res, 404, { error: `no session ${id}` }) : json(res, 200, detail);
+    }
+    if (url.pathname.startsWith('/api/')) return json(res, 404, { error: 'not found' });
+    return file(res, url.pathname);
+  }
+
+  function file(res, pathname) {
+    let rel;
+    try {
+      rel = decodeURIComponent(pathname === '/' ? '/index.html' : pathname);
+    } catch {
+      return send(res, 404, 'text/plain', 'not found');
+    }
+    const full = path.resolve(webDir, `.${rel.replaceAll('\\', '/')}`);
+    const type = TYPES[path.extname(full)];
+    if (!full.startsWith(webDir + path.sep) || !type) return send(res, 404, 'text/plain', 'not found');
+    let body;
+    try {
+      body = fs.readFileSync(full);
+    } catch {
+      return send(res, 404, 'text/plain', 'not found');
+    }
+    res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'");
+    return send(res, 200, type, body);
+  }
+
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      idle = setTimeout(() => close(), idleMs);
+      const { port } = server.address();
+      resolve({ server, url: `http://127.0.0.1:${port}/`, close, closed });
+    });
+  });
+}
+
+function json(res, status, value) {
+  res.setHeader('Cache-Control', 'no-store');
+  send(res, status, 'application/json; charset=utf-8', JSON.stringify(value));
+}
+
+function send(res, status, type, body) {
+  res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' });
+  res.end(res.req.method === 'HEAD' ? undefined : body);
+}

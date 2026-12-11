@@ -16,13 +16,17 @@ npm test
 |---|---|
 | `npm test` | runs every `test/*.test.mjs` with `node --test` |
 | `npm run fixtures` | rebuilds `test/fixtures/` from `scripts/build-fixtures.mjs` |
+| `node bin/hindsight.mjs serve [--no-open]` | starts the view on `127.0.0.1` (a random port) and opens it; stops after 15 minutes with no page open |
 | `node bin/hindsight.mjs json [--session <id>]` | prints the data contract for your config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`) |
 
-To try the CLI on a fixture instead of your own sessions:
+To try it on a fixture instead of your own sessions:
 
 ```sh
-CLAUDE_CONFIG_DIR=test/fixtures/simple-fork node bin/hindsight.mjs json
+CLAUDE_CONFIG_DIR=test/fixtures/fork-of-fork node bin/hindsight.mjs serve
 ```
+
+The view (`web/`) is plain HTML, CSS and JavaScript with no build step. `web/model.js` (families, lanes,
+segments) has no DOM and is tested with the rest; `web/app.js` draws the page from the data contract.
 
 ## Rules
 
@@ -31,6 +35,7 @@ CLAUDE_CONFIG_DIR=test/fixtures/simple-fork node bin/hindsight.mjs json
   one file. Everything else reads the JSON in [docs/data-contract.md](docs/data-contract.md).
 - **Read-only.** Nothing writes to a Claude config dir, in code or in tests. Tests point
   `CLAUDE_CONFIG_DIR` at a fixture.
+- **Text is data.** Prompts and titles are escaped before they reach the page, never inserted as HTML.
 - **Synthetic data only.** Never commit a real transcript, a piece of one, or a screenshot of real
   sessions. Fixtures, examples and screenshots are invented.
 - **Test first.** A test fails before the code that makes it pass.
