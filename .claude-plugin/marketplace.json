@@ -1,0 +1,16 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "hindsight",
+  "description": "A local, read-only timeline of your Claude Code sessions, forks, rewinds and compactions.",
+  "owner": {
+    "name": "J-HernandezInzunza",
+    "url": "https://github.com/J-HernandezInzunza"
+  },
+  "plugins": [
+    {
+      "name": "hindsight",
+      "source": "./",
+      "description": "See where your Claude Code sessions went: where they forked, rewound and compacted, and where they ended up."
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, lanes, segments, label, splitText, forksLaterFirst, continuationOf } from './model.js';
+import { families, lanes, segments, label, splitText, forksLaterFirst, continuationOf, startSession } from './model.js';
 
 const POLL_MS = 30_000;
 const LW = 250; // lane width
@@ -59,9 +59,7 @@ function setIndex(index) {
   if (state.sel && !state.byId.has(state.sel.id)) state.sel = null;
   if (state.zoom && !state.byId.has(state.zoom.id)) state.zoom = null;
   if (!state.sel && state.fams.length) {
-    const f = state.fams[0];
-    const latest = f.members.reduce((m, s) => ((s.end ?? '') > (m.end ?? '') ? s : m));
-    state.sel = { id: latest.id, from: null };
+    state.sel = { id: startSession(state.fams, new URLSearchParams(location.search).get('session')), from: null };
   }
 }
 

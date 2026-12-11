@@ -16,4 +16,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
   family of sessions (forks branch right where they split), a detail panel, a turn-by-turn zoom with
   rewinds and compactions marked, and side-by-side compare for redo forks and rewinds. Light and dark.
   It reads your sessions as it starts and prints how long that took.
-- CI on Node 22 and 24, on macOS, Linux and Windows.
+- Claude Code plugin: `/hindsight:hindsight` opens the view on the session you ran it from. The server
+  runs detached, and stops 15 minutes after the page closes or after 12 hours.
+- A clear message when Node is older than 22.
+- CI on Node 22 and 24, on macOS, Linux and Windows, and `claude plugin validate --strict`.
+
+### Changed
+
+- The CLI moved from `bin/hindsight.mjs` to `src/cli.mjs`, so the plugin puts nothing on Claude's `PATH`.
+- The server's idle timer counts only requests it serves; refused requests no longer keep it running.
