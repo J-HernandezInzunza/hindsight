@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 
 const BIN = fileURLToPath(new URL('../bin/hindsight.mjs', import.meta.url));
@@ -36,9 +37,26 @@ test('an unknown session exits 1 with a message', () => {
 });
 
 test('bad usage exits 2 and prints usage', () => {
-  for (const args of [[], ['serve-me'], ['json', '--session'], ['json', '--bogus']]) {
+  for (const args of [[], ['serve-me'], ['json', '--session'], ['json', '--bogus'], ['serve', '--bogus']]) {
     const r = run(...args);
     assert.equal(r.status, 2, `args: ${args.join(' ')}`);
-    assert.match(r.stderr, /usage: hindsight json/);
+    assert.match(r.stderr, /usage: hindsight serve/);
   }
+});
+
+test('serve --no-open prints the URL and serves the page and the API', async (t) => {
+  const child = spawn(process.execPath, [BIN, 'serve', '--no-open'], {
+    env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURE },
+  });
+  t.after(() => child.kill());
+  let out = '';
+  child.stdout.setEncoding('utf8');
+  while (!/http:\/\/127\.0\.0\.1:\d+\//.test(out)) out += (await once(child.stdout, 'data'))[0];
+  const url = out.match(/http:\/\/127\.0\.0\.1:\d+\//)[0];
+
+  const page = await fetch(url);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /<title>hindsight<\/title>/);
+  const index = await (await fetch(`${url}api/index`)).json();
+  assert.equal(index.configDir, FIXTURE);
 });

@@ -1,0 +1,152 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startServer } from '../src/server.mjs';
+
+const FIXTURE = fileURLToPath(new URL('./fixtures/simple-fork', import.meta.url));
+
+// web/ inside a temp dir that also holds secret.js, so a path that escapes web/ has something to find.
+function tempWeb() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hindsight-web-'));
+  fs.writeFileSync(path.join(root, 'secret.js'), 'secret');
+  const dir = path.join(root, 'web');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>hindsight</title>');
+  fs.writeFileSync(path.join(dir, 'app.js'), 'export {};');
+  fs.writeFileSync(path.join(dir, 'style.css'), 'body{}');
+  return dir;
+}
+
+async function start(t, opts = {}) {
+  const webDir = tempWeb();
+  const s = await startServer({ configDir: FIXTURE, webDir, ...opts });
+  t.after(async () => {
+    await s.close();
+    fs.rmSync(path.dirname(webDir), { recursive: true, force: true });
+  });
+  return s;
+}
+
+// Raw request, so tests control the Host header and the path exactly (fetch normalizes both).
+function get(url, { path: p, method = 'GET', host } = {}) {
+  const u = new URL(url);
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: u.hostname, port: u.port, path: p ?? u.pathname, method,
+      headers: { host: host ?? u.host },
+    }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('listens on 127.0.0.1 on a free port and reports the URL', async (t) => {
+  const s = await start(t);
+  const { address, port } = s.server.address();
+  assert.equal(address, '127.0.0.1');
+  assert.ok(port > 0);
+  assert.equal(s.url, `http://127.0.0.1:${port}/`);
+});
+
+test('/api/index returns the index for the config dir', async (t) => {
+  const s = await start(t);
+  const r = await get(s.url, { path: '/api/index' });
+  assert.equal(r.status, 200);
+  assert.match(r.headers['content-type'], /^application\/json/);
+  const index = JSON.parse(r.body);
+  assert.equal(index.version, 1);
+  assert.deepEqual(index.sessions.map((x) => x.id), ['sf-root', 'sf-fork']);
+});
+
+test('/api/session/:id returns one session; an unknown id is a 404', async (t) => {
+  const s = await start(t);
+  const r = await get(s.url, { path: '/api/session/sf-fork' });
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.body).id, 'sf-fork');
+
+  const missing = await get(s.url, { path: '/api/session/nope' });
+  assert.equal(missing.status, 404);
+  assert.deepEqual(JSON.parse(missing.body), { error: 'no session nope' });
+});
+
+test('API responses are not cached by the browser', async (t) => {
+  const s = await start(t);
+  const r = await get(s.url, { path: '/api/index' });
+  assert.equal(r.headers['cache-control'], 'no-store');
+});
+
+test('serves the page and its files from the web dir', async (t) => {
+  const s = await start(t);
+  const page = await get(s.url, { path: '/' });
+  assert.equal(page.status, 200);
+  assert.match(page.headers['content-type'], /^text\/html/);
+  assert.match(page.body, /<title>hindsight<\/title>/);
+  assert.match((await get(s.url, { path: '/app.js' })).headers['content-type'], /^text\/javascript/);
+  assert.match((await get(s.url, { path: '/style.css' })).headers['content-type'], /^text\/css/);
+  assert.equal((await get(s.url, { path: '/nope.js' })).status, 404);
+});
+
+test('the page gets a content security policy that allows only its own origin', async (t) => {
+  const s = await start(t);
+  const page = await get(s.url, { path: '/' });
+  const csp = page.headers['content-security-policy'];
+  assert.match(csp, /default-src 'self'/);
+  // The timeline positions cards with inline style attributes; scripts stay same-origin only.
+  assert.match(csp, /style-src 'self' 'unsafe-inline'/);
+  assert.doesNotMatch(csp, /script-src/);
+  assert.equal(page.headers['x-content-type-options'], 'nosniff');
+});
+
+test('paths outside the web dir are refused', async (t) => {
+  const s = await start(t);
+  for (const p of ['/../secret.js', '/%2e%2e/secret.js', '/..%2fsecret.js', '/..%5csecret.js', '/%2e%2e%5csecret.js']) {
+    const r = await get(s.url, { path: p });
+    assert.equal(r.status, 404, p);
+  }
+});
+
+test('a request with a foreign Host header is refused (DNS rebinding)', async (t) => {
+  const s = await start(t);
+  const { port } = s.server.address();
+  assert.equal((await get(s.url, { path: '/api/index', host: `evil.example:${port}` })).status, 403);
+  assert.equal((await get(s.url, { path: '/api/index', host: `localhost:${port}` })).status, 200);
+});
+
+test('only GET and HEAD are allowed', async (t) => {
+  const s = await start(t);
+  assert.equal((await get(s.url, { path: '/api/index', method: 'POST' })).status, 405);
+  assert.equal((await get(s.url, { path: '/api/index', method: 'HEAD' })).status, 200);
+});
+
+test('shuts down after a period with no requests', async (t) => {
+  const s = await start(t, { idleMs: 150 });
+  await get(s.url, { path: '/api/index' });
+  await s.closed;
+  assert.equal(s.server.listening, false);
+});
+
+test('each request resets the idle timer', async (t) => {
+  const s = await start(t, { idleMs: 300 });
+  for (let i = 0; i < 4; i++) {
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal((await get(s.url, { path: '/api/index' })).status, 200);
+  }
+  assert.equal(s.server.listening, true);
+});
+
+test('nothing in the config dir is written', async (t) => {
+  const before = fs.readdirSync(FIXTURE, { recursive: true }).sort();
+  const s = await start(t);
+  await get(s.url, { path: '/api/index' });
+  await get(s.url, { path: '/api/session/sf-root' });
+  assert.deepEqual(fs.readdirSync(FIXTURE, { recursive: true }).sort(), before);
+});

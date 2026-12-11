@@ -12,4 +12,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `hindsight json [--session <id>]` prints that JSON for your config dir.
 - Synthetic transcript fixtures for every case in [docs/transcript-format.md](docs/transcript-format.md),
   built by a generator.
+- `hindsight serve`: a local view of your sessions on `127.0.0.1`. A project rail, a split timeline per
+  family of sessions (forks branch right where they split), a detail panel, a turn-by-turn zoom with
+  rewinds and compactions marked, and side-by-side compare for redo forks and rewinds. Light and dark.
 - CI on Node 22 and 24, on macOS, Linux and Windows.

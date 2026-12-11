@@ -13,8 +13,8 @@ column, each fork leaves at the turn where it split and runs down its own, and y
 session to read every turn, see where forks, rewinds and compactions happened, and compare a redo
 against the original.
 
-**Status: early development.** Not usable yet. The parser and its JSON output work; the view and the
-plugin are next.
+**Status: early development.** The parser and the view work from a clone (`node bin/hindsight.mjs serve`);
+the Claude Code plugin is next.
 
 ## Install
 
@@ -59,6 +59,7 @@ knowledge of it in one module, and degrades to showing sessions without fork dat
 ```sh
 npm test               # node --test
 npm run fixtures       # rebuild the synthetic fixtures in test/fixtures/
+node bin/hindsight.mjs serve [--no-open]       # start the view on 127.0.0.1 and open it
 node bin/hindsight.mjs json [--session <id>]   # print the data contract for your config dir
 ```
 
