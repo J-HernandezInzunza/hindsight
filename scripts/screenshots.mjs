@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// npm run screenshots: retakes docs/images/{timeline,turns}-{light,dark}.png from the demo-* fixtures, so the
+// npm run screenshots: retakes docs/images/{timeline,turns,fork}-{light,dark}.png from the demo-* fixtures, so the
 // README's images follow every UI change. Uses the installed Chrome (or CHROME_PATH); no dependencies.
 
 import { spawn } from 'node:child_process';
@@ -15,8 +15,9 @@ const OUT = path.join(ROOT, 'docs', 'images');
 // Each shot: its file name, the window size, and the page's query. The turn view is wider, so its
 // minimap shows as the side strip.
 const SHOTS = [
-  { name: 'timeline', size: '1600,900', query: { session: 'demo-stripe' } },
-  { name: 'turns', size: '1800,900', query: { session: 'demo-stripe', view: 'turns' } },
+  { name: 'timeline', size: '1600,900', query: { session: 'demo-checkout' } },
+  { name: 'turns', size: '1800,900', query: { session: 'demo-checkout', view: 'turns' } },
+  { name: 'fork', size: '1800,900', query: { session: 'demo-stripe', view: 'turns' } },
 ];
 
 const CHROMES = {

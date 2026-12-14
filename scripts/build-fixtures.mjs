@@ -473,29 +473,36 @@ const CASES = {
       .prompt('Add address autocomplete to the shipping step')
       .reply({ text: 'Added, with a fallback to manual entry.', edits: [src('Shipping.tsx')], bash: ['git commit -am "Address autocomplete"'], tokens: 1800 });
     const split = root.cursor;
-    root.prompt('Wire up the payment step')
-      .reply({ text: 'Wired to the payments API.', edits: [src('Payment.tsx'), `${fx.cwd}/src/api/payments.ts`], tokens: 2100 });
-    const paid = root.cursor;
-    root.prompt('Add Apple Pay as a payment option')
-      .reply({ text: 'Added behind a feature flag.', edits: [src('Payment.tsx')], tokens: 900 })
-      .rewind(paid)
-      .prompt('Show saved cards before the new-card form')
-      .reply({ text: 'Saved cards come first now.', edits: [src('Payment.tsx'), src('SavedCards.tsx')], bash: ['git commit -am "Saved cards first"'], tokens: 1500 })
-      .compact({ trigger: 'manual', preTokens: 168000, postTokens: 14200 })
-      .prompt('Add the order summary sidebar')
-      .reply({ text: 'Added and pushed.', writes: [src('Summary.tsx')], bash: ['git commit -am "Order summary"', 'git push'], tokens: 1300 });
-
+    // The forks happen during the work, in the order a person would make them: a layout idea tried and
+    // dropped, then a second approach to payments tried alongside the main line, which ships.
     fork(root, 'demo-single-page', { at: split })
       .prompt('Try a single-page checkout instead of steps')
       .reply({ text: 'One page, sections collapse as they complete.', writes: [src('OnePage.tsx')], tokens: 2600 })
       .prompt('Keep the shipping section open on mobile')
       .reply({ text: 'Done.', edits: [src('OnePage.tsx')], bash: ['git commit -am "Single-page checkout"'], tokens: 700 });
 
+    root.prompt('Wire up the payment step')
+      .reply({ text: 'Wired to the payments API with a hand-rolled card form.', edits: [src('Payment.tsx'), `${fx.cwd}/src/api/payments.ts`], tokens: 2100 });
+    const paid = root.cursor;
+
     fork(root, 'demo-stripe', { at: split })
-      .prompt('Wire up the payment step with Stripe Elements')
+      .prompt('Wire up the payment step with Stripe Elements instead of a hand-rolled card form')
       .reply({ text: 'Wired with Stripe Elements.', edits: [src('Payment.tsx')], tokens: 1900 })
       .prompt('Handle 3-D Secure challenges')
       .reply({ text: 'Challenges open in a modal now. Should a failed challenge retry automatically, or send the customer back to the card form?', edits: [src('Payment.tsx')], tokens: 1100 });
+
+    // A retry in place: the first attempt went the wrong way, so the user rewound and asked again, better.
+    root.prompt('Add Apple Pay as a payment option')
+      .reply({ text: 'Added a separate Apple Pay flow. It duplicates the card validation.', writes: [src('ApplePay.tsx')], tokens: 900 })
+      .rewind(paid)
+      .prompt('Add Apple Pay through the same payment form, reusing its validation')
+      .reply({ text: 'Apple Pay now goes through the shared payment form.', edits: [src('Payment.tsx')], bash: ['git commit -am "Apple Pay"'], tokens: 1500 })
+      // An ordinary turn: most of a real session looks like this.
+      .prompt('Run the checkout tests and fix what fails')
+      .reply({ text: 'Two tests failed on the new payment form. Fixed both; all 48 pass.', edits: [src('Payment.tsx'), src('Payment.test.tsx')], bash: ['npm test', 'git commit -am "Fix payment tests"'], tokens: 1700 })
+      .compact({ trigger: 'manual', preTokens: 168000, postTokens: 14200 })
+      .prompt('Add the order summary sidebar')
+      .reply({ text: 'Added and pushed.', writes: [src('Summary.tsx')], bash: ['git commit -am "Order summary"', 'git push'], tokens: 1300 });
   },
 
   'demo-api-gateway'(fx) {

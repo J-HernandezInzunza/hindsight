@@ -8,7 +8,7 @@ See where your Claude Code sessions went: where they forked, rewound and compact
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/timeline-dark.png">
-  <img alt="hindsight showing a session that forked twice after its second turn: one fork tries a different approach, the other redoes turn 3 with an edited prompt. The panel beside it tells the selected fork's whole story: how it split, how it ended, the files it changed and the commands to resume it." src="docs/images/timeline-light.png">
+  <img alt="hindsight showing a session that forked twice after its second turn: one fork tries a different approach, the other redoes turn 3 with an edited prompt. The panel beside it tells the selected session's whole story: the forks that left it, a rewound prompt and what replaced it, a compaction, the push it ended on, and how each fork ended." src="docs/images/timeline-light.png">
 </picture>
 
 Claude Code lets you fork a conversation (`/branch`, `--fork-session`) and rewind one (`/rewind`, Esc Esc).
@@ -58,7 +58,15 @@ turns on screen, and where each fork split off.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/turns-dark.png">
-  <img alt="hindsight zoomed into a redo fork: its turns read top to bottom after a coral marker saying it redid turn 3 with an edited prompt, and a minimap on the right shows the family's three sessions with the path to this fork in coral." src="docs/images/turns-light.png">
+  <img alt="hindsight zoomed into a session's turns, read top to bottom: markers where two forks left it, a rewind showing the discarded prompt before the retry that replaced it, ordinary turns with their commits and files, and a compaction. A minimap on the right shows the family's three sessions." src="docs/images/turns-light.png">
+</picture>
+
+Zoom into a fork and the turns it inherited fold away. The marker says where it split, and for a likely
+redo, which prompt it redid; Compare side by side puts it next to the original.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/fork-dark.png">
+  <img alt="hindsight zoomed into a redo fork: its two inherited turns folded away, a coral marker saying it split after turn 2 and redid turn 3 with an edited prompt, with a Compare side by side button, its own two turns, and an ending on Claude's question. The minimap shows the path back to the start in coral." src="docs/images/fork-light.png">
 </picture>
 
 To report a bug, run `/hindsight:doctor` and paste its output: versions, config dir, session count and

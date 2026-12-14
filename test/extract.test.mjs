@@ -421,6 +421,6 @@ test('demo (README screenshots): parses cleanly and shows a rewind, a compaction
   assert.deepEqual([byId['demo-single-page'].parent.afterTurn, byId['demo-single-page'].parent.redo], [2, null]);
   assert.deepEqual([byId['demo-stripe'].parent.afterTurn, byId['demo-stripe'].parent.redo], [2, 'edited']);
   assert.equal(byId['demo-stripe'].last.endsOnQuestion, true);
-  assert.deepEqual(session('demo-checkout').turns.map((t) => t.files.length), [2, 1, 2, 2, 1]);
+  assert.deepEqual(session('demo-checkout').turns.map((t) => t.files.length), [2, 1, 2, 1, 2, 1]);
   for (const name of ['demo-api-gateway', 'demo-docs-site']) assert.deepEqual(open(name).index.warnings, []);
 });
