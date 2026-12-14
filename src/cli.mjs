@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // hindsight serve [--no-open] [--session <id>] [--detach]: starts the local view and opens it in the
-// browser, on the given session. --detach runs the server in its own process and returns once it's up.
+// browser, on the given session. --detach runs the server in its own process and returns once it's up,
+// or reuses the detached server already running for this config dir.
 // hindsight json [--session <id>]: prints the data contract.
 // hindsight doctor: reports Node, the config dir, session count, read time and format warnings.
 // All read the Claude config dir ($CLAUDE_CONFIG_DIR, else ~/.claude). Read-only.
 
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -32,6 +34,11 @@ function fail(message, code) {
 
 const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 const [command, ...rest] = process.argv.slice(2);
+
+// Where a detached server records its URL and pid, so the next `serve --detach` reuses it (#13). One
+// file per config dir and install (a server from another plugin version isn't reused), in the OS temp
+// dir, never in the Claude config dir. It holds the token, so only its owner can read it.
+const STATE = path.join(os.tmpdir(), `hindsight-${crypto.createHash('sha256').update(`${path.resolve(configDir)}\n${WEB_DIR}`).digest('hex').slice(0, 16)}.json`);
 
 if (command === 'json') json(rest);
 else if (command === 'serve') await serve(rest);
@@ -80,6 +87,7 @@ async function serve(args) {
   if (process.send) {
     process.send({ url });
     const { sessions, ms } = server.warm();
+    record(server.url);
     process.send({ read: readReport(sessions, ms) });
     process.disconnect();
     return server.closed;
@@ -95,6 +103,14 @@ async function serve(args) {
 // Runs the server in a detached process so it outlives this one (and the Claude Code task that ran
 // it), prints what the server reports, and exits. The server's idle and lifetime limits end it.
 async function serveDetached(sessionId, open) {
+  const live = await liveServer();
+  if (live) {
+    const u = new URL(live.url);
+    if (sessionId !== null) u.searchParams.set('session', sessionId);
+    process.stdout.write(`hindsight is already running at ${u.href} (process ${live.pid}).\nIt stops after 15 minutes with no page open.\n`);
+    if (open) openBrowser(u.href);
+    return;
+  }
   const args = [fileURLToPath(import.meta.url), 'serve', ...(sessionId === null ? [] : ['--session', sessionId])];
   const child = spawn(process.execPath, args, { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true });
   child.on('exit', (code) => fail(`hindsight: the server stopped before it started (exit code ${code}).`, 1));
@@ -110,6 +126,35 @@ async function serveDetached(sessionId, open) {
       child.unref();
     }
   });
+}
+
+// Best effort: without a record, the next run starts its own server.
+function record(url) {
+  try {
+    fs.rmSync(STATE, { force: true });
+    fs.writeFileSync(STATE, JSON.stringify({ url, pid: process.pid }), { flag: 'wx', mode: 0o600 });
+  } catch {
+    return;
+  }
+  process.once('exit', () => {
+    try {
+      if (JSON.parse(fs.readFileSync(STATE, 'utf8')).pid === process.pid) fs.rmSync(STATE);
+    } catch {}
+  });
+  process.once('SIGTERM', () => process.exit(0));
+}
+
+// The recorded server, if the record is this user's own and the server answers with its token.
+async function liveServer() {
+  try {
+    if (process.getuid && fs.statSync(STATE).uid !== process.getuid()) return null;
+    const state = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+    const token = new URL(state.url).searchParams.get('t');
+    const res = await fetch(new URL('/api/index', state.url), { method: 'HEAD', headers: { 'x-hindsight-token': token }, signal: AbortSignal.timeout(5000) });
+    return res.ok ? state : null;
+  } catch {
+    return null;
+  }
 }
 
 // Best effort: if no browser opens, the URL is already printed.

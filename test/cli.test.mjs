@@ -97,6 +97,58 @@ test('serve --detach prints the URL, the read time and the pid, then exits; the 
   assert.equal(index.configDir, FIXTURE);
 });
 
+// A detached server for a fresh copy of the fixture, so no other test's server is reused.
+function detachIn(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hindsight-reuse-'));
+  fs.cpSync(FIXTURE, dir, { recursive: true });
+  const pids = new Set();
+  t.after(() => {
+    for (const pid of pids) try { process.kill(pid); } catch {}
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  return (...args) => {
+    const r = spawnSync(process.execPath, [BIN, 'serve', '--detach', '--no-open', ...args], {
+      encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: dir }, timeout: 10_000,
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const pid = Number(r.stdout.match(/process (\d+)/)?.[1]);
+    assert.ok(pid, r.stdout);
+    pids.add(pid);
+    return { pid, url: r.stdout.match(URL_RE)[0], out: r.stdout };
+  };
+}
+
+const gone = async (pid) => {
+  for (;;) {
+    try { process.kill(pid, 0); } catch { return; }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+};
+
+test('serve --detach reuses the server already running for the config dir, at the requested session (#13)', { timeout: 20_000 }, async (t) => {
+  const detach = detachIn(t);
+  const first = detach('--session', 'sf-root');
+  const second = detach('--session', 'sf-fork');
+  assert.equal(second.pid, first.pid);
+  assert.match(second.out, /^hindsight is already running at /);
+  assert.equal(new URL(second.url).port, new URL(first.url).port);
+  assert.equal(new URL(second.url).searchParams.get('t'), new URL(first.url).searchParams.get('t'));
+  assert.equal(new URL(second.url).searchParams.get('session'), 'sf-fork');
+  const index = await fetch(new URL('/api/index', second.url), { headers: tokenOf(second.url) });
+  assert.equal(index.status, 200);
+});
+
+test('serve --detach starts a new server when the recorded one is gone', { timeout: 20_000 }, async (t) => {
+  const detach = detachIn(t);
+  const first = detach();
+  process.kill(first.pid, 'SIGKILL'); // no cleanup: its record is left behind
+  await gone(first.pid);
+  const second = detach();
+  assert.notEqual(second.pid, first.pid);
+  assert.match(second.out, /^hindsight is running at /);
+  assert.equal((await fetch(new URL('/api/index', second.url), { headers: tokenOf(second.url) })).status, 200);
+});
+
 // Which config dir is read: $CLAUDE_CONFIG_DIR, else ~/.claude. A temp home holds a copy of a fixture.
 function configDirOf(env, cwd) {
   const { CLAUDE_CONFIG_DIR, ...rest } = process.env;
