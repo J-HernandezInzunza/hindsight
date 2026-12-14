@@ -449,6 +449,8 @@ export const RAIL_FILTERS = [
 
 // Sessions that match the search (in their label, first prompt or project name, any case) and every active filter,
 // and the families that hold at least one. projectName: project key -> the name the rail shows.
+// shown: the rows drawn undimmed. Under a fork filter a root can never match, so a matching fork's parent
+// is shown too, as part of the fork; hits (and the counts) stay the matches alone.
 export function railFilter(fams, projectName, q, on) {
   const text = q.trim().toLowerCase();
   const tests = RAIL_FILTERS.filter((f) => on.has(f.key)).map((f) => f.test);
@@ -461,7 +463,11 @@ export function railFilter(fams, projectName, q, on) {
       if (tests.every((t) => t(s))) hits.add(s.id);
     }
   }
-  return { hits, fams: fams.filter((f) => f.members.some((s) => hits.has(s.id))) };
+  const shown = new Set(hits);
+  if (on.has('fork') || on.has('redo')) {
+    for (const f of fams) for (const s of f.members) if (hits.has(s.id) && s.parent) shown.add(s.parent.id);
+  }
+  return { hits, shown, fams: fams.filter((f) => f.members.some((s) => hits.has(s.id))) };
 }
 
 // The timeline's Scale: 50% to 150%. Rescaling keeps the content point under `at` (a point in the

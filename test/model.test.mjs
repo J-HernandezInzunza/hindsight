@@ -259,6 +259,21 @@ test('rail filter: filters narrow together; a family stays when any member match
   assert.deepEqual(railHits('', ['fork', 'compaction']), { hits: [], fams: [] });
 });
 
+test('rail filter: under a fork filter, a matching fork\'s parent is shown, not dimmed, but not counted', () => {
+  const shown = (q, on) => {
+    const { index } = load('demo-storefront');
+    return [...railFilter(families(index), () => 'proj', q, new Set(on)).shown].sort();
+  };
+  assert.deepEqual(shown('', ['fork']), ['demo-checkout', 'demo-single-page', 'demo-stripe']);
+  assert.deepEqual(railHits('', ['fork']).hits, ['demo-single-page', 'demo-stripe']);
+  // Redo: the parent is shown; a sibling fork that isn't a redo stays dimmed.
+  assert.deepEqual(shown('', ['redo']), ['demo-checkout', 'demo-stripe']);
+  // Other filters say which row matched, so nothing extra is shown.
+  assert.deepEqual(shown('', ['rewind']), ['demo-checkout']);
+  assert.deepEqual(shown('', ['question']), ['demo-stripe']);
+  assert.deepEqual(shown('stripe', []), ['demo-stripe']);
+});
+
 test('rail filter: search matches a session label or its project name, ignoring case', () => {
   assert.deepEqual(railHits('STRIPE', []).hits, ['demo-stripe']);
   assert.deepEqual(railHits('checkout', []).hits, ['demo-checkout', 'demo-single-page']);

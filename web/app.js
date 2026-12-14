@@ -190,7 +190,7 @@ function renderRail() {
   if (selFam) state.openProjects.add(selFam.projectKey);
   const q = state.q.trim().toLowerCase();
   const active = Boolean(q) || state.on.size > 0;
-  const { hits, fams } = railFilter(railFams(), projectName, state.q, state.on);
+  const { hits, shown, fams } = railFilter(railFams(), projectName, state.q, state.on);
   const groups = new Map(state.index.projects.map((p) => [p.key, []]));
   for (const f of active ? fams : railFams()) {
     if (!groups.has(f.projectKey)) groups.set(f.projectKey, []);
@@ -207,7 +207,7 @@ function renderRail() {
         const g = depth ? `${pre}${last ? '└─ ' : '├─ '}` : '● ';
         const counts = depth ? '' : familyCounts(f);
         // While filtering, sessions that don't match stay as dimmed context so the tree still reads.
-        const dim = active && !hits.has(s.id) ? 'dim' : '';
+        const dim = active && !shown.has(s.id) ? 'dim' : '';
         rows.push(`<button class="row ${s.id === state.sel?.id ? 'on' : ''} ${depth ? '' : 'fr'} ${dim}" data-pick="${esc(s.id)}" title="${esc(label(s))}"><span class="glyph">${esc(g)}</span><span class="lbl">${labelHtml(s, q)}</span><span class="counts">${counts}</span></button>`);
         const kids = f.kids.get(s.id) ?? [];
         kids.forEach((c, i) => walk(c, depth ? pre + (last ? '   ' : '│  ') : '', i === kids.length - 1, depth + 1));
