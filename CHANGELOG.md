@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Running `/hindsight:lookback` again while hindsight is running opens the running view on the
+  session instead of starting a second server ([#13](https://github.com/J-HernandezInzunza/hindsight/issues/13)).
+
 ## [0.3.1] - 2026-12-14
 
 A small fix to the session list's filters.
