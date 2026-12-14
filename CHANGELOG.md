@@ -5,6 +5,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-14
+
+Running `/hindsight:lookback` again reuses the view that's already open.
+
 ### Fixed
 
 - Running `/hindsight:lookback` again while hindsight is running opens the running view on the
@@ -127,7 +131,8 @@ First release.
 - Windows paths: edited files inside the working directory are shown relative to it.
 - Requires Node 24 or later, with a clear message on older Node.
 
-[Unreleased]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.1.0...v0.2.0
