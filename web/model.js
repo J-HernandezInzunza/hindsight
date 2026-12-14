@@ -447,7 +447,7 @@ export const RAIL_FILTERS = [
   { key: 'question', label: 'Left on a question', test: (s) => s.last.endsOnQuestion },
 ];
 
-// Sessions that match the search (in their label or project name, any case) and every active filter,
+// Sessions that match the search (in their label, first prompt or project name, any case) and every active filter,
 // and the families that hold at least one. projectName: project key -> the name the rail shows.
 export function railFilter(fams, projectName, q, on) {
   const text = q.trim().toLowerCase();
@@ -456,7 +456,8 @@ export function railFilter(fams, projectName, q, on) {
   for (const f of fams) {
     const inProject = Boolean(text) && projectName(f.projectKey).toLowerCase().includes(text);
     for (const s of f.members) {
-      if (text && !inProject && !label(s).toLowerCase().includes(text)) continue;
+      const said = `${label(s)}\n${s.name.firstPrompt ?? ''}`.toLowerCase();
+      if (text && !inProject && !said.includes(text)) continue;
       if (tests.every((t) => t(s))) hits.add(s.id);
     }
   }
@@ -475,8 +476,23 @@ export function rescale(scale, next, scroll, at) {
   return { scale: s, left: Math.max(0, x * s - at.x), top: Math.max(0, y * s - at.y) };
 }
 
+// Branches that don't name a piece of work.
+const TRUNKS = new Set(['main', 'master', 'trunk', 'develop', 'dev']);
+
+// What a session is called (D43): the name you gave it or Claude's title; for a fork, its first prompt
+// (what it tried); else the last branch it worked on that names the work; else nothing. A root's first
+// prompt is never its title: its first-prompt card already shows it.
+export function title(s) {
+  const n = s.name.custom ?? s.name.ai;
+  if (n) return { kind: 'name', text: n };
+  if (s.parent?.kind === 'fork' && s.name.firstPrompt) return { kind: 'prompt', text: s.name.firstPrompt };
+  const b = [...(s.branches ?? [])].reverse().find((x) => !TRUNKS.has(x));
+  return b ? { kind: 'branch', text: b } : { kind: 'untitled', text: null };
+}
+
+// The title as plain text. The page adds when an untitled session started.
 export function label(s) {
-  return s.name.custom ?? s.name.ai ?? s.name.firstPrompt ?? `Session ${s.id.slice(0, 8)}`;
+  return title(s).text ?? 'Untitled';
 }
 
 // Where a session came from, for its first card and the detail panel. null for a root.
@@ -509,4 +525,60 @@ export function chipRows(labels, width = 225) {
     if (used + 4 + w > width) { rows++; used = w; } else used += 4 + w;
   }
   return rows;
+}
+
+// The zoom toast's state (D46), kept in the browser: how many times it has shown, and whether you've
+// learned double-click (or Esc, or Back/Forward). hint(stored) reads a stored string defensively.
+export function hint(stored) {
+  try {
+    const v = JSON.parse(stored);
+    return { shown: Number.isInteger(v?.shown) ? v.shown : 0, learned: v?.learned === true };
+  } catch {
+    return { shown: 0, learned: false };
+  }
+}
+hint.MAX = 3;
+// Due: not learned, under the cap, and not shown yet on this page load.
+hint.due = (st, shownThisLoad) => !st.learned && st.shown < hint.MAX && !shownThisLoad;
+hint.seen = (st) => ({ ...st, shown: st.shown + 1 });
+hint.learn = (st) => ({ ...st, learned: true });
+
+// The turn view header's facts (D47). kind: what the session is relative to its parent (null for a
+// root); forks taken off it, rewinds and compactions in it; turns: its own, with their range (null when
+// none); branch: the last one; question: it ended on Claude's question; lastActive; span: its first and
+// last turn's times.
+export function headerFacts(s, d, family) {
+  const p = s.parent;
+  const kind = !p ? null
+    : p.missing ? { what: 'missing', afterTurn: null }
+      : { what: p.kind === 'continuation' ? 'continuation' : p.redo ? 'redo' : 'fork', afterTurn: p.afterTurn };
+  const t = d.turns;
+  return {
+    kind,
+    forks: forksOf(family, s.id).length,
+    rewinds: d.rewinds.length,
+    compactions: d.compactions.length,
+    turns: t.length ? { n: t.length, from: t[0].turn, to: t[t.length - 1].turn } : null,
+    branch: s.branches[s.branches.length - 1] ?? null,
+    question: s.last.endsOnQuestion,
+    lastActive: s.end,
+    span: t.length ? [t[0].ts, t[t.length - 1].ts] : null,
+  };
+}
+
+// Resuming from where a session ended (D48). claude --resume <id> finds a session from any folder, but
+// Claude works in the folder it starts in, so the panel also offers this folder form: cd into the
+// session's last folder, then resume (with --fork-session to fork it again). A session that ended in a
+// Claude worktree (.claude/worktrees/<name>) goes back through it from the main checkout with
+// claude --worktree <name> --resume <id>; the name is the folder's, with / in place of any +.
+// POSIX single quotes; a Windows path gets the PowerShell form. null when the folder isn't known.
+export function resumeCommand(cwd, id, fork = false) {
+  if (!cwd) return null;
+  const windows = /^[A-Za-z]:[\\/]|\\/.test(cwd);
+  const q = (v) => (windows ? `'${v.replace(/'/g, "''")}'` : `'${v.replace(/'/g, "'\\''")}'`);
+  const then = windows ? '; ' : ' && ';
+  const tail = ` --resume ${id}${fork ? ' --fork-session' : ''}`;
+  const wt = cwd.match(/^(.*?)[\\/]\.claude[\\/]worktrees[\\/]([^\\/]+)/);
+  if (wt) return { kind: 'worktree', cmd: `cd ${q(wt[1])}${then}claude --worktree ${q(wt[2].replace(/\+/g, '/'))}${tail}` };
+  return { kind: 'folder', cmd: `cd ${q(cwd)}${then}claude${tail}` };
 }

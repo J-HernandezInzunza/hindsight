@@ -90,6 +90,8 @@ main { padding-block: 16px; }
 .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .counts { font-size: 11px; color: var(--mute); white-space: nowrap; }
 .row.dim { opacity: .45; }
+/* A session with no name or branch to go by (D43). */
+.untitled { color: var(--mute); font-style: italic; }
 .rail mark { background: color-mix(in srgb, var(--coral) 25%, transparent); color: inherit; border-radius: 2px; }
 .rail .tools { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 10px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; border-radius: 10px 10px 0 0; }
 .tools .sbar { display: flex; gap: 6px; align-items: center; }
@@ -126,10 +128,20 @@ main { padding-block: 16px; }
 .ln { fill: none; stroke: var(--green); stroke-width: 2.5; }
 .ln.on { stroke: var(--coral); }
 .ln.hl:not(.on) { stroke: color-mix(in srgb, var(--coral) 70%, transparent); }
-.zin-wrap { transition: transform .26s ease-in, opacity .26s ease-in; }
-.zin-wrap.zooming { transform: scale(2.6); opacity: 0; }
-.zin-wrap.zback { animation: zback .32s ease-out; }
-@keyframes zback { from { transform: scale(2.4); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Zoom: the session's whole column morphs into the turn view and back (morph() in app.js, View
+   Transitions API). A frame around the column (.zframe) grows into the turn view; the frame's picture
+   stretches with the box, the turn view's stays unstretched, pinned top left and clipped, so text never
+   smears. They cross-fade early; the rest of the page fades. */
+.zframe { position: absolute; z-index: 3; pointer-events: none; border: 2px solid var(--coral); border-radius: 12px; background: color-mix(in srgb, var(--coral) 7%, transparent); transition: opacity .25s ease; }
+.zframe.gone { opacity: 0; }
+::view-transition-group(zoom) { animation-duration: .34s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); overflow: clip; border-radius: 10px; }
+::view-transition-old(zoom), ::view-transition-new(zoom) { height: 100%; width: 100%; object-fit: none; object-position: 0 0; animation-duration: .34s; }
+:root[data-zoom="in"]::view-transition-old(zoom), :root[data-zoom="out"]::view-transition-new(zoom) { object-fit: fill; }
+::view-transition-old(zoom) { animation-name: zoom-out-fade; animation-timing-function: ease-out; }
+::view-transition-new(zoom) { animation-name: zoom-in-fade; animation-timing-function: ease-in; }
+@keyframes zoom-out-fade { from { opacity: 1; } 45% { opacity: 0; } to { opacity: 0; } }
+@keyframes zoom-in-fade { from { opacity: 0; } 30% { opacity: 0; } to { opacity: 1; } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }
 .startpill, .contpill, .forkpill { position: absolute; z-index: 2; height: 26px; border: 0; padding: 0; border-radius: 13px; font: 600 12px/26px var(--sans); text-align: center; cursor: pointer; }
 .startpill { width: 120px; background: var(--band); color: var(--lime); }
 .contpill { width: 200px; background: var(--panel); color: var(--ink); border: 1.5px solid var(--green); line-height: 23px; }
@@ -190,6 +202,17 @@ main { padding-block: 16px; }
 .kicker { font-size: 12px; color: var(--mute); overflow-wrap: anywhere; }
 .slink { color: inherit; text-underline-offset: 2px; }
 .zrow .btn { width: 100%; min-height: 44px; font-size: 14px; }
+/* The faster way, under the button that does the same thing (D46). */
+.zrow { display: grid; gap: 4px; justify-items: center; }
+.keyhint { font-size: 12px; color: var(--mute); white-space: nowrap; }
+kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--bg); color: var(--ink); }
+/* The zoom toast: over the map, near its bottom edge; fades in, and out after a few seconds. */
+.hint { position: fixed; z-index: 20; translate: -50% 0; display: flex; gap: 12px; align-items: center; background: var(--band); color: var(--lime);
+  border-radius: 9px; padding: 9px 14px; font-size: 13px; box-shadow: 0 6px 18px rgb(0 0 0 / .22); white-space: nowrap; animation: hint-in .2s ease-out; transition: opacity .35s ease; }
+.hint.out { opacity: 0; }
+.hint kbd { background: transparent; color: var(--lime); border-color: color-mix(in srgb, var(--lime) 50%, transparent); }
+.hint .link { color: var(--lime); font-size: 12.5px; }
+@keyframes hint-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 /* A prompt or reply in full. */
 .full { margin: 0; padding: 10px 12px; border-left: 3px solid var(--green); background: var(--bg); border-radius: 0 6px 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .full.coral { border-left-color: var(--coral); }
@@ -222,19 +245,42 @@ main { padding-block: 16px; }
 .detail dt { color: var(--mute); }
 .detail dd { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cmd { display: flex; gap: 8px; align-items: center; }
-.cmd code { flex: 1; font: 12.5px var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 9px; overflow-x: auto; white-space: nowrap; }
+/* The folder form of a command: quieter, under the plain one (D48). */
+.kicker.alt { font-size: 11.5px; margin-top: -4px; }
+.cmd.alt code { font-size: 11.5px; color: var(--mute); }
+.cmd.alt .btn { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+.cmd code { flex: 1; font: 12.5px var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 9px; overflow-wrap: anywhere; } /* wraps; Copy copies it exactly */
 .dwarn { margin: 0; font-size: 13px; color: var(--mute); }
 
 /* Zoom */
-.zv { border: 1px solid var(--line); border-radius: 10px; overflow: auto; background: var(--bg); transition: transform .2s ease-in, opacity .2s ease-in; }
-.zv.zin { animation: zin .3s ease-out; }
-.zv.zaway { transform: scale(.6); opacity: 0; }
-@keyframes zin { from { transform: scale(.55); opacity: 0; } to { transform: none; opacity: 1; } }
+.zv { border: 1px solid var(--line); border-radius: 10px; overflow: auto; background: var(--bg); }
 .zhead { position: sticky; top: 0; z-index: 3; background: var(--bg); display: flex; gap: 14px; align-items: flex-start; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .zt { flex: 1 1 260px; }
+/* Turn view header (D47): a quiet identity line under the title, and how it ended on the right. */
+.zfacts { font-size: 13px; color: var(--mute); display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; }
+.zfacts .qk { color: var(--ink); font-weight: 600; }
+.zfacts .qk.redo { color: var(--coral); }
+.zfacts .mono { font-size: 12.5px; }
+.zfacts .sep { color: var(--line); }
+.zfacts .zchips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.zfacts .chip { font-size: 11.5px; padding: 0 6px; }
+.zstatus { flex: 0 0 auto; display: grid; gap: 3px; justify-items: end; text-align: right; font-size: 12.5px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.zstatus b { color: var(--ink); font-weight: 600; }
+.zstatus .askline { color: var(--coral); font-weight: 600; }
 .zhead h3 { font: 700 19px/1.2 var(--sans); margin: 2px 0 3px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .turns { position: relative; padding: 14px 16px 20px; }
-.turns::before { content: ''; position: absolute; left: 34.5px; top: 0; bottom: 24px; border-left: 3px solid var(--green); }
+/* The line runs through every row, centred on the 40px marker column. It starts at the ▶ marker of a
+   session that wasn't forked (nothing came before it) and ends at the ■ marker (nothing comes after);
+   a fork or continuation runs in from the top. Markers are 21px down their row (4 + 4 + 26 / 2). */
+.turns > * { position: relative; }
+.turns > *::before { content: ''; position: absolute; left: 18.5px; top: 0; bottom: 0; border-left: 3px solid var(--green); }
+.turns > :first-child:not(.startrow)::before { top: -14px; }
+.turns > .startrow::before { top: 21px; }
+/* Inherited turns shown: they start at their own ▶, so the bar above them carries no line. */
+.turns > .ancbar:has(+ .startrow)::before { display: none; }
+.turns > .endrow::before { bottom: auto; height: 21px; }
+/* A continuation ends this session's list too: the line stops at its marker (6 + 11 + 16 / 2). */
+.turns > .mark.cont:last-child::before { bottom: auto; height: 25px; }
 .turn { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 4px 0; }
 .tn { position: relative; z-index: 1; height: 26px; border-radius: 13px; background: var(--bg); border: 2.5px solid var(--green); display: grid; place-items: center; font: 600 12px var(--sans); font-variant-numeric: tabular-nums; margin-top: 4px; }
 .tb { border-radius: 8px; padding: 6px 10px; }
@@ -244,6 +290,7 @@ main { padding-block: 16px; }
 .turn.anc .tn { border-style: dashed; color: var(--mute); }
 .turn.anc .tb { opacity: .62; }
 .turn.endrow .tn, .turn.startrow .tn { background: var(--band); color: var(--lime); }
+.turn.endrow.ask .tn { background: var(--coral); border-color: var(--coral); color: light-dark(#fff, #1d0b07); font-size: 14px; font-weight: 800; }
 .turn.startrow .tn { font-size: 10px; }
 .turn.startrow .tb { padding-top: 9px; }
 .turn .q { color: var(--coral); font-size: 14px; }
@@ -328,6 +375,8 @@ main { padding-block: 16px; }
 .mpill.cur .pb { stroke: var(--coral); }
 .mpill.missing .pb { stroke-dasharray: 2 2; }
 .mpill .pg { fill: var(--lime); }
+.mpill.ask .pb { fill: var(--coral); stroke: var(--coral); }
+.mpill .pq { fill: light-dark(#fff, #1d0b07); font: 800 8.5px var(--sans); text-anchor: middle; dominant-baseline: central; }
 .mband { fill: color-mix(in srgb, var(--coral) 8%, transparent); stroke: color-mix(in srgb, var(--coral) 55%, transparent); stroke-width: 1; stroke-dasharray: 3 3; }
 .mhov path { stroke: var(--green); stroke-width: 1.5; stroke-dasharray: 3 2; }
 .mhov circle { fill: none; stroke: var(--green); stroke-width: 2; stroke-dasharray: 3 2; }

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale, isQuiet, trail, isSelected, turnList, fileCounts, splitInfo, story } from '../web/model.js';
+import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale, isQuiet, title, hint, headerFacts, resumeCommand, trail, isSelected, turnList, fileCounts, splitInfo, story } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -120,12 +120,40 @@ test('segment stats: commits, pushes, distinct files and the branches moved thro
   assert.equal(before.branches[0], byId['sf-root'].branches[0]);
 });
 
-test('label: the custom name, else the AI title, else the first prompt', () => {
-  const s = (name) => ({ id: 'abcdef1234', name });
-  assert.equal(label(s({ custom: 'Mine', ai: 'AI', firstPrompt: 'p' })), 'Mine');
+test('title: the custom name, else the AI title, else the branch that names the work, else untitled (D43)', () => {
+  const s = (name, branches = []) => ({ id: 'abcdef1234', name, branches });
+  assert.deepEqual(title(s({ custom: 'Mine', ai: 'AI', firstPrompt: 'p' }, ['fix/x'])), { kind: 'name', text: 'Mine' });
+  assert.deepEqual(title(s({ custom: null, ai: 'AI', firstPrompt: 'p' }, ['fix/x'])), { kind: 'name', text: 'AI' });
+  // The last branch that isn't a trunk: where the work went.
+  assert.deepEqual(title(s({ custom: null, ai: null, firstPrompt: 'p' }, ['main', 'fix/a', 'PE-428_2', 'develop'])), { kind: 'branch', text: 'PE-428_2' });
+  // The first prompt is never a title.
+  assert.deepEqual(title(s({ custom: null, ai: null, firstPrompt: 'p' }, ['main', 'master', 'trunk', 'develop', 'dev'])), { kind: 'untitled', text: null });
+  assert.deepEqual(title(s({ custom: null, ai: null, firstPrompt: null })), { kind: 'untitled', text: null });
+});
+
+test('title: an unnamed fork is called by its first prompt, before any branch (D43, amended)', () => {
+  const fork = (firstPrompt, branches, kind = 'fork') => ({ id: 'f', branches, name: { custom: null, ai: null, firstPrompt }, parent: { id: 'r', kind, missing: false, afterTurn: 2 } });
+  assert.deepEqual(title(fork('Try a single-page checkout', ['fix/x'])), { kind: 'prompt', text: 'Try a single-page checkout' });
+  // A fork with no turns of its own has no prompt: the root rule applies.
+  assert.deepEqual(title(fork(null, ['fix/x'])), { kind: 'branch', text: 'fix/x' });
+  // A continuation is the same conversation, not something tried: the root rule applies.
+  assert.deepEqual(title(fork('Go on', ['main'], 'continuation')), { kind: 'untitled', text: null });
+  const named = { ...fork('p', []), name: { custom: null, ai: 'AI', firstPrompt: 'p' } };
+  assert.deepEqual(title(named), { kind: 'name', text: 'AI' });
+});
+
+test('label: the title as plain text; "Untitled" when there is none', () => {
+  const s = (name, branches = []) => ({ id: 'abcdef1234', name, branches });
   assert.equal(label(s({ custom: null, ai: 'AI', firstPrompt: 'p' })), 'AI');
-  assert.equal(label(s({ custom: null, ai: null, firstPrompt: 'p' })), 'p');
-  assert.equal(label(s({ custom: null, ai: null, firstPrompt: null })), 'Session abcdef12');
+  assert.equal(label(s({ custom: null, ai: null, firstPrompt: 'p' }, ['feature/x'])), 'feature/x');
+  assert.equal(label(s({ custom: null, ai: null, firstPrompt: 'p' }, ['main'])), 'Untitled');
+});
+
+test('rail filter: search still matches an untitled session by its first prompt', () => {
+  const sess = (id, firstPrompt, branches) => ({ id, projectKey: 'k', start: id, end: id, parent: null, branches, name: { custom: null, ai: null, firstPrompt }, totals: {}, last: {} });
+  const fams = families({ sessions: [sess('a', 'Why is the build slow?', ['main']), sess('b', 'Add a cache', ['fix/cache'])] });
+  assert.deepEqual([...railFilter(fams, () => 'proj', 'build slow', new Set()).hits], ['a']);
+  assert.deepEqual([...railFilter(fams, () => 'proj', 'fix/cache', new Set()).hits], ['b']);
 });
 
 test('splitText says where a session came from', () => {
@@ -604,4 +632,76 @@ test('M6 layout: items sit on shared rows; a row is as tall as its tallest card'
   // The README family: the root's outcome and both forks' outcomes on one row.
   const D = laid('demo-storefront');
   assert.equal(new Set(D.items.filter((it) => it.type === 'end').map((it) => it.y)).size, 1);
+});
+
+test('hint: the zoom toast shows at most once per load and 3 times in all, never once learned (D46)', () => {
+  const fresh = hint(null);
+  assert.deepEqual(fresh, { shown: 0, learned: false });
+  assert.equal(hint.due(fresh, false), true);
+  assert.equal(hint.due(fresh, true), false); // already shown this page load
+  let st = fresh;
+  for (let i = 0; i < 3; i++) st = hint.seen(st);
+  assert.equal(st.shown, 3);
+  assert.equal(hint.due(st, false), false);
+  assert.equal(hint.due(hint.learn(fresh), false), false);
+  // Whatever was stored, read defensively.
+  assert.deepEqual(hint('{"shown":2,"learned":false}'), { shown: 2, learned: false });
+  assert.deepEqual(hint('not json'), { shown: 0, learned: false });
+  assert.deepEqual(hint('{"shown":"x"}'), { shown: 0, learned: false });
+});
+
+test('headerFacts: what kind, what happened in it, its turns and branch, and how it ended (D47)', () => {
+  const sf = load('simple-fork');
+  const ff = (name) => families(load(name).index)[0];
+  const fork = headerFacts(sf.byId['sf-fork'], sf.details['sf-fork'], ff('simple-fork'));
+  assert.deepEqual(fork, {
+    kind: { what: 'fork', afterTurn: 2 }, forks: 0, rewinds: 0, compactions: 0, turns: { n: 1, from: 3, to: 3 }, branch: 'main',
+    question: true, lastActive: sf.byId['sf-fork'].end, span: [sf.details['sf-fork'].turns[0].ts, sf.details['sf-fork'].turns[0].ts],
+  });
+  // A root says nothing about its kind; it counts the forks taken off it.
+  const root = headerFacts(sf.byId['sf-root'], sf.details['sf-root'], ff('simple-fork'));
+  assert.deepEqual([root.kind, root.forks, root.branch, root.question], [null, 1, 'health-check', false]);
+  // Rewinds and compactions, from the detail.
+  const rw = load('rewind');
+  assert.equal(headerFacts(rw.byId['rw-main'], rw.details['rw-main'], ff('rewind')).rewinds, 2);
+  const cp = load('compaction');
+  assert.equal(headerFacts(cp.byId['cp-main'], cp.details['cp-main'], ff('compaction')).compactions, 2);
+  // Forks only: a continuation is not a fork.
+  const ct = load('continuation');
+  const cf = families(ct.index).find((f) => f.root.id === 'ct-src');
+  assert.equal(headerFacts(ct.byId['ct-src'], ct.details['ct-src'], cf).forks, 0);
+  // A continuation with no turns: no turns, no activity, no span.
+  const cf3 = families(ct.index).find((f) => f.root.id === 'ct-src3');
+  const empty = headerFacts(ct.byId['ct-dst3'], ct.details['ct-dst3'], cf3);
+  assert.deepEqual(empty, { kind: { what: 'continuation', afterTurn: 1 }, forks: 0, rewinds: 0, compactions: 0, turns: null, branch: null, question: false, lastActive: null, span: null });
+  // A likely redo and a missing parent.
+  const rs = load('redo-same');
+  assert.deepEqual(headerFacts(rs.byId['rs-a'], rs.details['rs-a'], families(rs.index)[0]).kind, { what: 'redo', afterTurn: rs.byId['rs-a'].parent.afterTurn });
+  const mp = load('missing-parent');
+  assert.deepEqual(headerFacts(mp.byId['mp-a'], mp.details['mp-a'], families(mp.index)[0]).kind, { what: 'missing', afterTurn: null });
+});
+
+test('resumeCommand: the folder form, cd into where the session ended, then resume or fork (D48)', () => {
+  assert.deepEqual(resumeCommand('/Users/me/app', 'abc'), { kind: 'folder', cmd: "cd '/Users/me/app' && claude --resume abc" });
+  assert.equal(resumeCommand('/Users/me/app', 'abc', true).cmd, "cd '/Users/me/app' && claude --resume abc --fork-session");
+  // A single quote in the path, POSIX-escaped.
+  assert.equal(resumeCommand("/Users/me/o'brien app", 'abc').cmd, "cd '/Users/me/o'\\''brien app' && claude --resume abc");
+  // A Windows path: PowerShell, the default Windows terminal (; works in Windows PowerShell 5 and 7).
+  assert.equal(resumeCommand('C:\\Users\\me\\app', 'abc').cmd, "cd 'C:\\Users\\me\\app'; claude --resume abc");
+  assert.equal(resumeCommand("C:\\it's", 'abc').cmd, "cd 'C:\\it''s'; claude --resume abc");
+  // No folder known: no folder form (the plain command works from anywhere).
+  assert.equal(resumeCommand(null, 'abc'), null);
+});
+
+test('resumeCommand: a session that ended in a Claude worktree goes back through it, from the main checkout', () => {
+  assert.deepEqual(resumeCommand('/Users/me/app/.claude/worktrees/feature-x', 'abc'),
+    { kind: 'worktree', cmd: "cd '/Users/me/app' && claude --worktree 'feature-x' --resume abc" });
+  // The worktree name is the folder name with / in place of any + (Claude Code's docs).
+  assert.equal(resumeCommand('/Users/me/app/.claude/worktrees/fix+login', 'abc', true).cmd,
+    "cd '/Users/me/app' && claude --worktree 'fix/login' --resume abc --fork-session");
+  assert.equal(resumeCommand('C:\\code\\app\\.claude\\worktrees\\feature-x', 'abc').cmd,
+    "cd 'C:\\code\\app'; claude --worktree 'feature-x' --resume abc");
+  // Deeper inside a worktree still counts; a folder merely named worktrees elsewhere doesn't.
+  assert.equal(resumeCommand('/app/.claude/worktrees/feature-x/packages/web', 'abc').kind, 'worktree');
+  assert.equal(resumeCommand('/app/worktrees/feature-x', 'abc').kind, 'folder');
 });

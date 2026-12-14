@@ -22,7 +22,25 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - Forks carry a "Fork" or "↻ Redo fork" pill on their first card instead of a line of text.
 - Clicking a card outlines only that card; the connectors show its path back to the start.
-- Double-clicking a card opens the turn view at that card's turns.
+- Double-clicking a card opens the turn view at that card's turns; double-clicking Session start or a
+  fork's pill opens it at the top. The session's column grows into the turn view, and shrinks back on
+  the way out, instead of a fade.
+- The minimap's on-screen band includes the session's start and end when they're on screen.
+- The view teaches its shortcuts: the first few times you click a card, a tip says double-click opens
+  the session's turns and Esc comes back (until you've used them), and the panel's Zoom buttons show
+  their shortcuts.
+- A session with no name of its own is called by its branch (when that isn't main, master, trunk,
+  develop or dev), else "Untitled" with when it started, instead of its first prompt; a fork with no
+  name is still called by its first prompt, which is what it tried. Search still finds sessions by
+  their first prompt.
+- A session that ended on Claude's question ends on a coral "?" in the turn view and on the minimap.
+- The turn view's line starts at Session start and stops at the session's end, or where it continued
+  in a new session.
+- Resume and Fork again also come in a form that starts from where the session ended: its folder, or
+  for a session in a Claude worktree, `claude --worktree <name> --resume <id>` from the main checkout.
+- The turn view's header says what the session is (fork, likely redo or continuation, and after which
+  turn), counts its forks, rewinds and compactions, and on the right shows its turns, span and how it
+  ended (left on a question, last active), instead of a line of counts that printed zeros.
 
 ## [0.2.0] - 2026-12-11
 
