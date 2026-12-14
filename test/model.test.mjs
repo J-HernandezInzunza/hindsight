@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale, isQuiet } from '../web/model.js';
+import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale, isQuiet, trail, isSelected, turnList, fileCounts, splitInfo, story } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -59,22 +59,23 @@ test('a column splits into segments at its forks\' split points', () => {
   const { details, byId, index } = load('simple-fork');
   const fam = families(index)[0];
   const root = segments(byId['sf-root'], details['sf-root'], fam);
-  assert.deepEqual(shape(root.segments), [[1, 2, 'before fork'], [3, 3, 'after fork']]);
-  assert.deepEqual(root.splits, [{ id: 'sf-fork', after: 0 }]);
+  assert.deepEqual(shape(root.segments), [[1, 1, 'first'], [2, 2, 'before fork'], [3, 3, 'after fork']]);
+  assert.deepEqual(root.splits, [{ id: 'sf-fork', after: 1 }]);
   assert.deepEqual(shape(segments(byId['sf-fork'], details['sf-fork'], fam).segments), [[3, 3, 'on fork']]);
 });
 
 test('several forks at one split share one cut', () => {
   const { details, byId, index } = load('forks-at-one-split');
   const root = segments(byId['ms-root'], details['ms-root'], families(index)[0]);
-  assert.deepEqual(shape(root.segments), [[1, 1, 'before fork'], [2, 2, 'after fork']]);
+  // The split is after turn 1, so it leaves from below the first-prompt card.
+  assert.deepEqual(shape(root.segments), [[1, 1, 'first'], [2, 2, 'after fork']]);
   assert.deepEqual(root.splits.map((x) => x.after), [0, 0, 0]);
 });
 
 test('a fork taken before turn 1 leaves from the top of the column', () => {
   const { details, byId, index } = load('fork-before-turn-1');
   const root = segments(byId['fb-root'], details['fb-root'], families(index)[0]);
-  assert.deepEqual(shape(root.segments), [[1, 2, '']]);
+  assert.deepEqual(shape(root.segments), [[1, 1, 'first'], [2, 2, '']]);
   assert.deepEqual(root.splits, [{ id: 'fb-a', after: -1 }]);
 });
 
@@ -93,14 +94,14 @@ test('a session with no turns of its own has no segments', () => {
 
 test('segment stats count only the turns in the segment', () => {
   const { details, byId, index } = load('compaction');
-  const [seg] = segments(byId['cp-main'], details['cp-main'], families(index)[0]).segments;
-  assert.equal(seg.turns, 4);
+  const [, seg] = segments(byId['cp-main'], details['cp-main'], families(index)[0]).segments;
+  assert.equal(seg.turns, 3);
   assert.equal(seg.compactions, 2);
-  assert.equal(seg.start, details['cp-main'].turns[0].ts);
+  assert.equal(seg.start, details['cp-main'].turns[1].ts);
   assert.equal(seg.end, details['cp-main'].turns[3].ts);
 
   const rw = load('rewind');
-  const [rseg] = segments(rw.byId['rw-main'], rw.details['rw-main'], families(rw.index)[0]).segments;
+  const [, rseg] = segments(rw.byId['rw-main'], rw.details['rw-main'], families(rw.index)[0]).segments;
   assert.equal(rseg.rewinds, 2);
 });
 
@@ -108,7 +109,7 @@ test('segment stats: commits, pushes, distinct files and the branches moved thro
   const { details, byId, index } = load('simple-fork');
   const fam = families(index)[0];
   const d = details['sf-root'];
-  const [before, after] = segments(byId['sf-root'], d, fam).segments;
+  const [, before, after] = segments(byId['sf-root'], d, fam).segments;
   const inRange = (g) => d.turns.filter((t) => t.turn >= g.from && t.turn <= g.to);
   for (const g of [before, after]) {
     const ts = inRange(g);
@@ -154,9 +155,10 @@ test('a rewind belongs to the segment where the kept turns resume; a compaction 
     rewinds: [{ afterTurn: 2, discarded: [], commits: 0, files: 0 }, { afterTurn: 0, discarded: [], commits: 0, files: 0 }],
     compactions: [{ afterTurn: 2 }, { afterTurn: 4 }],
   };
-  const [before, after] = segments(root, detail, fam).segments;
-  assert.deepEqual([before.rewinds, after.rewinds], [1, 1]);
-  assert.deepEqual([before.compactions, after.compactions], [1, 1]);
+  // Turn 1 is the first-prompt card; the rewind back to turn 0 resumes at turn 1, so it's there.
+  const [first, before, after] = segments(root, detail, fam).segments;
+  assert.deepEqual([first.rewinds, before.rewinds, after.rewinds], [1, 0, 1]);
+  assert.deepEqual([first.compactions, before.compactions, after.compactions], [0, 1, 1]);
 });
 
 test('the page starts on the session named in its URL', () => {
@@ -252,11 +254,12 @@ test('rescale: scroll never goes negative', () => {
   assert.deepEqual([r.left, r.top], [0, 0]);
 });
 
-const laid = (name) => {
+const laid = (name, root) => {
   const { index, details } = load(name);
-  const fam = families(index)[0];
-  // First cards carry the session's title, so they're taller: that lets a deep fork end lowest.
-  return layout(fam, (id) => details[id], (s, g, first) => (first ? 100 : 60));
+  const fams = families(index);
+  const fam = root ? fams.find((f) => f.root.id === root) : fams[0];
+  // Titled cards are taller: that lets a deep fork end lowest.
+  return layout(fam, (id) => details[id], (s, g, titled) => (titled ? 100 : 60));
 };
 const bottom = (it) => it.y + (it.h ?? EH);
 
@@ -270,7 +273,8 @@ test('layout: a fork\'s first card is level with its parent\'s next card', () =>
   const L = laid('fork-of-fork');
   const firstOf = (id) => L.items.find((it) => it.type === 'seg' && it.s.id === id);
   const segsOf = (id) => L.items.filter((it) => it.type === 'seg' && it.s.id === id);
-  assert.equal(firstOf('ff-a').y, segsOf('ff-root')[1].y);
+  // ff-root: first prompt (1), turn 2, then turn 3 after ff-a's split.
+  assert.equal(firstOf('ff-a').y, segsOf('ff-root')[2].y);
   assert.equal(firstOf('ff-b').y, segsOf('ff-a')[1].y);
 });
 
@@ -374,4 +378,230 @@ test('isQuiet: a lone session with at most one turn is quiet; one in a family ne
   const comp = families(load('compaction').index)[0];
   assert.ok(comp.root.turnCount > 1);
   assert.equal(isQuiet(comp), false);
+});
+
+// ---------- M6: map and panel ----------
+
+test('M6 segments: a root opens with a first-prompt card (turn 1); turns cards start at turn 2', () => {
+  const lp = load('long-prompt');
+  // One turn: the first-prompt card is the only card before the outcome.
+  assert.deepEqual(shape(segments(lp.byId['lp-main'], lp.details['lp-main'], families(lp.index)[0]).segments), [[1, 1, 'first']]);
+  const cp = load('compaction');
+  assert.deepEqual(shape(segments(cp.byId['cp-main'], cp.details['cp-main'], families(cp.index)[0]).segments), [[1, 1, 'first'], [2, 4, '']]);
+});
+
+test('M6 segments: forks and a root whose parent is missing get no first-prompt card', () => {
+  const sf = load('simple-fork');
+  assert.deepEqual(shape(segments(sf.byId['sf-fork'], sf.details['sf-fork'], families(sf.index)[0]).segments), [[3, 3, 'on fork']]);
+  const mp = load('missing-parent');
+  assert.deepEqual(shape(segments(mp.byId['mp-a'], mp.details['mp-a'], families(mp.index)[0]).segments), [[3, 3, 'on fork']]);
+});
+
+test('M6 layout: the title goes on the first turns card, or on the outcome card when there is none', () => {
+  const L = laid('simple-fork');
+  const segs = L.items.filter((it) => it.type === 'seg' && it.s.id === 'sf-root');
+  assert.deepEqual(segs.map((it) => [it.g.kind, it.titled]), [['first', false], ['before fork', true], ['after fork', false]]);
+  assert.equal(L.items.find((it) => it.type === 'end' && it.s.id === 'sf-root').titled, false);
+  const one = laid('long-prompt');
+  assert.equal(one.items.find((it) => it.type === 'end').titled, true);
+});
+
+test('M6 layout: each fork has a pill on its first card\'s top edge, in the crowded case too', () => {
+  const L = laid('forks-at-one-split');
+  const pills = L.items.filter((it) => it.type === 'pill');
+  assert.deepEqual(pills.map((p) => p.s.id).sort(), ['ms-a', 'ms-b', 'ms-c']);
+  for (const p of pills) {
+    const card = L.items.find((it) => it.type === 'seg' && it.s.id === p.s.id);
+    assert.equal(card.pilled, true);
+    assert.equal(p.y, card.y - 11);
+    assert.equal(p.x, card.x + LW / 2);
+  }
+  // A continuation keeps its own pill between the cards; a missing parent has nowhere to leave from.
+  assert.equal(laid('continuation', 'ct-src').items.filter((it) => it.type === 'pill').length, 0);
+  assert.equal(laid('missing-parent').items.filter((it) => it.type === 'pill').length, 0);
+});
+
+test('M6 layout: a fork with no turns carries its pill on its outcome card', () => {
+  const L = laid('fork-no-turns');
+  const pill = L.items.find((it) => it.type === 'pill');
+  const end = L.items.find((it) => it.type === 'end' && it.s.id === 'fn-a');
+  assert.equal(pill.s.id, 'fn-a');
+  assert.equal(end.pilled, true);
+  assert.equal(pill.y, end.y - 11);
+});
+
+test('M6 layout: the start pill and continuation pill name the session they select', () => {
+  const L = laid('continuation', 'ct-src');
+  assert.equal(L.items.find((it) => it.type === 'start').s.id, 'ct-src');
+  assert.equal(L.items.find((it) => it.type === 'cont').s.id, 'ct-dst');
+});
+
+test('M6 trail: a card lights the connectors up to itself; later cards of its session stay dark', () => {
+  const fam = families(load('fork-of-fork').index)[0];
+  const t = trail(fam, { id: 'ff-root', at: 1 });
+  assert.deepEqual([...t], [['ff-root', 1]]);
+  assert.equal(inLineage(t, 'ff-root', 1), true);
+  assert.equal(inLineage(t, 'ff-root', 2), false);
+  assert.equal(inLineage(t, 'ff-root', 'end'), false);
+  // A fork's card: its own column up to it, and the parent's up to the split, through the split dot
+  // (half a turn past the split, so a parent card ending at the split doesn't light the stub to the dot).
+  assert.deepEqual([...trail(fam, { id: 'ff-b', at: 4 })], [['ff-b', 4], ['ff-a', 3.5], ['ff-root', 2.5]]);
+});
+
+test('M6 trail: an outcome card or a whole session lights the full column', () => {
+  const fam = families(load('fork-of-fork').index)[0];
+  assert.deepEqual([...trail(fam, { id: 'ff-a', at: 'end' })], [['ff-a', Infinity], ['ff-root', 2.5]]);
+  assert.deepEqual([...trail(fam, { id: 'ff-a', at: 'whole' })], [['ff-a', Infinity], ['ff-root', 2.5]]);
+});
+
+test('M6 selection: a card outlines only itself; a whole session outlines all its cards', () => {
+  assert.equal(isSelected({ id: 'a', at: 2 }, 'a', 2), true);
+  assert.equal(isSelected({ id: 'a', at: 2 }, 'a', 1), false);
+  assert.equal(isSelected({ id: 'a', at: 2 }, 'a', 'end'), false);
+  assert.equal(isSelected({ id: 'a', at: 'end' }, 'a', 'end'), true);
+  assert.equal(isSelected({ id: 'a', at: 'whole' }, 'a', 1), true);
+  assert.equal(isSelected({ id: 'a', at: 'whole' }, 'a', 'end'), true);
+  assert.equal(isSelected({ id: 'a', at: 'whole' }, 'b', 1), false);
+  assert.equal(isSelected(null, 'a', 1), false);
+});
+
+const rowShape = (rows) => rows.map((r) => (r.kind === 'compaction' ? ['compaction', r.afterTurn, r.preTokens, r.postTokens]
+  : r.kind === 'rewound' ? ['rewound', r.turn, r.prompt, r.commits ?? null, r.files ?? null]
+    : ['turn', r.turn, r.prompt, r.kept]));
+
+test('M6 turn list: rewound prompts take the slot they held, struck, then the kept turn with the same number', () => {
+  const { details } = load('rewind');
+  assert.deepEqual(rowShape(turnList(details['rw-main'], 1, 3)), [
+    ['turn', 1, 'Create a config loader', false],
+    ['rewound', 2, 'Switch it to YAML', null, null],
+    // The last discarded prompt carries the discarded turns' commits and file edits.
+    ['rewound', 3, 'Also support env overrides', 1, 2],
+    ['turn', 2, 'Support JSON and env overrides', true],
+    ['rewound', 3, 'Add a schema', 0, 0],
+    ['turn', 3, 'Validate with a schema instead', true],
+  ]);
+  // Only the card's own range.
+  assert.deepEqual(rowShape(turnList(details['rw-main'], 3, 3)), [
+    ['rewound', 3, 'Add a schema', 0, 0],
+    ['turn', 3, 'Validate with a schema instead', true],
+  ]);
+});
+
+test('M6 turn list: compactions sit after the turn they followed, with context tokens', () => {
+  const { details } = load('compaction');
+  assert.deepEqual(rowShape(turnList(details['cp-main'], 2, 4)), [
+    ['turn', 2, 'Write the migration script', false],
+    ['compaction', 2, 182000, 12400],
+    ['turn', 3, 'Run it against staging', false],
+    ['compaction', 3, 160000, 9000],
+    ['turn', 4, 'Now production', false],
+  ]);
+});
+
+test('M6 turn list: a session with no turns has an empty list', () => {
+  const { details } = load('fork-no-turns');
+  assert.deepEqual(turnList(details['fn-a'], 1, 9), []);
+});
+
+test('M6 file counts: each file with the number of turns that changed it, most first', () => {
+  const turns = [{ files: ['a', 'b'] }, { files: ['b'] }, { files: [] }, { files: ['c', 'b', 'a'] }];
+  assert.deepEqual(fileCounts(turns), [['b', 3], ['a', 2], ['c', 1]]);
+  assert.deepEqual(fileCounts([]), []);
+});
+
+test('M6 split info: what was shared, what the parent did next, what the fork tried, other forks at that split', () => {
+  const { index, details } = load('forks-at-one-split');
+  const fam = families(index)[0];
+  const info = splitInfo(fam, (id) => details[id], fam.members.find((s) => s.id === 'ms-b'));
+  assert.deepEqual(info, {
+    afterTurn: 1,
+    shared: 'Draft the onboarding email',
+    parentNext: 'Make it shorter',
+    tried: 'Translate it to Spanish',
+    redo: null,
+    siblings: ['ms-a', 'ms-c'],
+  });
+});
+
+test('M6 split info: a fork of a fork reads its parent\'s turns; a fork before turn 1 shares nothing', () => {
+  const ff = load('fork-of-fork');
+  const fam = families(ff.index)[0];
+  const info = splitInfo(fam, (id) => ff.details[id], fam.members.find((s) => s.id === 'ff-b'));
+  assert.deepEqual([info.afterTurn, info.shared, info.parentNext, info.tried], [3, 'Add a --verbose flag instead', 'Write the help text', 'Generate a man page']);
+  const fb = load('fork-before-turn-1');
+  const fbf = families(fb.index)[0];
+  const b = splitInfo(fbf, (id) => fb.details[id], fbf.members.find((s) => s.id === 'fb-a'));
+  assert.deepEqual([b.afterTurn, b.shared, b.parentNext, b.tried], [0, null, 'Set up the repo', 'Set up a monorepo instead']);
+});
+
+const storyShape = (ev) => ev.map((e) => [e.kind, e.turn ?? e.afterTurn ?? null]);
+
+test('M6 story: start, each rewind as tried then went with, and how it ended', () => {
+  const { index, details } = load('rewind');
+  const fam = families(index)[0];
+  const ev = story(fam, (id) => details[id], fam.root);
+  assert.deepEqual(storyShape(ev), [['start', 1], ['rewind', 2], ['rewind', 3], ['end', null]]);
+  const [, r2] = ev;
+  assert.deepEqual([r2.tried, r2.more, r2.wentWith, r2.commits, r2.files], ['Switch it to YAML', 1, 'Support JSON and env overrides', 1, 2]);
+  assert.deepEqual([ev[3].question, ev[3].reply], [false, 'Validated.']);
+});
+
+test('M6 story: compactions, forks left, pushes', () => {
+  const cp = load('compaction');
+  const cf = families(cp.index)[0];
+  assert.deepEqual(storyShape(story(cf, (id) => cp.details[id], cf.root)), [['start', 1], ['compaction', 2], ['compaction', 3], ['end', null]]);
+  const sf = load('simple-fork');
+  const ff = families(sf.index)[0];
+  const ev = story(ff, (id) => sf.details[id], ff.root);
+  assert.deepEqual(storyShape(ev), [['start', 1], ['forks', 2], ['push', 3], ['end', null]]);
+  assert.deepEqual(ev[1].ids, ['sf-fork']);
+});
+
+test('M6 story: a fork starts with the turns it shares; a continued session ends where it moved on', () => {
+  const ff = load('fork-of-fork');
+  const fam = families(ff.index)[0];
+  const ev = story(fam, (id) => ff.details[id], fam.members.find((s) => s.id === 'ff-a'));
+  assert.deepEqual(storyShape(ev), [['shared', 2], ['start', 3], ['forks', 3], ['end', null]]);
+  assert.deepEqual([ev[0].parentId, ev[1].how], ['ff-root', 'fork']);
+  const ct = load('continuation');
+  const cf = families(ct.index).find((f) => f.root.id === 'ct-src');
+  const src = story(cf, (id) => ct.details[id], cf.root);
+  assert.deepEqual(storyShape(src), [['start', 1], ['continued', 2]]);
+  assert.equal(src[1].id, 'ct-dst');
+  const dst = story(cf, (id) => ct.details[id], cf.members.find((s) => s.id === 'ct-dst'));
+  assert.deepEqual([dst[0].kind, dst[0].how, dst[1].how], ['shared', 'continuation', 'continuation']);
+});
+
+test('M6 layout: the connector into a split dot lights with the trail through it, not with the card above', () => {
+  const { index, details } = load('fork-of-fork');
+  const fam = families(index)[0];
+  const L = layout(fam, (id) => details[id], () => 60);
+  const lit = (sel) => L.links.filter((l) => inLineage(trail(fam, sel), l.id, l.from)).map((l) => l.d);
+  const stubs = L.links.filter((l) => l.id === 'ff-root' && typeof l.from === 'number' && l.from % 1);
+  assert.equal(stubs.length, 1); // card 2 to the dot of ff-a's split
+  assert.ok(lit({ id: 'ff-b', at: 4 }).includes(stubs[0].d));
+  assert.ok(lit({ id: 'ff-root', at: 'whole' }).includes(stubs[0].d));
+  assert.ok(!lit({ id: 'ff-root', at: 2 }).includes(stubs[0].d)); // the card above the dot, a one-turn card
+});
+
+test('M6 layout: a fork\'s pill doesn\'t push its column out of line: outcome cards share a row', () => {
+  const L = laid('forks-at-one-split');
+  const ends = L.items.filter((it) => it.type === 'end').map((it) => it.y);
+  assert.equal(new Set(ends).size, 1, `outcome cards at ${ends}`);
+});
+
+test('M6 layout: items sit on shared rows; a row is as tall as its tallest card', () => {
+  // Cards of different heights: titled ones taller, so columns would drift without rows.
+  for (const [name, root] of [['demo-storefront'], ['fork-of-fork'], ['forks-at-one-split'], ['continuation', 'ct-src']]) {
+    const L = laid(name, root);
+    const ends = L.items.filter((it) => it.type === 'end');
+    const segs = L.items.filter((it) => it.type === 'seg');
+    for (const a of segs) {
+      for (const b of segs) if (a.row === b.row) assert.deepEqual([a.y, a.h], [b.y, b.h], `${name}: row ${a.row}`);
+    }
+    for (const a of [...segs, ...ends]) for (const b of [...segs, ...ends]) if (a.row === b.row) assert.equal(a.y, b.y, `${name}: row ${a.row}`);
+  }
+  // The README family: the root's outcome and both forks' outcomes on one row.
+  const D = laid('demo-storefront');
+  assert.equal(new Set(D.items.filter((it) => it.type === 'end').map((it) => it.y)).size, 1);
 });

@@ -17,7 +17,7 @@ function open(name) {
 }
 
 const zero = { commits: 0, pushes: 0, files: 0, outputTokens: 0, rewinds: 0, compactions: 0 };
-const noQuestion = (prompt) => ({ prompt, endsOnQuestion: false, assistantTail: null });
+const noQuestion = (prompt, reply) => ({ prompt, endsOnQuestion: false, assistantTail: null, reply });
 
 test('simple-fork', () => {
   const { configDir, index, session } = open('simple-fork');
@@ -38,7 +38,7 @@ test('simple-fork', () => {
         branches: ['main', 'health-check'],
         cwds: ['/fx/simple-fork'],
         totals: { commits: 1, pushes: 1, files: 2, outputTokens: 415, rewinds: 0, compactions: 0 },
-        last: noQuestion('Push it to a new branch'),
+        last: noQuestion('Push it to a new branch', 'Pushed.'),
       },
       {
         id: 'sf-fork',
@@ -51,7 +51,7 @@ test('simple-fork', () => {
         branches: ['main'],
         cwds: ['/fx/simple-fork'],
         totals: { ...zero, files: 1, outputTokens: 90 },
-        last: { prompt: 'Add a readiness check as well', endsOnQuestion: true, assistantTail: 'Done. Should readiness include the database?' },
+        last: { prompt: 'Add a readiness check as well', endsOnQuestion: true, assistantTail: 'Done. Should readiness include the database?', reply: 'Done. Should readiness include the database?' },
       },
     ],
   });
@@ -66,6 +66,7 @@ test('simple-fork', () => {
     ],
     rewinds: [],
     compactions: [],
+    lastReply: 'Pushed.',
   });
 
   assert.deepEqual(session('sf-fork'), {
@@ -79,6 +80,7 @@ test('simple-fork', () => {
     ],
     rewinds: [],
     compactions: [],
+    lastReply: 'Done. Should readiness include the database?',
   });
 
   assert.equal(session('no-such-session'), null);
@@ -97,7 +99,7 @@ test('sidechain: subagent lines, meta lines, commands, interrupts and tool resul
       branches: ['main'],
       cwds: ['/fx/sidechain'],
       totals: { ...zero, outputTokens: 85 },
-      last: noQuestion('Group them by directory instead'),
+      last: noQuestion('Group them by directory instead', 'Grouped by directory.'),
     },
   ]);
   assert.deepEqual(session('sc-main').turns.map((x) => [x.turn, x.ts, x.prompt, x.outputTokens, x.files]), [
@@ -149,7 +151,7 @@ test('rewind: only active-path turns count; each rewind lists what it discarded'
       cwds: ['/fx/rewind'],
       // The commit and src/env.js were on discarded turns.
       totals: { commits: 0, pushes: 0, files: 1, outputTokens: 200, rewinds: 2, compactions: 0 },
-      last: noQuestion('Validate with a schema instead'),
+      last: noQuestion('Validate with a schema instead', 'Validated.'),
     },
   ]);
   const detail = session('rw-main');
@@ -181,7 +183,7 @@ test('compaction: turns before a boundary still count; each compaction is listed
       branches: ['main'],
       cwds: ['/fx/compaction'],
       totals: { commits: 0, pushes: 0, files: 1, outputTokens: 1480, rewinds: 0, compactions: 2 },
-      last: { prompt: 'Now production', endsOnQuestion: true, assistantTail: 'Which time window should I use?' },
+      last: { prompt: 'Now production', endsOnQuestion: true, assistantTail: 'Which time window should I use?', reply: 'Which time window should I use?' },
     },
   ]);
   const detail = session('cp-main');
@@ -246,7 +248,7 @@ test('fork-no-turns: a fork with no turns of its own', () => {
     branches: [],
     cwds: [],
     totals: zero,
-    last: { prompt: null, endsOnQuestion: false, assistantTail: null },
+    last: { prompt: null, endsOnQuestion: false, assistantTail: null, reply: null },
   });
   assert.deepEqual(session('fn-a'), {
     id: 'fn-a',
@@ -257,6 +259,7 @@ test('fork-no-turns: a fork with no turns of its own', () => {
     turns: [],
     rewinds: [],
     compactions: [],
+    lastReply: null,
   });
 });
 
@@ -303,7 +306,7 @@ test('missing-parent: the parent file is gone; numbering and history come from t
       branches: ['main'],
       cwds: ['/fx/missing-parent'],
       totals: { ...zero, outputTokens: 10 },
-      last: noQuestion('Remove the retries and fix the race'),
+      last: noQuestion('Remove the retries and fix the race', 'Fixed.'),
     },
   ]);
   assert.deepEqual(session('mp-a').inherited, [
@@ -359,12 +362,16 @@ test('continuation: the conversation moved to a new file; copied turns are inher
     ],
     rewinds: [],
     compactions: [],
+    lastReply: 'Persisted.',
   });
   assert.deepEqual(session('ct-dst2').inherited, [{ sessionId: 'ct-src2', turn: 3, ts: t('09:14'), prompt: 'Rank them by frequency' }]);
   assert.deepEqual(session('ct-dst2').turns.map((x) => [x.turn, x.prompt]), [[4, 'Open tickets for the top three']]);
   assert.deepEqual(session('ct-dst2').compactions, []);
   assert.deepEqual(session('ct-src2').compactions, [{ afterTurn: 2, ts: t('09:12'), trigger: 'manual', preTokens: 120000, postTokens: 8000 }]);
   assert.deepEqual(session('ct-dst3').inherited, []);
+  // Claude's text before the move belongs to the source, not the target.
+  assert.equal(index.sessions.find((s) => s.id === 'ct-dst3').last.reply, null);
+  assert.equal(session('ct-dst3').lastReply, null);
 });
 
 test('windows-paths: drive letters and backslashes; inside the cwd is relative, separators as reported', () => {
@@ -393,6 +400,16 @@ test('long-prompt: text caps (index 200 on one line, detail 4,000 flagged, assis
   const [turn] = session('lp-main').turns;
   assert.equal(turn.truncated, true);
   assert.equal(turn.prompt, full.slice(0, 4000));
+});
+
+test('long-reply: Claude\'s last reply (index 200 on one line, detail 4,000); only the last text message counts', () => {
+  const { index, session } = open('long-reply');
+  const para = (i) => `Paragraph ${i}: ${'the retry queue now keeps per-merchant ordering. '.repeat(3).trim()}`;
+  const full = Array.from({ length: 40 }, (_, i) => para(i)).join('\n\n');
+  const s = index.sessions[0];
+  assert.equal(s.last.reply, full.replace(/\s+/g, ' ').slice(0, 200));
+  assert.equal(s.last.endsOnQuestion, false);
+  assert.equal(session('lr-main').lastReply, full.slice(0, 4000));
 });
 
 test('demo (README screenshots): parses cleanly and shows a rewind, a compaction, a new-direction fork and an edited redo', () => {
