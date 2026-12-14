@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, label, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, isQuiet, segments, trail, isSelected, turnList, fileCounts, splitInfo, story } from './model.js';
+import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, isQuiet, hint, headerFacts, resumeCommand, segments, trail, isSelected, turnList, fileCounts, splitInfo, story } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -26,6 +26,21 @@ const capped = (v) => (v && v.length >= INDEX_CAP ? `${v}…` : v);
 const kTokens = (n) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 const nrm = (v) => (v ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// What a session is called, as text (D43): its name, the branch that names the work, else
+// "Untitled · when it started".
+const label = (s) => title(s).text ?? (s.start ? `Untitled · ${fmtT(s.start)}` : 'Untitled');
+// The same, as HTML: a branch in mono so it reads as a branch, untitled muted. q: search text to mark.
+function labelHtml(s, q = '') {
+  const t = title(s);
+  if (t.kind === 'untitled') return `<span class="untitled">${esc(label(s))}</span>`;
+  return t.kind === 'branch' ? `<span class="mono">${markMatch(t.text, q)}</span>` : markMatch(t.text, q);
+}
+// A card's title on the map: a root column without a name has none (its first-prompt card is right
+// above); every other column shows what the session is called.
+function mapTitle(s) {
+  return title(s).kind === 'name' || s.parent ? label(s) : null;
+}
 
 const state = {
   index: null,
@@ -191,7 +206,7 @@ function renderRail() {
         const counts = depth ? '' : familyCounts(f);
         // While filtering, sessions that don't match stay as dimmed context so the tree still reads.
         const dim = active && !hits.has(s.id) ? 'dim' : '';
-        rows.push(`<button class="row ${s.id === state.sel?.id ? 'on' : ''} ${depth ? '' : 'fr'} ${dim}" data-pick="${esc(s.id)}" title="${esc(label(s))}"><span class="glyph">${esc(g)}</span><span class="lbl">${markMatch(label(s), q)}</span><span class="counts">${counts}</span></button>`);
+        rows.push(`<button class="row ${s.id === state.sel?.id ? 'on' : ''} ${depth ? '' : 'fr'} ${dim}" data-pick="${esc(s.id)}" title="${esc(label(s))}"><span class="glyph">${esc(g)}</span><span class="lbl">${labelHtml(s, q)}</span><span class="counts">${counts}</span></button>`);
         const kids = f.kids.get(s.id) ?? [];
         kids.forEach((c, i) => walk(c, depth ? pre + (last ? '   ' : '│  ') : '', i === kids.length - 1, depth + 1));
       };
@@ -260,8 +275,8 @@ const firstPrompt = (s) => state.details.get(s.id)?.turns[0]?.prompt ?? '';
 function cardHeight(s, g, titled) {
   // The first-prompt card: a label, then the prompt clamped to 4 lines of about 34 characters.
   if (g.kind === 'first') return 19 + 20 + Math.min(4, Math.max(1, Math.ceil(firstPrompt(s).length / 34))) * 18;
-  const title = titled ? label(s) : null;
-  const titleLines = title ? Math.min(2, Math.ceil(title.length / 28)) : 0;
+  const name = titled ? mapTitle(s) : null;
+  const titleLines = name ? Math.min(2, Math.ceil(name.length / 28)) : 0;
   const rows = chipRows(chipList(g).map(([, text]) => text));
   return 22 + titleLines * 19 + (fromLine(s, g) ? 20 : 0) + 18 + 17 + rows * 23;
 }
@@ -280,12 +295,12 @@ function timeline(fam) {
   const cards = items.map((it) => {
     const s = it.s;
     // Session start, a continuation's pill and a fork's pill select that whole session (D39).
-    if (it.type === 'start') return `<button class="startpill ${whole(s.id)}" data-whole="${esc(s.id)}" style="${pos(it)}" title="Select the whole session" aria-label="Session start: select all of ${esc(label(s))}">Session start</button>`;
-    if (it.type === 'cont') return `<button class="contpill ${whole(s.id)}" data-whole="${esc(s.id)}" style="${pos(it)}" title="Select the whole continued session" aria-label="Continued in a new session: select all of ${esc(label(s))}">Continued in a new session</button>`;
+    if (it.type === 'start') return `<button class="startpill ${whole(s.id)}" data-whole="${esc(s.id)}" style="${pos(it)}" title="Click to select the whole session, double-click to zoom in" aria-label="Session start: select all of ${esc(label(s))}">Session start</button>`;
+    if (it.type === 'cont') return `<button class="contpill ${whole(s.id)}" data-whole="${esc(s.id)}" style="${pos(it)}" title="Click to select the whole continued session, double-click to zoom in" aria-label="Continued in a new session: select all of ${esc(label(s))}">Continued in a new session</button>`;
     if (it.type === 'pill') {
       const redo = s.parent.redo;
       return `<button class="forkpill ${redo ? 'redo' : ''} ${whole(s.id)}" data-whole="${esc(s.id)}" style="${pos(it)}"
-        aria-label="${redo ? 'Redo fork' : 'Fork'}: select all of ${esc(label(s))}" title="Select the whole fork${redo ? ` (likely a redo: ${esc(splitText(s).slice(2))})` : ''}">${redo ? '↻ Redo fork' : 'Fork'}</button>`;
+        aria-label="${redo ? 'Redo fork' : 'Fork'}: select all of ${esc(label(s))}" title="Click to select the whole fork, double-click to zoom in${redo ? ` (likely a redo: ${esc(splitText(s).slice(2))})` : ''}">${redo ? '↻ Redo fork' : 'Fork'}</button>`;
     }
     if (it.type === 'seg') {
       const g = it.g;
@@ -300,7 +315,7 @@ function timeline(fam) {
       const range = g.from === g.to ? `turn ${g.from}` : `${g.from}–${g.to}`;
       return `<div class="seg ${cls}" ${common} aria-label="${esc(label(s))}: turns ${g.from} to ${g.to}"
         title="${g.outputTokens ? `≈ ${kTokens(g.outputTokens)} output tokens · ` : ''}Click to read it, double-click to zoom in">
-        ${it.titled ? `<b>${esc(capped(label(s)))}</b>` : ''}${from ? `<div class="from">${esc(from)}</div>` : ''}
+        ${it.titled && mapTitle(s) ? `<b>${esc(capped(mapTitle(s)))}</b>` : ''}${from ? `<div class="from">${esc(from)}</div>` : ''}
         <div class="k">${plural(g.turns, 'turn')} ${g.kind} <span class="sub">· ${range}</span></div><div class="when">${esc(span(g.start, g.end))}</div>${chips(g)}</div>`;
     }
     // The outcome card: the last exchange, both sides (D35). Last in its column, so it sizes to its content.
@@ -308,7 +323,7 @@ function timeline(fam) {
     const ques = s.last.endsOnQuestion;
     return `<div class="seg end ${isSelected(sel, s.id, 'end') ? 'on' : ''} ${it.pilled ? 'pilled' : ''}" data-sel="${esc(s.id)}" data-from="end" role="button" tabindex="0"
         aria-label="${esc(label(s))}: outcome" style="${pos(it)};width:${LW}px" title="Click to read it, double-click to zoom in">
-        ${it.titled ? `<b>${esc(capped(label(s)))}</b>` : ''}
+        ${it.titled && mapTitle(s) ? `<b>${esc(capped(mapTitle(s)))}</b>` : ''}
         <div class="k">${s.id === latest.id ? '<span class="tag t-root">latest</span>' : ''}Last active ${esc(fmtT(s.end))}</div>
         ${s.last.prompt ? `<dl class="ex"><dt>You</dt><dd>“${esc(clip(s.last.prompt, 160))}”</dd>${said ? `<dt>Claude</dt><dd class="cl ${ques ? 'qq' : ''}">${esc(clip(said, 200))}</dd>` : ''}</dl>`
           : `<div class="lastp">${s.parent ? 'No turns after forking' : 'No turns'}</div>`}
@@ -326,8 +341,7 @@ function timeline(fam) {
     <svg width="${W}" height="${H}" style="z-index:1" aria-hidden="true">${dots.join('')}</svg></div></div></div></div>
     <div class="scalebar" role="group" aria-label="Scale"><button class="btn" data-scale="-1" aria-label="Scale down">−</button><button class="btn" data-scale="0" aria-label="Reset the scale to 100%" title="Reset to 100%">${Math.round(sc * 100)}%</button><button class="btn" data-scale="1" aria-label="Scale up">+</button></div></div>
     <div class="meta legend"><p>Read top to bottom. Each fork leaves its parent at the coral dot where it split.
-    Click a card to read it in the panel; click Session start or a fork's pill for the whole session. Hover to
-    preview the path back to the start. Double-click a card to zoom into its turns. Drag to move around; Ctrl+scroll or pinch to scale.</p>
+    Drag to move around; Ctrl+scroll or pinch to scale.</p>
     <ul><li><b>↻ Redo fork</b>: likely, from matching prompts.</li>
     <li><b>↺ Rewind</b>: confirmed from the transcript.</li>
     <li><b>▤ Compacted</b>: confirmed from the transcript.</li></ul></div>`;
@@ -378,7 +392,7 @@ function zoomView(fam) {
   // One box per fork, Compare inside it, so a long name wraps inside the box instead of pushing the
   // row (and its dot) out of line.
   const forkRow = (k) => `<div class="mark"><span class="dot"></span><div class="frow"><div class="fbox"><button class="fjump" data-zoom="${esc(k.id)}">
-    <span class="k">${k.parent.redo ? '↻ Redo fork' : 'Forked here'}</span> <b>${esc(label(k).slice(0, 60))}</b>
+    <span class="k">${k.parent.redo ? '↻ Redo fork' : 'Forked here'}</span> <b>${esc(clip(mapTitle(k), 60))}</b>
     <span class="meta">${k.parent.redo ? `${esc(splitText(k))} · ` : ''}${plural(k.turnCount, 'turn')} · ${esc(k.start ? fmtD(k.start) : '')}</span></button>
     ${k.parent.redo ? cmpBtn(`data-cmpf="${esc(k.id)}"`) : ''}</div></div></div>`;
   const rwRow = (r, j) => `<div class="mark rw"><span class="dot"></span><div class="frow"><div class="rwbox"><span><span class="k">↺ Rewound here</span>
@@ -432,20 +446,49 @@ function zoomView(fam) {
   d.rewinds.forEach((r, j) => { if (r.afterTurn + 1 > last && r.afterTurn + 1 >= first) rows.push(rwRow(r, j)); });
   forks.filter((k) => k.parent.afterTurn >= last && k.parent.afterTurn >= first).forEach((k) => rows.push(forkRow(k)));
   if (cont) {
-    rows.push(`<div class="mark cont"><span class="dot"></span><div class="frow"><button class="fbtn cont" data-zoom="${esc(cont.id)}"><span class="k">Continued in a new session</span> <b>${esc(label(cont).slice(0, 60))}</b> <span class="meta">${plural(cont.turnCount, 'turn')}</span></button></div></div>`);
+    rows.push(`<div class="mark cont"><span class="dot"></span><div class="frow"><button class="fbtn cont" data-zoom="${esc(cont.id)}"><span class="k">Continued in a new session</span> <b>${esc(label(cont).slice(0, 60))}</b> <span class="meta">${cont.turnCount ? plural(cont.turnCount, 'turn') : 'no turns of its own'}</span></button></div></div>`);
   } else {
+    // A session that ended on Claude's question ends on a coral ? instead of ■ (D44).
     const ques = s.last.endsOnQuestion && s.last.assistantTail;
-    rows.push(`<div class="turn endrow"><span class="tn">■</span><div class="tb"><div class="tt">Last active ${esc(fmtT(s.end))}</div>${ques ? `<p class="q">Left on a question: “…${esc(s.last.assistantTail.trimStart())}”</p>` : ''}</div></div>`);
+    rows.push(ques
+      ? `<div class="turn endrow ask"><span class="tn" aria-label="Left on a question">?</span><div class="tb"><div class="tt">Left on a question · ${esc(fmtT(s.end))}</div><p class="q">“…${esc(s.last.assistantTail.trimStart())}”</p></div></div>`
+      : `<div class="turn endrow"><span class="tn">■</span><div class="tb"><div class="tt">${s.end ? `Last active ${esc(fmtT(s.end))}` : 'No turns of its own'}</div></div></div>`);
   }
-  const t = s.totals;
   // The minimap: a side strip when there's room for it, else a map in the header (drawMinimap).
   const strip = mapMode() === 'strip';
   return `<div class="stage"><div class="zv split">
     <div class="zhead"><button class="btn pri" data-zout>← Zoom out</button><div class="zt"><div class="crumbs">${crumbs(chain, 'data-zoom')}</div>
-    <h3>${esc(s.name.custom ?? s.name.ai ?? turns[0]?.prompt ?? label(s))}</h3><div class="meta">${plural(s.turnCount, 'turn')} · ${plural(t.commits, 'commit')} · ${plural(t.pushes, 'push', 'pushes')} · ${plural(t.files, 'file')} · ${esc(span(turns[0]?.ts, turns[turns.length - 1]?.ts))}</div></div>
+    <h3 title="${esc(label(s))}">${labelHtml(s)}</h3>${zfacts(s, d, fam)}</div>${zstatus(s, d, fam)}
     ${strip ? '' : '<div class="mmap hmap" id="mmap" aria-label="Map of this family"></div>'}</div>
     <div class="zbody"><div class="zlist"><div class="turns">${rows.join('')}</div></div>
     ${strip ? `<div class="mmap vmap" id="mmap" style="--bw:${state.mapW}px" aria-label="Map of this family"><div class="grip" role="separator" aria-orientation="vertical" aria-label="Map width (arrow keys)" aria-valuemin="100" aria-valuemax="420" aria-valuenow="${state.mapW}" tabindex="0" title="Drag to resize"></div><div class="mcap"></div><div class="mlegend-slot"></div><div class="mcv"></div></div>` : ''}</div></div></div>`;
+}
+
+// The turn view header (D47). Left, under the title: what kind of session, chips counting what
+// happened in it (forks off it, rewinds, compactions; the map's chips, only when there are any), and its
+// branch. Right: how it ended, its turns with their span, and when it was last active.
+function zfacts(s, d, fam) {
+  const f = headerFacts(s, d, fam);
+  const k = f.kind;
+  const kind = !k ? ''
+    : k.what === 'missing' ? '<span class="qk">Forked from a session not on disk</span>'
+      : k.what === 'redo' ? `<span class="qk redo">↻ Likely redo, after turn ${k.afterTurn}</span>`
+        : `<span class="qk">${k.what === 'continuation' ? 'Continued' : 'Fork,'} after turn ${k.afterTurn}</span>`;
+  const chips = [
+    f.forks ? `<span class="chip">⑂ ${plural(f.forks, 'fork')}</span>` : '',
+    f.rewinds ? `<span class="chip rwc">↺ ${plural(f.rewinds, 'rewind')}</span>` : '',
+    f.compactions ? `<span class="chip cpc">▤ compacted${f.compactions > 1 ? ` ×${f.compactions}` : ''}</span>` : '',
+  ].join('');
+  const parts = [kind, chips && `<span class="zchips">${chips}</span>`, f.branch ? `<span class="mono">${esc(f.branch)}</span>` : ''].filter(Boolean);
+  return parts.length ? `<div class="zfacts">${parts.join('<span class="sep" aria-hidden="true">·</span>')}</div>` : '';
+}
+
+function zstatus(s, d, fam) {
+  const f = headerFacts(s, d, fam);
+  const turns = f.turns ? `<b>${plural(f.turns.n, 'turn')}</b> (${f.turns.from === f.turns.to ? f.turns.from : `${f.turns.from}–${f.turns.to}`})` : 'No turns of its own';
+  return `<div class="zstatus">${f.question ? '<span class="askline">? Left on a question</span>' : ''}
+    <span>${turns}${f.span ? ` · ${esc(span(f.span[0], f.span[1]))}` : ''}</span>
+    ${f.lastActive ? `<span>Last active <b>${esc(fmtT(f.lastActive))}</b></span>` : ''}</div>`;
 }
 
 // ---------- compare ----------
@@ -513,11 +556,22 @@ function renderDetail() {
   $('detail').innerHTML = html;
 }
 
-const zoomBtn = (text) => `<div class="zrow"><button class="btn pri" data-zin>${text}</button></div>`;
+// The panel's Zoom button, with the faster way under it (D46).
+const zoomBtn = (text) => `<div class="zrow"><button class="btn pri" data-zin>${text}</button><span class="keyhint">or double-click it on the map</span></div>`;
 const cwdOf = (s) => s.cwds[0] ?? projectOf(s.projectKey)?.cwd ?? s.projectKey;
 const foot = (s) => `<div class="foot"><div><code>${esc(short(s.id))}</code> · ${esc(cwdOf(s))}${s.branches.length ? ` · <code>${esc(s.branches[s.branches.length - 1])}</code>` : ''}</div></div>`;
-const cmds = (s) => [['Resume', `claude --resume ${s.id}`], ['Fork again', `claude --resume ${s.id} --fork-session`]]
-  .map(([l, c]) => `<div class="kicker">${l}</div><div class="cmd"><code>${esc(c)}</code><button class="btn" data-copy="${esc(c)}">Copy</button></div>`).join('');
+// Resume and Fork again (D48): the plain command first, which finds the session from any folder; under
+// it, quieter, the same from where the session ended (its folder, or its worktree from the main
+// checkout), which can fail if that folder is gone.
+const cmdRow = (c, cls = '') => `<div class="cmd ${cls}"><code>${esc(c)}</code><button class="btn" data-copy="${esc(c)}">Copy</button></div>`;
+function cmds(s) {
+  const cwd = s.cwds[s.cwds.length - 1] ?? projectOf(s.projectKey)?.cwd;
+  return [['Resume', false], ['Fork again', true]].map(([name, fork]) => {
+    const f = resumeCommand(cwd, s.id, fork);
+    const note = f?.kind === 'worktree' ? 'Through its worktree, from the main checkout (if the worktree was kept)' : 'From its folder, if it still exists';
+    return `<div class="kicker">${name}</div>${cmdRow(`claude --resume ${s.id}${fork ? ' --fork-session' : ''}`)}${f ? `<div class="kicker alt">${note}</div>${cmdRow(f.cmd, 'alt')}` : ''}`;
+  }).join('');
+}
 const work = (commits, files) => [commits && plural(commits, 'commit'), files && plural(files, 'file edit')].filter(Boolean).join(', ');
 // An anchor, not a button, so a long name wraps like the text around it.
 const sessLink = (id, text) => (state.byId.has(id) ? `<a href="#" class="slink" data-pick="${esc(id)}">${esc(text ?? label(state.byId.get(id)))}</a>` : esc(short(id)));
@@ -619,13 +673,15 @@ function wholePanel(s, d, fam) {
   const proj = projectOf(s.projectKey);
   const dd = (l, v, cls = '') => `<dt>${l}</dt><dd class="${cls}" title="${esc(v)}">${esc(v)}</dd>`;
   const outcome = (c) => [plural(c.turnCount, 'turn'), plural(c.totals.commits, 'commit'), c.last.endsOnQuestion && 'left on a question'].filter(Boolean).join(', ');
-  return `<div class="kicker">Whole ${what} · ${plural(s.turnCount, 'turn')}${s.start ? ` · ${esc(span(s.start, s.end))}` : ''}</div>
-    <h2 title="${esc(label(s))}">${esc(s.name.custom ?? s.name.ai ?? d.turns[0]?.prompt ?? label(s))}</h2>
-    ${state.zoom?.id === s.id ? '<div class="zrow"><button class="btn" data-zout>← Zoom out to the timeline</button></div>' : zoomBtn('Zoom into turns →')}
+  // Zoomed in, the turn view's header already names the session and its turns and span: no heading.
+  const zoomed = state.zoom?.id === s.id;
+  return `${zoomed ? '' : `<div class="kicker">Whole ${what} · ${plural(s.turnCount, 'turn')}${s.start ? ` · ${esc(span(s.start, s.end))}` : ''}</div>
+    <h2 title="${esc(label(s))}">${labelHtml(s)}</h2>`}
+    ${zoomed ? '<div class="zrow"><button class="btn" data-zout>← Zoom out to the timeline</button><span class="keyhint"><kbd>Esc</kbd> or your browser\'s Back</span></div>' : zoomBtn('Zoom into turns →')}
     <h3>How it went</h3><ol class="story">${ev.map((e) => { const [n, txt, c = ''] = storyRow(e, s); return `<li class="${c}"><span class="n">${n}</span><span class="p">${txt}</span></li>`; }).join('')}</ol>
     ${forks.length ? `<h3>Forks off it (${forks.length})</h3><ul class="flist">${forks.map((c) => `<li>${sessLink(c.id)}${c.parent.redo ? ' <span class="tag t-likely">↻ likely redo</span>' : ''} <span class="meta">${c.parent.afterTurn ? `after turn ${c.parent.afterTurn}` : 'before turn 1'} · ${esc(outcome(c))}</span></li>`).join('')}</ul>` : ''}
     <h3>Files changed (${s.totals.files})</h3>${fileRows(d.turns, 4)}
-    <h3>Pick it up</h3><div class="kicker">Run in ${esc(s.cwds[0] ?? proj?.cwd ?? 'the project folder')}:</div>${cmds(s)}
+    <h3>Pick it up</h3>${cmds(s)}
     <dl>${dd('Id', s.id, 'mono')}${dd('Project', proj?.cwd ?? s.projectKey)}${dd('Branch', s.branches.join(' → ') || '–', 'mono')}</dl>
     ${warns.length ? `<p class="dwarn">${plural(warns.length, 'format warning')} in this session: ${warns.map((w) => esc(`${w.code} (${w.detail})`)).join(', ')}</p>` : ''}`;
 }
@@ -666,14 +722,67 @@ function pick(id) {
   return render().then(() => remember());
 }
 
-// Zooms into a session's turns. at: the card it came from (its first turn, or 'end'), so the list opens
-// there (D29); otherwise at the top.
-async function zoomTo(id, el, at) {
+// Morphs between the map and a session's turns with the View Transitions API. What zooms is the whole
+// session, not the card clicked: a frame around its column (sessionFrame) grows into the turn view,
+// and the turn view shrinks back into that frame. dir 'in' or 'out' tells the CSS which picture is the
+// frame (stretched) and which the turn view (pinned, unstretched). Without the API, or with reduced
+// motion, the view just changes. update() returns the element to name afterwards.
+async function morph(from, update, dir) {
+  if (!document.startViewTransition || reducedMotion() || !from) {
+    if (from?.classList.contains('zframe')) from.remove();
+    const to = await update();
+    if (to?.classList.contains('zframe')) to.remove();
+    return;
+  }
+  const root = document.documentElement;
+  root.dataset.zoom = dir;
+  from.style.viewTransitionName = 'zoom';
+  let to = null;
+  const t = document.startViewTransition(async () => {
+    from.style.viewTransitionName = '';
+    to = await update();
+    if (to) to.style.viewTransitionName = 'zoom';
+  });
+  // A transition skipped by the next one rejects these; the view still updates.
+  t.ready.catch(() => {});
+  t.finished.catch(() => {}).then(() => {
+    if (to) to.style.viewTransitionName = '';
+    if (root.dataset.zoom === dir) delete root.dataset.zoom;
+    if (to?.classList.contains('zframe')) { to.classList.add('gone'); setTimeout(() => to.remove(), 300); }
+  });
+  await t.updateCallbackDone;
+}
+
+// A frame around a session's whole column on the map (its pill, cards and outcome card), for morph().
+// null when the session has no cards on screen.
+function sessionFrame(id) {
+  const wrap = document.querySelector('.lin .zin-wrap');
+  const els = wrap ? [...wrap.querySelectorAll(`.seg[data-sel="${CSS.escape(id)}"], [data-whole="${CSS.escape(id)}"]`)] : [];
+  if (!els.length) return null;
+  const pad = 8;
+  const box = els.reduce((b, e) => ({
+    l: Math.min(b.l, e.offsetLeft), t: Math.min(b.t, e.offsetTop),
+    r: Math.max(b.r, e.offsetLeft + e.offsetWidth), b: Math.max(b.b, e.offsetTop + e.offsetHeight),
+  }), { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity });
+  const f = document.createElement('div');
+  f.className = 'zframe';
+  Object.assign(f.style, { left: `${box.l - pad}px`, top: `${box.t - pad}px`, width: `${box.r - box.l + pad * 2}px`, height: `${box.b - box.t + pad * 2}px` });
+  wrap.append(f);
+  return f;
+}
+
+// Zooms run one at a time, in the order asked, so a quick in-out-in never drops a step.
+let zoomQueue = Promise.resolve();
+const queued = (fn) => (...args) => (zoomQueue = zoomQueue.then(() => fn(...args)).catch(() => {}));
+
+// Zooms into a session's turns. at: the card it was asked from (its first turn, or 'end'), so the list
+// opens there (D29); otherwise at the top.
+const zoomTo = queued(async (id, at) => {
   const s = state.byId.get(id);
   if (!s) return;
-  const go = async () => {
+  await loadDetails(famOf(id)); // before the transition, so it never waits on the network
+  await morph(state.zoom ? null : sessionFrame(id), async () => {
     state.sel = { id, at: at ?? (state.sel?.id === id ? state.sel.at : 'whole') };
-    await loadDetails(famOf(id));
     state.zoom = { id, cmp: null };
     state.ancOpen = false;
     await render();
@@ -683,46 +792,30 @@ async function zoomTo(id, el, at) {
       const row = document.getElementById(`t-${at}`);
       if (row) list.scrollTop = Math.max(0, row.offsetTop - 60);
     }
-    remember();
-    const v = document.querySelector('.zv');
-    if (v && !reducedMotion()) v.classList.add('zin');
-  };
-  const box = document.querySelector('.lin .zin-wrap');
-  if (el && box && !reducedMotion() && !state.zoom) {
-    const r = el.getBoundingClientRect();
-    const b = box.getBoundingClientRect();
-    box.style.transformOrigin = `${(r.left - b.left + r.width / 2) / state.scale}px ${(r.top - b.top + r.height / 2) / state.scale}px`;
-    box.classList.add('zooming');
-    setTimeout(go, 260);
-  } else {
-    await go();
-  }
-}
+    return document.querySelector('.zv');
+  }, 'in');
+  remember();
+});
 
-function zoomOut() {
+// Back to the map, with the whole session selected: the turn view was all of it, not one card.
+const zoomOut = queued(async () => {
   if (!state.zoom) return;
   const z = state.zoom;
-  const v = document.querySelector('.zv');
-  const go = async () => {
+  await morph(document.querySelector('.zv'), async () => {
     state.zoom = null;
+    state.sel = { id: z.id, at: 'whole' };
     await render();
-    const sel = state.sel?.id === z.id && state.sel.at !== 'whole' ? `[data-from="${CSS.escape(String(state.sel.at))}"]` : '';
-    const card = document.querySelector(`.seg[data-sel="${CSS.escape(z.id)}"]${sel}`) ?? document.querySelector(`.seg[data-sel="${CSS.escape(z.id)}"]`);
     const lin = document.querySelector('.lin');
-    const w = document.querySelector('.lin .zin-wrap');
-    if (card && lin) {
-      lin.scrollTop = Math.max(0, card.offsetTop * state.scale - 120);
-      lin.scrollLeft = Math.max(0, card.offsetLeft * state.scale - 60);
-      card.focus({ preventScroll: true });
+    const first = document.querySelector(`.lin [data-whole="${CSS.escape(z.id)}"]`) ?? document.querySelector(`.seg[data-sel="${CSS.escape(z.id)}"]`);
+    if (first && lin) {
+      lin.scrollTop = Math.max(0, first.offsetTop * state.scale - 120);
+      lin.scrollLeft = Math.max(0, first.offsetLeft * state.scale - 60);
+      first.focus({ preventScroll: true });
     }
-    if (card && w && !reducedMotion()) {
-      w.style.transformOrigin = `${card.offsetLeft + card.offsetWidth / 2}px ${card.offsetTop + card.offsetHeight / 2}px`;
-      w.classList.add('zback');
-    }
-    remember();
-  };
-  if (v && !reducedMotion()) { v.classList.remove('zin'); v.classList.add('zaway'); setTimeout(go, 200); } else go();
-}
+    return sessionFrame(z.id);
+  }, 'out');
+  remember();
+});
 
 // A card's selection: its first turn, or 'end' for an outcome card.
 const atOf = (el) => (el.dataset.from === 'end' ? 'end' : Number(el.dataset.from));
@@ -792,15 +885,14 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (ds.cmpx !== undefined) { backToTurns(); return; }
-  if (ds.whole) { select(ds.whole, 'whole'); return; }
-  if (ds.sel) { select(ds.sel, atOf(t)); return; }
+  if (ds.whole) { select(ds.whole, 'whole'); offerHint(); return; }
+  if (ds.sel) { select(ds.sel, atOf(t)); offerHint(); return; }
   if (ds.zin !== undefined) {
     const { id, at } = state.sel;
-    const card = at === 'whole' ? null : document.querySelector(`.seg[data-sel="${CSS.escape(id)}"][data-from="${CSS.escape(String(at))}"]`);
-    zoomTo(id, card ?? document.querySelector(`.seg[data-sel="${CSS.escape(id)}"]`), at === 'whole' ? undefined : at);
+    zoomTo(id, at === 'whole' ? undefined : at);
     return;
   }
-  if (ds.zoom) { state.sel = { id: ds.zoom, at: 'whole' }; state.zoom = null; zoomTo(ds.zoom, null); return; }
+  if (ds.zoom) { state.sel = { id: ds.zoom, at: 'whole' }; state.zoom = null; zoomTo(ds.zoom); return; }
   if (ds.zout !== undefined) { zoomOut(); return; }
   if (ds.anc !== undefined) {
     state.ancOpen = !state.ancOpen;
@@ -853,15 +945,15 @@ document.addEventListener('keydown', (e) => {
     redrawMap();
     return;
   }
-  if (e.key === 'Escape' && state.zoom) {
-    if (state.zoom.cmp) backToTurns(); else zoomOut();
+  if (e.key === 'Escape' && state.zoom && !e.target.matches?.('input, textarea')) {
+    if (state.zoom.cmp) backToTurns(); else { learnHint(); zoomOut(); }
     return;
   }
   const activate = e.key === 'Enter' || e.key === ' ' || e.code === 'Space';
   const card = e.target.closest?.('[data-sel]');
   if (card && activate) { e.preventDefault(); select(card.dataset.sel, atOf(card)); }
   const lane = e.target.closest?.('.mhit[data-zoom]');
-  if (lane && activate) { e.preventDefault(); zoomTo(lane.dataset.zoom, null); }
+  if (lane && activate) { e.preventDefault(); zoomTo(lane.dataset.zoom); }
 });
 
 // Hovering or focusing a card previews its trail; a pill previews its whole session. Leaving clears it.
@@ -954,13 +1046,19 @@ function turnsInView() {
   const b = list.getBoundingClientRect();
   const rows = [...list.querySelectorAll('.turn[data-turn]')];
   if (!rows.length) return null;
-  const on = rows.filter((el) => { const r = el.getBoundingClientRect(); return r.bottom > b.top && r.top < b.bottom; });
+  const vis = (el) => { const r = el.getBoundingClientRect(); return r.bottom > b.top && r.top < b.bottom; };
+  const on = rows.filter(vis);
+  // The ▶ start and ■/? end rows aren't turns, but the band shows them when they're on screen.
+  const start = [...list.querySelectorAll('.turn.startrow')].some(vis);
+  const end = [...list.querySelectorAll('.turn.endrow')].some(vis);
   // Scrolled to the end, the last turn is the one in view; otherwise the first reaching past the top third.
   const atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 2;
   const here = (atEnd && on.length ? on[on.length - 1] : null)
     ?? rows.find((el) => el.getBoundingClientRect().bottom > b.top + b.height / 3) ?? rows[rows.length - 1];
   const turn = (el) => Number(el.dataset.turn);
-  return { here: { s: here.dataset.s, t: turn(here) }, from: on.length ? turn(on[0]) : null, to: on.length ? turn(on[on.length - 1]) : null };
+  // Only the end row on screen: the band sits on the last turn and reaches the end pill.
+  const last = turn(rows[rows.length - 1]);
+  return { here: { s: here.dataset.s, t: turn(here) }, from: on.length ? turn(on[0]) : end ? last : null, to: on.length ? turn(on[on.length - 1]) : end ? last : null, start, end };
 }
 
 function drawMinimap() {
@@ -1012,8 +1110,13 @@ function drawMinimap() {
 
   // The turns on screen, as a band across every lane: rows of the strip, columns of the header map.
   if (view?.from != null) {
-    const [x0, y0] = pt(0, view.from - 0.5);
-    const [x1, y1] = pt(0, view.to + 0.5);
+    let [x0, y0] = pt(0, view.from - 0.5);
+    let [x1, y1] = pt(0, view.to + 0.5);
+    // Past the pills when the start or end row is on screen (pills sit PILL past a line's end, 5px half-height).
+    const cur = byId.get(state.zoom.id);
+    const root = mm.sessions.find((m) => !m.parentId);
+    if (view.end && cur) { const [ex, ey] = along(pt(cur.lane, cur.to), PILL + 7); x1 = Math.max(x1, ex); y1 = Math.max(y1, ey); }
+    if (view.start && root) { const [sx, sy] = along(pt(root.lane, root.from), -PILL - 7); x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); }
     band.push(vertical
       ? `<rect class="mband" x="3" y="${y0}" width="${W - 6}" height="${Math.max(4, y1 - y0)}" rx="4"><title>The turns on screen</title></rect>`
       : `<rect class="mband" x="${x0}" y="2" width="${Math.max(4, x1 - x0)}" height="${H - 4}" rx="4"><title>The turns on screen</title></rect>`);
@@ -1062,7 +1165,10 @@ function drawMinimap() {
     }
     if (!carriesOn(m)) {
       const [x, y] = along(b, PILL);
-      pill([x, y], isCur(m) ? 'end cur' : 'end', `<rect class="pg" x="${x - 1.75}" y="${y - 1.75}" width="3.5" height="3.5"/>`, `End of ${name(m.id)}${noTurns(m) ? ' (no turns yet)' : ''}`);
+      const ask = state.byId.get(m.id).last.endsOnQuestion;
+      pill([x, y], `end ${isCur(m) ? 'cur' : ''} ${ask ? 'ask' : ''}`,
+        ask ? `<text class="pq" x="${x}" y="${y}">?</text>` : `<rect class="pg" x="${x - 1.75}" y="${y - 1.75}" width="3.5" height="3.5"/>`,
+        `End of ${name(m.id)}${ask ? ', left on a question' : noTurns(m) ? ' (no turns yet)' : ''}`);
     }
   }
   for (const list of spots.values()) {
@@ -1117,6 +1223,7 @@ function mapLegend() {
   const rows = [
     [ico('<g class="mpill start"><rect class="pb" x="4" y="3" width="14" height="10" rx="4"/><path class="pg" d="M8.5 6.5L13.5 6.5L11 10Z"/></g>'), 'Session start'],
     [ico('<g class="mpill end"><rect class="pb" x="4" y="3" width="14" height="10" rx="4"/><rect class="pg" x="9.25" y="6.25" width="3.5" height="3.5"/></g>'), 'End of a session'],
+    [ico('<g class="mpill end ask"><rect class="pb" x="4" y="3" width="14" height="10" rx="4"/><text class="pq" x="11" y="8">?</text></g>'), 'Ended on Claude\'s question'],
     [ico('<path class="mconn" d="M3 8H19"/><circle class="mdot" cx="3" cy="8" r="3.5"/>'), 'A fork splits off'],
     [ico('<rect class="mseam" x="5" y="5" width="12" height="6" rx="3"/>'), 'Continued in a new session'],
     [ico('<circle class="mrw" cx="11" cy="8" r="3.5"/>'), '↺ Rewound here'],
@@ -1186,6 +1293,47 @@ new ResizeObserver(() => {
   } else redrawMap();
 }).observe($('view'));
 
+// ---------- zoom toast (D46) ----------
+
+// After a single click on the map, a toast says what double-click does: at most once per page load and
+// hint.MAX times in all, never once you've zoomed with double-click, Esc or Back/Forward. Its state is a
+// per-browser convenience: if storage is unavailable, it simply shows once per load.
+const HINT_KEY = 'hindsight.zoomHint';
+const readHint = () => { try { return hint(localStorage.getItem(HINT_KEY)); } catch { return hint(null); } };
+const saveHint = (st) => { try { localStorage.setItem(HINT_KEY, JSON.stringify(st)); } catch { /* not kept */ } };
+let hintShown = false; // on this page load
+let hintTimer = 0;
+
+function learnHint() {
+  clearTimeout(hintTimer);
+  saveHint(hint.learn(readHint()));
+  $('hint')?.remove();
+}
+
+// Waits past the double-click window, so a double-click never flashes the toast.
+function offerHint() {
+  if (state.zoom || !hint.due(readHint(), hintShown)) return;
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => {
+    if (state.zoom || !hint.due(readHint(), hintShown)) return;
+    hintShown = true;
+    saveHint(hint.seen(readHint()));
+    const v = (document.querySelector('.lin') ?? $('view')).getBoundingClientRect(); // over the map itself
+    const el = document.createElement('div');
+    el.id = 'hint';
+    el.className = 'hint';
+    el.setAttribute('role', 'status');
+    el.innerHTML = '<span><b>Double-click</b> to open this session’s turns · <kbd>Esc</kbd> to come back</span><button class="link" data-hintok>Got it</button>';
+    el.style.left = `${v.left + v.width / 2}px`;
+    el.style.bottom = `${Math.max(16, innerHeight - v.bottom + 16)}px`;
+    document.body.append(el);
+    setTimeout(() => el.classList.add('out'), 7000);
+    setTimeout(() => el.remove(), 7400);
+  }, 450);
+}
+
+document.addEventListener('click', (e) => { if (e.target.closest?.('[data-hintok]')) learnHint(); });
+
 // ---------- history ----------
 
 // Each view step (the selected session, zoomed into its turns, a comparison) is a browser history
@@ -1233,6 +1381,7 @@ window.addEventListener('popstate', async (e) => {
   const snap = e.state;
   if (!snap?.id || !state.byId.has(snap.id)) return;
   clearTimeout(scrollSave);
+  if (Boolean(snap.zoom) !== Boolean(state.zoom)) learnHint(); // Back/Forward between the map and the turns
   state.sel = { id: snap.id, at: snap.at ?? 'whole' };
   state.zoom = snap.zoom && state.byId.has(snap.zoom.id) ? { ...snap.zoom } : null;
   state.ancOpen = Boolean(snap.anc);
@@ -1242,8 +1391,10 @@ window.addEventListener('popstate', async (e) => {
 });
 
 document.addEventListener('dblclick', (e) => {
-  const card = e.target.closest?.('.lin .seg');
-  if (card && !state.zoom) zoomTo(card.dataset.sel, card, atOf(card));
+  // A card opens the turns at its own; a pill (Session start, a fork's, a continuation's) at the top.
+  const card = e.target.closest?.('.lin .seg, .lin [data-whole]');
+  if (card && !state.zoom) learnHint();
+  if (card && !state.zoom) zoomTo(card.dataset.whole ?? card.dataset.sel, card.dataset.whole ? undefined : atOf(card));
 });
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
