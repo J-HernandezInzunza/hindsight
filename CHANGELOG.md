@@ -5,6 +5,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-14
+
+A small fix to the session list's filters.
+
 ### Changed
 
 - Under the Forks and Redo forks filters, a fork's parent session is no longer dimmed in the session
@@ -118,7 +122,8 @@ First release.
 - Windows paths: edited files inside the working directory are shown relative to it.
 - Requires Node 24 or later, with a clear message on older Node.
 
-[Unreleased]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/J-HernandezInzunza/hindsight/releases/tag/v0.1.0
