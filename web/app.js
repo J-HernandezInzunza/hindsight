@@ -155,8 +155,10 @@ function renderHeader() {
     : hidden ? ` · <button class="link" data-quiet title="Sessions on their own with one turn or none">${plural(hidden, 'single-turn session')} hidden · Show</button>`
       : ` · <button class="link" data-quiet>Hide ${plural(quiet, 'single-turn session')}</button>`;
   $('summary').innerHTML = `${plural(ix.sessions.length, 'session')} in ${plural(ix.projects.length, 'project')} · ${plural(forks, 'fork')} · ${plural(multi, 'family', 'families')} with forks or continuations${toggle}`;
-  $('configdir').textContent = ix.configDir;
-  $('configdir').title = ix.configDir;
+  // The config dir: cut at its start so its end stays readable; click to copy it (issue #14).
+  $('configdir').firstElementChild.textContent = ix.configDir;
+  $('configdir').title = `${ix.configDir} (click to copy)`;
+  $('configdir').setAttribute('aria-label', `Config folder ${ix.configDir}. Copy`);
   const w = $('warnbtn');
   w.hidden = !ix.warnings.length;
   w.textContent = `${plural(ix.warnings.length, 'format warning')}`;
@@ -1333,6 +1335,13 @@ function offerHint() {
 }
 
 document.addEventListener('click', (e) => { if (e.target.closest?.('[data-hintok]')) learnHint(); });
+
+// The header's config dir copies itself, with a brief confirmation beside it.
+$('configdir').addEventListener('click', () => {
+  const path = state.index?.configDir ?? '';
+  const say = (text) => { $('copied').textContent = text; clearTimeout(say.t); say.t = setTimeout(() => { $('copied').textContent = ''; }, 1400); };
+  (navigator.clipboard ? navigator.clipboard.writeText(path) : Promise.reject()).then(() => say('Copied'), () => say('Select it from the tooltip'));
+});
 
 // ---------- history ----------
 
