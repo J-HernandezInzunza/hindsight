@@ -582,3 +582,12 @@ export function resumeCommand(cwd, id, fork = false) {
   if (wt) return { kind: 'worktree', cmd: `cd ${q(wt[1])}${then}claude --worktree ${q(wt[2].replace(/\+/g, '/'))}${tail}` };
   return { kind: 'folder', cmd: `cd ${q(cwd)}${then}claude${tail}` };
 }
+
+// Where a timeline event sits on the minimap's turn axis (turn t spans t - 0.5 to t + 0.5), so the
+// turn list can point at it: a rewind before the turn it resumes at, a compaction after the turn it
+// followed, a fork or continuation at its split, where its line starts. minimap() draws them there.
+export const eventAt = {
+  rewind: (r) => r.afterTurn + 0.5,
+  compaction: (c) => c.afterTurn + 0.5,
+  split: (afterTurn) => (afterTurn ?? 0) + 0.5,
+};

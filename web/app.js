@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, isQuiet, hint, headerFacts, resumeCommand, segments, trail, isSelected, turnList, fileCounts, splitInfo, story } from './model.js';
+import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, splitInfo, story } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -393,20 +393,23 @@ function zoomView(fam) {
   const cmpBtn = (attr) => `<button class="btn" ${attr}>Compare side by side</button>`;
   // One box per fork, Compare inside it, so a long name wraps inside the box instead of pushing the
   // row (and its dot) out of line.
-  const forkRow = (k) => `<div class="mark"><span class="dot"></span><div class="frow"><div class="fbox"><button class="fjump" data-zoom="${esc(k.id)}">
+  // Every row says where it is on the minimap (hovering it shows the spot there): data-s is whose line,
+  // data-at the point on the turn axis (eventAt), data-edge a start or end pill.
+  const at = (sid, u) => `data-s="${esc(sid)}" data-at="${u}"`;
+  const forkRow = (k) => `<div class="mark" ${at(s.id, eventAt.split(k.parent.afterTurn))}><span class="dot"></span><div class="frow"><div class="fbox"><button class="fjump" data-zoom="${esc(k.id)}">
     <span class="k">${k.parent.redo ? '↻ Redo fork' : 'Forked here'}</span> <b>${esc(clip(mapTitle(k), 60))}</b>
     <span class="meta">${k.parent.redo ? `${esc(splitText(k))} · ` : ''}${plural(k.turnCount, 'turn')} · ${esc(k.start ? fmtD(k.start) : '')}</span></button>
     ${k.parent.redo ? cmpBtn(`data-cmpf="${esc(k.id)}"`) : ''}</div></div></div>`;
-  const rwRow = (r, j) => `<div class="mark rw"><span class="dot"></span><div class="frow"><div class="rwbox"><span><span class="k">↺ Rewound here</span>
+  const rwRow = (r, j) => `<div class="mark rw" ${at(s.id, eventAt.rewind(r))}><span class="dot"></span><div class="frow"><div class="rwbox"><span><span class="k">↺ Rewound here</span>
     ${plural(r.discarded.length, 'turn')} discarded${r.commits ? ` · ${plural(r.commits, 'commit')}` : ''}${r.files ? ` · ${plural(r.files, 'file')}` : ''}
     ${r.discarded[0] ? `<span class="meta">· “${esc(r.discarded[0].prompt.slice(0, 60))}”</span>` : ''}</span>${r.discarded.length ? cmpBtn(`data-cmpr="${j}"`) : ''}</div></div></div>`;
-  const cpRow = (c) => `<div class="mark cp"><span class="dot"></span><div class="frow"><div class="cpbox"><span class="k">▤ Compacted here</span>
+  const cpRow = (c) => `<div class="mark cp" ${at(s.id, eventAt.compaction(c))}><span class="dot"></span><div class="frow"><div class="cpbox"><span class="k">▤ Compacted here</span>
     · ${esc(c.trigger ?? 'unknown')}${c.preTokens != null ? ` · ${kTokens(c.preTokens)} → ${kTokens(c.postTokens ?? 0)} tokens` : ''}</div></div></div>`;
 
   const rows = [];
   const inh = d.inherited;
   // ▶ where the conversation starts, like the ■ where it ends, and the minimap's pills.
-  const startRow = (ts) => `<div class="turn startrow"><span class="tn" aria-hidden="true">▶</span><div class="tb"><div class="tt">Session start${ts ? ` · ${esc(fmtT(ts))}` : ''}</div></div></div>`;
+  const startRow = (ts) => `<div class="turn startrow" data-s="${esc((chain[0] ?? s).id)}" data-edge="start"><span class="tn" aria-hidden="true">▶</span><div class="tb"><div class="tt">Session start${ts ? ` · ${esc(fmtT(ts))}` : ''}</div></div></div>`;
   if (!s.parent && !inh.length) rows.push(startRow(turns[0]?.ts));
   if (inh.length) {
     const src = state.byId.get(inh[inh.length - 1].sessionId);
@@ -425,12 +428,12 @@ function zoomView(fam) {
     }
   }
   if (s.parent?.missing) {
-    rows.push(`<div class="mark here"><span class="dot"></span><div class="meta">Forked from ${esc(short(s.parent.id))}, which is no longer on disk</div></div>`);
+    rows.push(`<div class="mark here" data-s="${esc(s.id)}" data-edge="start"><span class="dot"></span><div class="meta">Forked from ${esc(short(s.parent.id))}, which is no longer on disk</div></div>`);
   } else if (s.parent?.kind === 'continuation') {
-    rows.push(`<div class="mark here"><span class="dot"></span><div class="meta">The conversation continued here from <button class="link" data-zoom="${esc(s.parent.id)}">${esc(label(state.byId.get(s.parent.id)).slice(0, 50))}</button>, after turn ${s.parent.afterTurn}</div></div>`);
+    rows.push(`<div class="mark here" ${at(s.id, eventAt.split(s.parent.afterTurn))}><span class="dot"></span><div class="meta">The conversation continued here from <button class="link" data-zoom="${esc(s.parent.id)}">${esc(label(state.byId.get(s.parent.id)).slice(0, 50))}</button>, after turn ${s.parent.afterTurn}</div></div>`);
   } else if (s.parent) {
     // Coral, like the fork's dot on the canvas, with Compare inside the marker it belongs to.
-    rows.push(`<div class="mark"><span class="dot"></span><div class="frow"><div class="fbox"><span><span class="k">${s.parent.redo ? '↻ Redo fork' : 'Forked here'}</span>
+    rows.push(`<div class="mark" ${at(s.id, eventAt.split(s.parent.afterTurn))}><span class="dot"></span><div class="frow"><div class="fbox"><span><span class="k">${s.parent.redo ? '↻ Redo fork' : 'Forked here'}</span>
       This session split from <button class="link" data-zoom="${esc(s.parent.id)}">${esc(clip(label(state.byId.get(s.parent.id)), 50))}</button> after turn ${s.parent.afterTurn}${s.parent.redo ? `, and ${esc(splitText(s))}` : ''}</span>
       ${s.parent.redo ? cmpBtn(`data-cmpf="${esc(s.id)}"`) : ''}</div></div></div>`);
   }
@@ -448,13 +451,13 @@ function zoomView(fam) {
   d.rewinds.forEach((r, j) => { if (r.afterTurn + 1 > last && r.afterTurn + 1 >= first) rows.push(rwRow(r, j)); });
   forks.filter((k) => k.parent.afterTurn >= last && k.parent.afterTurn >= first).forEach((k) => rows.push(forkRow(k)));
   if (cont) {
-    rows.push(`<div class="mark cont"><span class="dot"></span><div class="frow"><button class="fbtn cont" data-zoom="${esc(cont.id)}"><span class="k">Continued in a new session</span> <b>${esc(label(cont).slice(0, 60))}</b> <span class="meta">${cont.turnCount ? plural(cont.turnCount, 'turn') : 'no turns of its own'}</span></button></div></div>`);
+    rows.push(`<div class="mark cont" ${at(cont.id, eventAt.split(cont.parent.afterTurn))}><span class="dot"></span><div class="frow"><button class="fbtn cont" data-zoom="${esc(cont.id)}"><span class="k">Continued in a new session</span> <b>${esc(label(cont).slice(0, 60))}</b> <span class="meta">${cont.turnCount ? plural(cont.turnCount, 'turn') : 'no turns of its own'}</span></button></div></div>`);
   } else {
     // A session that ended on Claude's question ends on a coral ? instead of ■ (D44).
     const ques = s.last.endsOnQuestion && s.last.assistantTail;
     rows.push(ques
-      ? `<div class="turn endrow ask"><span class="tn" aria-label="Left on a question">?</span><div class="tb"><div class="tt">Left on a question · ${esc(fmtT(s.end))}</div><p class="q">“…${esc(s.last.assistantTail.trimStart())}”</p></div></div>`
-      : `<div class="turn endrow"><span class="tn">■</span><div class="tb"><div class="tt">${s.end ? `Last active ${esc(fmtT(s.end))}` : 'No turns of its own'}</div></div></div>`);
+      ? `<div class="turn endrow ask" data-s="${esc(s.id)}" data-edge="end"><span class="tn" aria-label="Left on a question">?</span><div class="tb"><div class="tt">Left on a question · ${esc(fmtT(s.end))}</div><p class="q">“…${esc(s.last.assistantTail.trimStart())}”</p></div></div>`
+      : `<div class="turn endrow" data-s="${esc(s.id)}" data-edge="end"><span class="tn">■</span><div class="tb"><div class="tt">${s.end ? `Last active ${esc(fmtT(s.end))}` : 'No turns of its own'}</div></div></div>`);
   }
   // The minimap: a side strip when there's room for it, else a map in the header (drawMinimap).
   const strip = mapMode() === 'strip';
@@ -1196,7 +1199,8 @@ function drawMinimap() {
   const across = (at, cls, ring) => {
     const m = byId.get(at.s);
     if (!m) return;
-    const [x, y] = pt(m.lane, at.t);
+    // A start or end row points at its pill, just past the line's end.
+    const [x, y] = at.edge === 'start' ? along(pt(m.lane, m.from), -PILL) : at.edge === 'end' ? along(pt(m.lane, m.to), PILL) : pt(m.lane, at.t);
     const d = vertical ? `M0 ${y}H${W}` : `M${x} 0V${H}`;
     top.push(`<g class="${cls}" pointer-events="none"><path d="${d}"/>${ring ? `<circle cx="${x}" cy="${y}" r="5"/>` : ''}</g>`);
   };
@@ -1241,8 +1245,9 @@ document.addEventListener('scroll', (e) => { if (e.target.matches?.('.zlist')) r
 // Hovering a turn shows it on the map; leaving the list clears it.
 document.addEventListener('mouseover', (e) => {
   if (!state.zoom) return;
-  const row = e.target.closest?.('.zlist .turn[data-turn]');
-  const next = row ? { s: row.dataset.s, t: Number(row.dataset.turn) } : null;
+  // Any timeline row: a turn, a fork, rewind, compaction or continuation marker, or the start or end.
+  const row = e.target.closest?.('.zlist [data-turn], .zlist [data-at], .zlist [data-edge]');
+  const next = row ? { s: row.dataset.s, t: Number(row.dataset.at ?? row.dataset.turn ?? 0), edge: row.dataset.edge ?? null } : null;
   if (JSON.stringify(next) === JSON.stringify(state.mapHover)) return;
   state.mapHover = next;
   redrawMap();

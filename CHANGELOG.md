@@ -26,6 +26,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   fork's pill opens it at the top. The session's column grows into the turn view, and shrinks back on
   the way out, instead of a fade.
 - The minimap's on-screen band includes the session's start and end when they're on screen.
+- Hovering any row of the turn view shows its spot on the minimap: turns, forks, rewinds, compactions,
+  the continuation, and the session's start and end.
 - The view teaches its shortcuts: the first few times you click a card, a tip says double-click opens
   the session's turns and Esc comes back (until you've used them), and the panel's Zoom buttons show
   their shortcuts.
