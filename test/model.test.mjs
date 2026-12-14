@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale, isQuiet, title, hint, headerFacts, resumeCommand, trail, isSelected, turnList, fileCounts, splitInfo, story } from '../web/model.js';
+import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, splitInfo, story } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -704,4 +704,21 @@ test('resumeCommand: a session that ended in a Claude worktree goes back through
   // Deeper inside a worktree still counts; a folder merely named worktrees elsewhere doesn't.
   assert.equal(resumeCommand('/app/.claude/worktrees/feature-x/packages/web', 'abc').kind, 'worktree');
   assert.equal(resumeCommand('/app/worktrees/feature-x', 'abc').kind, 'folder');
+});
+
+test('eventAt: every timeline event has the spot the minimap draws it at (hover on the turn list)', () => {
+  const rw = mapOf('rewind');
+  const m = byIdIn(rw.mm)['rw-main'];
+  const d = rw.details['rw-main'];
+  // The minimap draws a rewind before the turn it resumes at, a compaction after the turn it followed.
+  assert.deepEqual(d.rewinds.map(eventAt.rewind), m.rewinds.map((t) => t - 0.5));
+  const cp = mapOf('compaction');
+  assert.deepEqual(cp.details['cp-main'].compactions.map(eventAt.compaction), byIdIn(cp.mm)['cp-main'].compactions.map((t) => t + 0.5));
+  // A fork or continuation leaves at its split, where its line starts.
+  const ff = mapOf('fork-of-fork');
+  const b = byIdIn(ff.mm)['ff-b'];
+  assert.equal(eventAt.split(b.split), b.from);
+  const ct = mapOf('continuation', 'ct-src');
+  const dst = byIdIn(ct.mm)['ct-dst'];
+  assert.equal(eventAt.split(dst.split), dst.from);
 });
