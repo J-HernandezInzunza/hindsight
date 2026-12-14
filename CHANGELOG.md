@@ -42,6 +42,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
   turn), counts its forks, rewinds and compactions, and on the right shows its turns, span and how it
   ended (left on a question, last active), instead of a line of counts that printed zeros.
 
+### Fixed
+
+- The config folder in the header uses the free width at the right edge, is cut at its start so its
+  end stays readable, and copies itself when clicked
+  ([#14](https://github.com/J-HernandezInzunza/hindsight/issues/14)).
+
 ## [0.2.0] - 2026-12-11
 
 ### Added

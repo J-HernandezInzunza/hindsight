@@ -26,10 +26,18 @@ button { font: inherit; color: inherit; }
 header { background: var(--band); color: #fff; padding-block: 14px; }
 .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; }
 h1 { font: 700 24px/1.1 var(--sans); letter-spacing: -.02em; margin: 0; }
-.lede { color: #cfe3d9; margin: 0; flex: 1 1 280px; }
+.lede { color: #cfe3d9; margin: 0; flex: 0 1 auto; min-width: min(280px, 100%); }
 .lede .link { color: #fff; font-size: inherit; }
-.headright { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; color: #cfe3d9; max-width: 100%; }
-.headright .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: min(40ch, 100%); }
+/* The right side takes the remaining width, against the right edge (issue #14). The path fills it and,
+   when too long, is cut at its start (rtl box, ltr text) so its end stays readable. */
+.headright { flex: 1 1 220px; display: flex; gap: 6px 10px; align-items: center; justify-content: flex-end; color: #cfe3d9; min-width: 0; }
+.pathbtn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left;
+  background: none; border: 0; padding: 2px 4px; border-radius: 4px; color: inherit; cursor: copy; }
+.pathbtn:hover { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+.copied { flex: 0 0 auto; font-size: 12px; color: var(--lime); }
+.copied:empty { display: none; }
+#warnbtn { flex: 0 0 auto; }
+@media (max-width: 759px) { .headright { flex-basis: 100%; justify-content: space-between; } }
 .btn.ghost { background: transparent; color: #ffd2c9; border-color: #ff8a77; }
 
 .banner { background: var(--coral); color: #fff; padding: 10px max(2vw, 16px); font-weight: 600; }
