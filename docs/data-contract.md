@@ -38,7 +38,7 @@ There are two payloads, so the first load stays fast: a light **index** of every
       "branches": ["feature-x"],        // in order of first appearance
       "cwds": ["/Users/me/Projects/app"],  // in order of first appearance; more than one: it moved
       "totals": { "commits": 0, "pushes": 0, "files": 0, "outputTokens": 0, "rewinds": 0, "compactions": 0 },
-      "last": { "prompt": "…|null", "endsOnQuestion": false, "assistantTail": "…|null" }
+      "last": { "prompt": "…|null", "endsOnQuestion": false, "assistantTail": "…|null", "reply": "…|null" }
     }
   ]
 }
@@ -78,7 +78,8 @@ There are two payloads, so the first load stays fast: a light **index** of every
       "trigger": "manual|auto|…",       // as recorded; unknown values pass through
       "preTokens": 182000, "postTokens": 12400
     }
-  ]
+  ],
+  "lastReply": "…|null"                 // Claude's final text message on the active path
 }
 ```
 
@@ -126,6 +127,9 @@ There are two payloads, so the first load stays fast: a light **index** of every
 - Prompt text in the index (`name.firstPrompt`, `promptAtSplit`, `last.prompt`) is collapsed to one
   line and capped at 200 characters. In session detail, prompts are capped at 4,000 characters; turns
   carry `truncated`.
+- `last.reply` is the start of Claude's final text message in the session's own turns, collapsed to
+  one line and capped at 200 characters; `lastReply` in session detail is the same message capped at
+  4,000. Both are `null` when the session has no turns of its own or Claude wrote no text in them.
 - `last.assistantTail` is the last 160 characters of Claude's final message, only when
   `endsOnQuestion` is true; otherwise `null`.
 - Text is data. Views render it with `textContent` or escaping, never as HTML.

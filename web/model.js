@@ -58,6 +58,7 @@ export function lanes(family) {
 }
 
 // A session's own turns, split into segments at its forks' split points, with stats per segment.
+// A root (no parent at all) opens with its first turn on its own: the first-prompt card (D35, D36).
 // splits: for each fork, the index of the segment it leaves after (-1: from the top of the column).
 export function segments(session, detail, family) {
   const turns = detail.turns;
@@ -67,10 +68,15 @@ export function segments(session, detail, family) {
   const first = turns[0].turn;
   const last = turns[turns.length - 1].turn;
   const cuts = [...new Set(forks.map((c) => c.parent.afterTurn))].filter((t) => t >= first && t < last).sort((a, b) => a - b);
-  const bounds = [first - 1, ...cuts, last];
-  const kind = (i, n) => {
-    if (!cuts.length) return session.parent?.kind === 'fork' ? 'on fork' : '';
-    return i === 0 ? 'before fork' : i === n - 1 ? 'after fork' : 'between forks';
+  const withFirst = !session.parent && first < last ? [...new Set([first, ...cuts])].sort((a, b) => a - b) : cuts;
+  const bounds = [first - 1, ...withFirst, last];
+  // By where the segment sits among the forks' cuts.
+  const kind = (from, to) => {
+    if (!session.parent && from === first) return 'first';
+    const before = cuts.some((c) => c < from);
+    const after = cuts.some((c) => c >= to);
+    if (!before && !after) return session.parent?.kind === 'fork' ? 'on fork' : '';
+    return before && after ? 'between forks' : before ? 'after fork' : 'before fork';
   };
 
   let branch = session.branches[0] ?? null;
@@ -88,7 +94,7 @@ export function segments(session, detail, family) {
     const at = (t) => Math.min(Math.max(t, first), last);
     const inSeg = (t) => at(t) >= from && at(t) <= to;
     segs.push({
-      from, to, kind: kind(i, bounds.length - 1),
+      from, to, kind: kind(from, to),
       turns: own.length,
       commits: own.reduce((n, t) => n + t.commits, 0),
       pushes: own.reduce((n, t) => n + t.pushes, 0),
@@ -131,18 +137,128 @@ export function inLineage(line, id, from) {
   return from === 'end' ? upTo === Infinity : from <= upTo;
 }
 
+// The trail of a selection (D40): the connectors that light up. sel: { id, at }, at a card's first
+// turn, 'end' for its outcome card, or 'whole' for the whole session. Like lineage(), except a card
+// lights its own column only up to itself, and an ancestor's reaches half a turn past the split, to its
+// split dot (layout() carries that stretch as the last turn + 0.5). Read it with inLineage().
+export function trail(family, sel) {
+  const line = new Map([...lineage(family, sel.id)].map(([id, upTo]) => [id, id === sel.id ? upTo : upTo + 0.5]));
+  if (sel.at !== 'end' && sel.at !== 'whole') line.set(sel.id, sel.at);
+  return line;
+}
+
+// Whether a card is outlined: the selected card itself, or every card of a whole-session selection.
+export function isSelected(sel, id, from) {
+  if (!sel || sel.id !== id) return false;
+  return sel.at === 'whole' || String(sel.at) === String(from);
+}
+
+// A card's turn list for the panel (D37, D39): its turns in order. Each rewind's discarded prompts come
+// first, struck, numbered by the slot each held (afterTurn + 1 + i); the last carries the discarded
+// turns' commits and file edits; then the kept turn with the same number (kept: true). Compactions sit
+// after the turn they followed. A rewind or compaction outside the session's turns goes to its nearest
+// end, as on the canvas. Rows: { kind: 'turn' | 'rewound' | 'compaction', ... }.
+export function turnList(detail, from, to) {
+  const { turns, rewinds, compactions } = detail;
+  if (!turns.length) return [];
+  const first = turns[0].turn;
+  const last = turns[turns.length - 1].turn;
+  const clamp = (t) => Math.min(Math.max(t, first), last);
+  const inRange = (t) => clamp(t) >= from && clamp(t) <= to;
+  const gone = (r) => r.discarded.map((d, j) => ({
+    kind: 'rewound', turn: r.afterTurn + 1 + j, ts: d.ts, prompt: d.prompt,
+    ...(j === r.discarded.length - 1 ? { commits: r.commits, files: r.files } : {}),
+  }));
+  const cps = (where) => compactions.filter((c) => inRange(c.afterTurn) && where(c.afterTurn)).map((c) => ({ kind: 'compaction', ...c }));
+  const rows = [...cps((t) => t < first)];
+  rewinds.filter((r) => r.afterTurn + 1 < first && inRange(r.afterTurn + 1)).forEach((r) => rows.push(...gone(r)));
+  for (const t of turns.filter((x) => x.turn >= from && x.turn <= to)) {
+    const redone = rewinds.filter((r) => r.afterTurn + 1 === t.turn);
+    redone.forEach((r) => rows.push(...gone(r)));
+    rows.push({ kind: 'turn', ...t, kept: redone.length > 0 });
+    rows.push(...cps((a) => a === t.turn));
+  }
+  rewinds.filter((r) => r.afterTurn + 1 > last && inRange(r.afterTurn + 1)).forEach((r) => rows.push(...gone(r)));
+  rows.push(...cps((t) => t > last));
+  return rows;
+}
+
+// Files changed in some turns, each with how many of those turns changed it; most first, then in the
+// order they first appear.
+export function fileCounts(turns) {
+  const n = new Map();
+  for (const t of turns) for (const f of t.files) n.set(f, (n.get(f) ?? 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1]);
+}
+
+// A turn's prompt in a session's detail, its own turns or the ones it inherited; null if it has none.
+const promptAt = (d, turn) => [...d.inherited, ...d.turns].find((t) => t.turn === turn)?.prompt ?? null;
+
+// How a fork split from its parent, for its first card's panel: the last shared turn's prompt, the
+// parent's next prompt, the fork's first, the redo guess, and the other forks at the same split.
+export function splitInfo(family, detailOf, fork) {
+  const at = fork.parent.afterTurn;
+  const pd = detailOf(fork.parent.id);
+  return {
+    afterTurn: at,
+    shared: at ? promptAt(pd, at) : null,
+    parentNext: promptAt(pd, at + 1),
+    tried: detailOf(fork.id).turns[0]?.prompt ?? null,
+    redo: fork.parent.redo,
+    siblings: forksOf(family, fork.parent.id).filter((c) => c.id !== fork.id && c.parent.afterTurn === at).map((c) => c.id),
+  };
+}
+
+// The whole session as a story (D39), in order: the turns it shares with its parent, how it started,
+// each rewind (tried, then went with), compactions, forks left, pushes, and how it ended (or where it
+// continued). Events: { kind, ... }; turn or afterTurn place each one.
+export function story(family, detailOf, s) {
+  const d = detailOf(s.id);
+  const ev = [];
+  const add = (key, e) => ev.push([key, e]);
+  const p = s.parent;
+  const linked = p && !p.missing && family.members.some((m) => m.id === p.id);
+  const how = !p ? 'root' : p.kind === 'continuation' ? 'continuation' : p.redo ? 'redo' : 'fork';
+  if (linked && p.afterTurn > 0) add(-1, { kind: 'shared', afterTurn: p.afterTurn, parentId: p.id, how });
+  else if (p?.missing && d.inherited.length) add(-1, { kind: 'shared', afterTurn: d.inherited.length, parentId: null, how });
+  const first = d.turns[0];
+  if (first) add(first.turn - 0.5, { kind: 'start', turn: first.turn, prompt: first.prompt, how });
+  for (const r of d.rewinds) {
+    add(r.afterTurn + 0.6, {
+      kind: 'rewind', turn: r.afterTurn + 1, tried: r.discarded[0]?.prompt ?? '', more: Math.max(0, r.discarded.length - 1),
+      wentWith: d.turns.find((t) => t.turn === r.afterTurn + 1)?.prompt ?? null, commits: r.commits, files: r.files,
+    });
+  }
+  for (const c of d.compactions) add(c.afterTurn + 0.4, { kind: 'compaction', ...c });
+  const byTurn = new Map();
+  for (const c of forksOf(family, s.id)) {
+    const k = c.parent.afterTurn ?? 0;
+    if (!byTurn.has(k)) byTurn.set(k, []);
+    byTurn.get(k).push(c.id);
+  }
+  for (const [k, ids] of byTurn) add(k + 0.7, { kind: 'forks', afterTurn: k, ids });
+  for (const t of d.turns) if (t.pushes) add(t.turn + 0.1, { kind: 'push', turn: t.turn, prompt: t.prompt, commits: t.commits, pushes: t.pushes });
+  const cont = continuationOf(family, s.id);
+  if (cont) add(1e9, { kind: 'continued', afterTurn: cont.parent.afterTurn, id: cont.id });
+  else add(1e9, { kind: 'end', question: s.last.endsOnQuestion, reply: d.lastReply ?? s.last.reply ?? null, tail: s.last.assistantTail });
+  return ev.sort((a, b) => a[0] - b[0]).map(([, e]) => e);
+}
+
 // Timeline geometry, in px.
 export const LW = 250; // lane width
 export const GX = 56; // gap between lanes
 export const P = 20; // padding
 export const G = 34; // gap between cards in a column
-export const EH = 112; // room reserved for an outcome card, which sizes to its content
+export const EH = 160; // room reserved for an outcome card, which sizes to its content
+export const PILL_PAD = 10; // extra room at the top of a card that carries a fork's pill
 
 // Where everything on a family's timeline goes. detailOf: session id -> its detail. cardHeight(s, g,
-// first): the estimated height of a segment card, from what it shows. Returns the canvas size W x H,
-// items (type 'seg' with its segment g, 'end' for an outcome card, 'cont' for a continuation pill,
-// 'start' for the start pill), connectors as SVG paths that carry the card they lead into (id, from:
-// first turn, or 'end'), and the coral split dots.
+// titled): the estimated height of a segment card, from what it shows (titled: it carries the
+// session's title). Returns the canvas size W x H, items (type 'seg' with its segment g, 'end' for an
+// outcome card, 'cont' for a continuation pill, 'start' for the start pill, 'pill' for a fork's pill on
+// its first card's top edge; each names the session it selects), connectors as SVG paths that carry
+// the card they lead into (id, from: first turn, or 'end'), and the coral split dots. The title goes
+// on a session's first turns card, or on its outcome card when it has none.
 export function layout(family, detailOf, cardHeight) {
   const lane = lanes(family);
   const nLanes = Math.max(...lane.values()) + 1;
@@ -152,63 +268,103 @@ export function layout(family, detailOf, cardHeight) {
   const links = [];
   const dots = [];
   const ln = (d, id, from) => links.push({ d, id, from });
-  let maxY = 0;
 
-  // Lays out a session's column from y0 down, and its forks in their own lanes; returns where the
-  // column ends.
-  const place = (s, y0) => {
+  // Pass 1, rows: each column is a run of items on consecutive rows. A fork starts on the row after
+  // the card it split below (the same row as the parent's next item), so a row holds the items at the
+  // same depth across columns. A row is as tall as its tallest item.
+  const cols = []; // { s, x, cx, items: [{ item, row }], splits, segs, cont }
+  const rowH = []; // each row's height, for spacing
+  const segH = []; // the tallest turns card in each row, which every turns card in it stretches to
+  const need = (row, h, seg = false) => {
+    rowH[row] = Math.max(rowH[row] ?? 0, h);
+    if (seg) segH[row] = Math.max(segH[row] ?? 0, h);
+  };
+  const assign = (s, row0, pilled) => {
     const { segments: segs, splits } = segments(s, detailOf(s.id), family);
     const x = lx(s);
-    const cx = x + LW / 2;
-    const placed = [];
-    let y = y0;
+    const col = { s, x, cx: x + LW / 2, row0, cells: [], splits, segs, cont: continuationOf(family, s.id) };
+    cols.push(col);
+    const titleAt = segs.findIndex((g) => g.kind !== 'first');
+    if (pilled) items.push(col.pill = { type: 'pill', s, x: col.cx });
+    let row = row0;
     segs.forEach((g, i) => {
-      const h = Math.max(cardHeight(s, g, i === 0), 34 + Math.min(g.turns, 40) * 7);
-      items.push({ type: 'seg', s, g, first: i === 0, x, y, h });
-      placed.push({ y, h });
-      y += h + G;
+      const pad = pilled && i === 0 ? PILL_PAD : 0;
+      const h = Math.max(cardHeight(s, g, i === titleAt), 34 + Math.min(g.turns, 40) * 7) + pad;
+      const it = { type: 'seg', s, g, first: i === 0, titled: i === titleAt, pilled: pad > 0, x, row };
+      items.push(it);
+      col.cells.push(it);
+      need(row++, h, true);
     });
-
-    const cont = continuationOf(family, s.id);
-    let endY;
-    if (cont) {
+    if (col.cont) {
       // Not a branch: the conversation goes on in a new file, in the same column.
-      items.push({ type: 'cont', s, x: cx - 100, y, h: 26 });
-      if (placed.length) ln(`M${cx} ${placed[placed.length - 1].y + placed[placed.length - 1].h}V${y}`, cont.id, 0);
-      ln(`M${cx} ${y + 26}V${y + 26 + G}`, cont.id, 0);
-      endY = place(cont, y + 26 + G);
+      const it = { type: 'cont', s: col.cont, x: col.cx - 100, h: 26, row };
+      items.push(it);
+      col.cells.push(it);
+      need(row++, 26);
+      assign(col.cont, row, false);
     } else {
-      items.push({ type: 'end', s, empty: !segs.length, x, y });
-      if (placed.length) ln(`M${cx} ${placed[placed.length - 1].y + placed[placed.length - 1].h}V${y}`, s.id, 'end');
-      endY = y + EH;
+      const it = { type: 'end', s, empty: !segs.length, titled: titleAt === -1, pilled: pilled && !segs.length, x, row };
+      items.push(it);
+      col.cells.push(it);
+      need(row, EH);
     }
-    for (let i = 0; i < placed.length - 1; i++) {
-      ln(`M${cx} ${placed[i].y + placed[i].h}V${placed[i + 1].y}`, s.id, segs[i + 1].from);
-    }
-    maxY = Math.max(maxY, endY);
-
-    // Forks leave from a coral dot in the gap after the card where they split. The fork's first card
-    // starts level with the parent's next card, so rows line up across columns.
-    const splitY = (after) => (after < 0 || !placed.length ? y0 - G / 2 : placed[after].y + placed[after].h + G / 2);
     for (const sp of splits) {
       const c = byId.get(sp.id);
-      const sy = splitY(sp.after);
+      assign(c, sp.after < 0 || !segs.length ? row0 : row0 + sp.after + 1, c.parent.kind === 'fork');
+    }
+  };
+  assign(family.root, 0, false);
+
+  // Pass 2, place: rows stack from below the start pill. Every item in a row shares its top; turns
+  // cards stretch to the tallest turns card in the row, so the connectors below them start level too.
+  const rowY = [];
+  let yy = P + 26 + G;
+  for (let r = 0; r < rowH.length; r++) { rowY[r] = yy; yy += (rowH[r] ?? 0) + G; }
+  for (const it of items) {
+    if (it.type === 'pill' || it.type === 'start') continue;
+    it.y = rowY[it.row];
+    if (it.type === 'seg') it.h = segH[it.row];
+  }
+  const bottomOf = (it) => it.y + (it.type === 'seg' ? it.h : it.type === 'cont' ? 26 : EH);
+
+  for (const col of cols) {
+    const { s, cx, cells, splits, segs, cont } = col;
+    if (col.pill) col.pill.y = rowY[col.row0] - 11;
+    // The connector below each item, into the next. Where a fork splits off below a card, the stretch
+    // down to its dot belongs to the trail through that split (half a turn past the card's last turn),
+    // so it lights with the fork's trail but not when the card above is selected.
+    const splitAfter = new Set(splits.map((sp) => sp.after));
+    for (let i = 0; i < cells.length - 1; i++) {
+      const a = cells[i];
+      const b = cells[i + 1];
+      const [id, from] = b.type === 'seg' ? [s.id, b.g.from] : b.type === 'cont' ? [cont.id, 0] : [s.id, 'end'];
+      if (a.type !== 'seg' || !splitAfter.has(i)) { ln(`M${cx} ${bottomOf(a)}V${b.y}`, id, from); continue; }
+      const sy = b.y - G / 2;
+      ln(`M${cx} ${bottomOf(a)}V${sy}`, s.id, segs[i].to + 0.5);
+      ln(`M${cx} ${sy}V${b.y}`, id, from);
+    }
+    // A continuation's first card hangs from its pill.
+    if (cont) {
+      const pill = cells[cells.length - 1];
+      const next = cols.find((c) => c.s.id === cont.id).cells[0];
+      if (next) ln(`M${cx} ${pill.y + 26}V${next.y}`, cont.id, 0);
+    }
+    // Forks leave from a coral dot in the gap after the card where they split, and start on the next row.
+    for (const sp of splits) {
+      const c = byId.get(sp.id);
+      const fc = cols.find((k) => k.s.id === c.id);
+      const top = rowY[fc.row0];
+      const sy = top - G / 2;
       const tx = lx(c) + LW / 2;
-      const top = sy + G / 2;
       ln(`M${cx} ${sy}H${tx - 12}Q${tx} ${sy} ${tx} ${sy + 12}V${top}`, c.id, 0);
       dots.push({ cx, cy: sy });
-      // place() raises maxY itself for the fork's own forks: read maxY only after it returns.
-      const forkEnd = place(c, top);
-      maxY = Math.max(maxY, forkEnd);
     }
-    return endY;
-  };
+  }
 
   const rx = lx(family.root) + LW / 2;
-  const r0 = P + 26 + G;
-  items.push({ type: 'start', x: rx - 60, y: P, h: 26 });
-  ln(`M${rx} ${P + 26}V${r0}`, family.root.id, 0);
-  place(family.root, r0);
+  items.push({ type: 'start', s: family.root, x: rx - 60, y: P, h: 26 });
+  ln(`M${rx} ${P + 26}V${rowY[0]}`, family.root.id, 0);
+  const maxY = Math.max(...items.filter((it) => it.y !== undefined && it.type !== 'pill').map(bottomOf));
   return { W: P * 2 + nLanes * (LW + GX) - GX, H: maxY + P, items, links, dots };
 }
 

@@ -171,6 +171,7 @@ export function createExtractor({ configDir, now = () => new Date() }) {
         prompt: indexText(last?.text),
         endsOnQuestion,
         assistantTail: endsOnQuestion ? a.lastText.slice(-TAIL_CAP) : null,
+        reply: last !== undefined ? indexText(a.lastText) : null,
       },
     };
   }
@@ -231,6 +232,7 @@ export function createExtractor({ configDir, now = () => new Date() }) {
         preTokens: c.preTokens,
         postTokens: c.postTokens,
       })),
+      lastReply: s.a.turns.length && s.a.lastText !== null ? s.a.lastText.slice(0, DETAIL_TEXT_CAP) : null,
     };
   }
 

@@ -5,6 +5,25 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A first-prompt card at the top of each session's column, and the last exchange on the outcome
+  card: your last prompt and the start of Claude's reply (coral when Claude asked a question).
+- The panel follows the card you click: the full first prompt; a turns card's prompts, with rewound
+  prompts struck through where they were discarded, compactions with context tokens, and files
+  changed; or the last exchange in full with the resume commands. A fork's first card shows how it
+  split from its parent and the other forks at that split.
+- Click Session start, a fork's pill or a rail row to see the whole session as a story: rewinds,
+  compactions, forks left, pushes and how it ended.
+- A dot grid on the map that moves as you drag and scale.
+- `last.reply` in the index and `lastReply` in session detail (data contract, still version 1).
+
+### Changed
+
+- Forks carry a "Fork" or "↻ Redo fork" pill on their first card instead of a line of text.
+- Clicking a card outlines only that card; the connectors show its path back to the start.
+- Double-clicking a card opens the turn view at that card's turns.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added

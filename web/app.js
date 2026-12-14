@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, label, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, isQuiet } from './model.js';
+import { families, label, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, isQuiet, segments, trail, isSelected, turnList, fileCounts, splitInfo, story } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -32,7 +32,7 @@ const state = {
   fams: [],
   byId: new Map(),
   details: new Map(), // session id -> detail (or a pending promise)
-  sel: null, // { id }
+  sel: null, // { id, at }: at a card's first turn, 'end' for its outcome card, 'whole' for the whole session
   zoom: null, // { id, cmp }
   ancOpen: false,
   openProjects: new Set(),
@@ -76,7 +76,7 @@ function setIndex(index) {
     // The session in the URL, else the newest that isn't hidden as single-turn.
     const wanted = new URLSearchParams(location.search).get('session');
     const shown = state.fams.filter((f) => !isQuiet(f));
-    state.sel = { id: startSession(wanted && state.byId.has(wanted) ? state.fams : shown.length ? shown : state.fams, wanted) };
+    state.sel = { id: startSession(wanted && state.byId.has(wanted) ? state.fams : shown.length ? shown : state.fams, wanted), at: 'whole' };
   }
 }
 
@@ -247,56 +247,87 @@ function chips(st) {
   return c.length ? `<div class="chips">${c.join('')}</div>` : '';
 }
 
+// A first card says where its session came from only for a continuation or a missing parent; a
+// fork's pill says it instead (D39).
+const fromLine = (s, g) => {
+  const d = state.details.get(s.id);
+  const first = g.from === d?.turns[0]?.turn;
+  return first && s.parent && (s.parent.missing || s.parent.kind === 'continuation') ? splitText(s) : null;
+};
+const firstPrompt = (s) => state.details.get(s.id)?.turns[0]?.prompt ?? '';
+
 // Absolute layout needs each card's height up front: estimate it from what the card shows.
-function cardHeight(title, from, g) {
+function cardHeight(s, g, titled) {
+  // The first-prompt card: a label, then the prompt clamped to 4 lines of about 34 characters.
+  if (g.kind === 'first') return 19 + 20 + Math.min(4, Math.max(1, Math.ceil(firstPrompt(s).length / 34))) * 18;
+  const title = titled ? label(s) : null;
   const titleLines = title ? Math.min(2, Math.ceil(title.length / 28)) : 0;
   const rows = chipRows(chipList(g).map(([, text]) => text));
-  return 22 + titleLines * 19 + (from ? 20 : 0) + 18 + 17 + rows * 23;
+  return 22 + titleLines * 19 + (fromLine(s, g) ? 20 : 0) + 18 + 17 + rows * 23;
 }
+
+// What Claude said last, for an outcome card: the question's end when it left one, else the start of
+// its final message.
+const claudeLast = (s) => (s.last.endsOnQuestion && s.last.assistantTail ? `…${s.last.assistantTail.trimStart()}` : s.last.reply);
 
 function timeline(fam) {
   const latest = fam.members.reduce((m, s) => ((s.end ?? '') > (m.end ?? '') ? s : m));
-  const line = state.sel ? lineage(fam, state.sel.id) : new Map();
-  const { W, H, items, links: paths, dots: splitDots } = layout(fam, (id) => state.details.get(id),
-    (s, g, first) => cardHeight(first ? label(s) : null, first && splitText(s), g));
+  const sel = state.sel;
+  const line = sel ? trail(fam, sel) : new Map();
+  const whole = (id) => (sel?.at === 'whole' && sel.id === id ? 'on' : '');
+  const { W, H, items, links: paths, dots: splitDots } = layout(fam, (id) => state.details.get(id), cardHeight);
+  const pos = (it) => `left:${it.x}px;top:${it.y}px`;
   const cards = items.map((it) => {
     const s = it.s;
-    if (it.type === 'start') return `<div class="startpill" style="left:${it.x}px;top:${it.y}px">Session start</div>`;
-    if (it.type === 'cont') return `<div class="contpill" style="left:${it.x}px;top:${it.y}px">Continued in a new session</div>`;
+    // Session start, a continuation's pill and a fork's pill select that whole session (D39).
+    if (it.type === 'start') return `<button class="startpill ${whole(s.id)}" data-whole="${esc(s.id)}" style="${pos(it)}" title="Select the whole session" aria-label="Session start: select all of ${esc(label(s))}">Session start</button>`;
+    if (it.type === 'cont') return `<button class="contpill ${whole(s.id)}" data-whole="${esc(s.id)}" style="${pos(it)}" title="Select the whole continued session" aria-label="Continued in a new session: select all of ${esc(label(s))}">Continued in a new session</button>`;
+    if (it.type === 'pill') {
+      const redo = s.parent.redo;
+      return `<button class="forkpill ${redo ? 'redo' : ''} ${whole(s.id)}" data-whole="${esc(s.id)}" style="${pos(it)}"
+        aria-label="${redo ? 'Redo fork' : 'Fork'}: select all of ${esc(label(s))}" title="Select the whole fork${redo ? ` (likely a redo: ${esc(splitText(s).slice(2))})` : ''}">${redo ? '↻ Redo fork' : 'Fork'}</button>`;
+    }
     if (it.type === 'seg') {
       const g = it.g;
-      const from = it.first && splitText(s);
-      return `<div class="seg ${inLineage(line, s.id, g.from) ? 'on' : ''}" data-sel="${esc(s.id)}" data-from="${g.from}" role="button" tabindex="0"
-        aria-label="${esc(label(s))}: turns ${g.from} to ${g.to}" style="left:${it.x}px;top:${it.y}px;width:${LW}px;height:${it.h}px"
-        title="${g.outputTokens ? `≈ ${kTokens(g.outputTokens)} output tokens · ` : ''}Click to select, double-click to zoom in">
-        ${it.first ? `<b>${esc(capped(label(s)))}</b>` : ''}${from ? `<div class="from">${esc(from)}</div>` : ''}
-        <div class="k">${plural(g.turns, 'turn')} ${g.kind}</div><div class="when">${esc(span(g.start, g.end))}</div>${chips(g)}</div>`;
+      const common = `data-sel="${esc(s.id)}" data-from="${g.from}" role="button" tabindex="0" style="${pos(it)};width:${LW}px;height:${it.h}px"`;
+      const cls = `${isSelected(sel, s.id, g.from) ? 'on' : ''} ${it.pilled ? 'pilled' : ''}`;
+      if (g.kind === 'first') {
+        const d = state.details.get(s.id);
+        return `<div class="seg first ${cls}" ${common} aria-label="${esc(label(s))}: first prompt" title="Click to read it, double-click to zoom in">
+          <div class="lbl">First prompt <span>${esc(fmtT(d.turns[0].ts))}</span></div><div class="prompt">${esc(clip(firstPrompt(s), 300))}</div></div>`;
+      }
+      const from = fromLine(s, g);
+      const range = g.from === g.to ? `turn ${g.from}` : `${g.from}–${g.to}`;
+      return `<div class="seg ${cls}" ${common} aria-label="${esc(label(s))}: turns ${g.from} to ${g.to}"
+        title="${g.outputTokens ? `≈ ${kTokens(g.outputTokens)} output tokens · ` : ''}Click to read it, double-click to zoom in">
+        ${it.titled ? `<b>${esc(capped(label(s)))}</b>` : ''}${from ? `<div class="from">${esc(from)}</div>` : ''}
+        <div class="k">${plural(g.turns, 'turn')} ${g.kind} <span class="sub">· ${range}</span></div><div class="when">${esc(span(g.start, g.end))}</div>${chips(g)}</div>`;
     }
-    // The outcome card: last in its column, so it sizes to its content.
-    const ques = s.last.endsOnQuestion && s.last.assistantTail;
-    return `<div class="seg end ${inLineage(line, s.id, 'end') ? 'on' : ''}" data-sel="${esc(s.id)}" data-from="end" role="button" tabindex="0"
-        aria-label="${esc(label(s))}: outcome" style="left:${it.x}px;top:${it.y}px;width:${LW}px">
-        ${it.empty ? `<b>${esc(label(s))}</b>` : ''}
+    // The outcome card: the last exchange, both sides (D35). Last in its column, so it sizes to its content.
+    const said = claudeLast(s);
+    const ques = s.last.endsOnQuestion;
+    return `<div class="seg end ${isSelected(sel, s.id, 'end') ? 'on' : ''} ${it.pilled ? 'pilled' : ''}" data-sel="${esc(s.id)}" data-from="end" role="button" tabindex="0"
+        aria-label="${esc(label(s))}: outcome" style="${pos(it)};width:${LW}px" title="Click to read it, double-click to zoom in">
+        ${it.titled ? `<b>${esc(capped(label(s)))}</b>` : ''}
         <div class="k">${s.id === latest.id ? '<span class="tag t-root">latest</span>' : ''}Last active ${esc(fmtT(s.end))}</div>
-        ${ques ? `<div class="q">Left on a question: “…${esc(s.last.assistantTail.slice(-110).trimStart())}”</div>`
-          : s.last.prompt ? `<div class="lastp">Last prompt: “${esc(clip(s.last.prompt, 90))}”</div>`
-            : `<div class="lastp">${s.parent ? 'No turns after forking' : 'No turns'}</div>`}
+        ${s.last.prompt ? `<dl class="ex"><dt>You</dt><dd>“${esc(clip(s.last.prompt, 160))}”</dd>${said ? `<dt>Claude</dt><dd class="cl ${ques ? 'qq' : ''}">${esc(clip(said, 200))}</dd>` : ''}</dl>`
+          : `<div class="lastp">${s.parent ? 'No turns after forking' : 'No turns'}</div>`}
         <div class="when">${plural(s.turnCount, 'turn')} · ${plural(s.totals.commits, 'commit')} · ${plural(s.totals.files, 'file')}</div></div>`;
   });
-  // A connector lights up with the lineage of the card it leads into.
+  // A connector lights up on the trail of the selection (D40).
   const links = paths.map((l) => `<path d="${l.d}" class="ln ${inLineage(line, l.id, l.from) ? 'on' : ''}" data-s="${esc(l.id)}" data-from="${l.from}"/>`);
   const dots = splitDots.map((d) => `<circle cx="${d.cx}" cy="${d.cy}" r="6" fill="var(--coral)" stroke="var(--bg)" stroke-width="2"/>`);
   const sc = state.scale;
   // The sizer gives the scroll area the scaled size; the scaler scales; zin-wrap stays free for the
   // zoom-into-turns animation.
-  return `<div class="stage"><div class="lin"><div class="sizer" data-w="${W}" data-h="${H}" style="width:${W * sc}px;height:${H * sc}px">
+  return `<div class="stage"><div class="lin"><div class="sizer" data-w="${W}" data-h="${H}" style="width:${W * sc}px;height:${H * sc}px;--sc:${sc}">
     <div class="scaler" style="transform:scale(${sc})"><div class="zin-wrap" style="position:relative;width:${W}px;height:${H}px">
     <svg width="${W}" height="${H}" aria-hidden="true">${sortOn(links).join('')}</svg>${cards.join('')}
     <svg width="${W}" height="${H}" style="z-index:1" aria-hidden="true">${dots.join('')}</svg></div></div></div></div>
     <div class="scalebar" role="group" aria-label="Scale"><button class="btn" data-scale="-1" aria-label="Scale down">−</button><button class="btn" data-scale="0" aria-label="Reset the scale to 100%" title="Reset to 100%">${Math.round(sc * 100)}%</button><button class="btn" data-scale="1" aria-label="Scale up">+</button></div></div>
     <div class="meta legend"><p>Read top to bottom. Each fork leaves its parent at the coral dot where it split.
-    Hover a card to see its path back to the start; click to select it, then zoom in from the panel.
-    Double-click a card to zoom into its turns. Drag to move around; Ctrl+scroll or pinch to scale.</p>
+    Click a card to read it in the panel; click Session start or a fork's pill for the whole session. Hover to
+    preview the path back to the start. Double-click a card to zoom into its turns. Drag to move around; Ctrl+scroll or pinch to scale.</p>
     <ul><li><b>↻ Redo fork</b>: likely, from matching prompts.</li>
     <li><b>↺ Rewind</b>: confirmed from the transcript.</li>
     <li><b>▤ Compacted</b>: confirmed from the transcript.</li></ul></div>`;
@@ -463,45 +494,139 @@ function compareView(s, fam) {
 
 // ---------- detail panel ----------
 
+// The panel follows the selection (D37): the card clicked, or the whole session (Session start, a
+// fork's pill, a rail row, and always while zoomed, D41).
 function renderDetail() {
   const s = state.sel && state.byId.get(state.sel.id);
   if (!s) { $('detail').innerHTML = '<p class="meta">Select a session.</p>'; return; }
-  const chain = chainOf(s);
+  const d = state.details.get(s.id);
+  if (!d) { $('detail').innerHTML = `<div class="kicker">${esc(label(s))}</div><p class="meta">Loading…</p>`; return; }
   const fam = famOf(s.id);
-  const kids = fam.kids.get(s.id) ?? [];
+  const at = state.zoom ? 'whole' : state.sel.at;
+  let html;
+  if (at === 'whole') html = wholePanel(s, d, fam);
+  else if (at === 'end') html = endPanel(s, d) + foot(s);
+  else {
+    const g = segments(s, d, fam).segments.find((x) => x.from === at);
+    html = !g ? wholePanel(s, d, fam) : (g.kind === 'first' ? firstPanel(s, d) : turnsPanel(s, d, fam, g)) + foot(s);
+  }
+  $('detail').innerHTML = html;
+}
+
+const zoomBtn = (text) => `<div class="zrow"><button class="btn pri" data-zin>${text}</button></div>`;
+const cwdOf = (s) => s.cwds[0] ?? projectOf(s.projectKey)?.cwd ?? s.projectKey;
+const foot = (s) => `<div class="foot"><div><code>${esc(short(s.id))}</code> · ${esc(cwdOf(s))}${s.branches.length ? ` · <code>${esc(s.branches[s.branches.length - 1])}</code>` : ''}</div></div>`;
+const cmds = (s) => [['Resume', `claude --resume ${s.id}`], ['Fork again', `claude --resume ${s.id} --fork-session`]]
+  .map(([l, c]) => `<div class="kicker">${l}</div><div class="cmd"><code>${esc(c)}</code><button class="btn" data-copy="${esc(c)}">Copy</button></div>`).join('');
+const work = (commits, files) => [commits && plural(commits, 'commit'), files && plural(files, 'file edit')].filter(Boolean).join(', ');
+// An anchor, not a button, so a long name wraps like the text around it.
+const sessLink = (id, text) => (state.byId.has(id) ? `<a href="#" class="slink" data-pick="${esc(id)}">${esc(text ?? label(state.byId.get(id)))}</a>` : esc(short(id)));
+
+// Turns in order: rewound prompts struck in the slot they held, then the kept turn; compactions inline.
+function turnRows(rows) {
+  if (!rows.length) return '<div class="kicker">No turns.</div>';
+  return `<ol class="tlist">${rows.map((r) => {
+    if (r.kind === 'compaction') {
+      const tok = r.preTokens != null ? `: context ${kTokens(r.preTokens)} → ${kTokens(r.postTokens ?? 0)} tokens` : '';
+      return `<li class="cp"><span class="n">▤</span><span class="p">Compacted (${esc(r.trigger ?? 'unknown')})${tok}</span><span></span></li>`;
+    }
+    if (r.kind === 'rewound') {
+      const w = r.commits !== undefined ? work(r.commits, r.files) : '';
+      return `<li class="gone" title="Rewound, sent ${esc(fmtT(r.ts))}"><span class="n">${r.turn}</span><span class="p">${esc(r.prompt)}</span><span class="m">rewound${w ? ` · ${esc(w)}` : ''}</span></li>`;
+    }
+    const m = [r.kept && 'kept', r.commits && plural(r.commits, 'commit'), r.pushes && plural(r.pushes, 'push', 'pushes')].filter(Boolean).join(' · ');
+    return `<li title="${esc(fmtT(r.ts))}"><span class="n">${r.turn}</span><span class="p">${esc(r.prompt)}${r.truncated ? '…' : ''}</span><span class="m ${r.kept ? 'kept' : ''}">${esc(m)}</span></li>`;
+  }).join('')}</ol>`;
+}
+
+function fileRows(turns, cap = Infinity) {
+  const fl = fileCounts(turns);
+  if (!fl.length) return '<div class="kicker">No files changed.</div>';
+  return `<ul class="files">${fl.slice(0, cap).map(([f, n]) => `<li><span class="p" title="${esc(f)}">${esc(f)}</span><span class="n">${n > 1 ? `×${n}` : ''}</span></li>`).join('')}</ul>${fl.length > cap ? `<div class="kicker">+${fl.length - cap} more</div>` : ''}`;
+}
+
+function firstPanel(s, d) {
+  const t = d.turns[0];
+  const next = turnList(d, t.turn + 1, t.turn + 3);
+  const more = d.turns.length - 1 - next.filter((r) => r.kind === 'turn').length;
+  return `<div class="kicker">${esc(clip(label(s), 60))} · first prompt</div><h2>How it started</h2>
+    <div class="kicker">${esc(fmtT(t.ts))}</div>
+    <p class="full">${esc(t.prompt)}${t.truncated ? '…' : ''}</p>${zoomBtn('Zoom into its turns →')}
+    ${next.length ? `<h3>Then</h3>${turnRows(next)}${more > 0 ? `<div class="kicker">and ${plural(more, 'more turn')}</div>` : ''}` : ''}`;
+}
+
+function splitBlock(s, fam) {
+  const info = splitInfo(fam, (id) => state.details.get(id), s);
+  const parent = state.byId.get(s.parent.id);
+  return `<h3>How it split</h3><div class="vs">
+    ${info.shared ? `<div class="kicker">Shared up to turn ${info.afterTurn} with ${sessLink(parent.id)}</div><p class="full mute">${esc(info.shared)}</p>`
+      : `<div class="kicker">Forked from ${sessLink(parent.id)} before its first turn</div>`}
+    ${info.parentNext ? `<div class="kicker">The parent went on with</div><p class="full">${esc(info.parentNext)}</p>` : '<div class="kicker">The parent had no turns after this point.</div>'}
+    ${info.tried ? `<div class="kicker">This fork tried instead${info.redo ? ` (likely a redo: ${info.redo === 'same' ? 'the same prompt' : 'it edits the parent’s next prompt'})` : ''}</div><p class="full coral">${esc(info.tried)}</p>` : ''}
+    ${info.siblings.length ? `<div class="kicker">Also forked here: ${info.siblings.map((id) => sessLink(id)).join(', ')}</div>` : ''}</div>`;
+}
+
+function turnsPanel(s, d, fam, g) {
+  const ts = d.turns.filter((t) => t.turn >= g.from && t.turn <= g.to);
+  const forkStart = s.parent?.kind === 'fork' && !s.parent.missing && g.from === d.turns[0].turn;
+  return `<div class="kicker">${esc(clip(label(s), 60))}${g.kind && g.kind !== 'on fork' ? ` · ${g.kind}` : ''}</div><h2>${g.from === g.to ? `Turn ${g.from}` : `Turns ${g.from}–${g.to}`}</h2>
+    <div class="kicker">${plural(ts.length, 'turn')} · ${esc(span(g.start, g.end))}</div>${zoomBtn('Zoom into these turns →')}
+    ${forkStart ? splitBlock(s, fam) : ''}
+    <h3>Prompts</h3>${turnRows(turnList(d, g.from, g.to))}<h3>Files changed</h3>${fileRows(ts)}`;
+}
+
+function endPanel(s, d) {
+  const last = d.turns[d.turns.length - 1];
+  const q = s.last.endsOnQuestion;
+  const reply = d.lastReply;
+  if (!last) {
+    return `<div class="kicker">${esc(clip(label(s), 60))} · where it stopped</div><h2>No turns yet</h2>
+      <p class="meta">${s.parent ? 'Nothing was sent after forking.' : 'This session has no prompts.'}</p><h3>Pick it up</h3>${cmds(s)}`;
+  }
+  return `<div class="kicker">${esc(clip(label(s), 60))} · where it stopped</div><h2>${q ? 'Left on a question' : 'Last exchange'}</h2>
+    <div class="kicker">${esc(fmtT(s.end))}</div>
+    <div class="kicker">You</div><p class="full mute">${esc(last.prompt)}${last.truncated ? '…' : ''}</p>
+    ${reply ? `<div class="kicker">Claude${q ? ' asked back' : ' replied'}</div><p class="full ${q ? 'coral' : ''}">${esc(reply)}${reply.length >= 4000 ? '…' : ''}</p>` : '<div class="kicker">Claude wrote no reply text.</div>'}
+    ${zoomBtn('Zoom into its turns →')}
+    <h3>Pick it up</h3>${cmds(s)}
+    <h3>Overall</h3><div class="kicker">${plural(s.turnCount, 'turn')} · ${plural(s.totals.commits, 'commit')} · ${plural(s.totals.pushes, 'push', 'pushes')} · ${plural(s.totals.files, 'file')}</div>`;
+}
+
+// One line of the whole-session story (story() in model.js).
+function storyRow(e, s) {
+  const q = (v, n) => `<q>${esc(clip(v, n))}</q>`;
+  switch (e.kind) {
+    case 'shared': return [`Turns 1–${e.afterTurn}`, e.parentId ? `${e.how === 'continuation' ? 'Continued from' : 'Shared with'} ${sessLink(e.parentId)}` : 'Copied from a session no longer on disk'];
+    case 'start': return [`Turn ${e.turn}`, `${{ root: 'Started', fork: 'Forked and tried', redo: 'Forked, redoing the parent’s next prompt', continuation: 'Went on with' }[e.how]}: ${q(e.prompt, 90)}`];
+    case 'rewind': {
+      const w = work(e.commits, e.files);
+      return [`Turn ${e.turn}`, `<s>${esc(clip(e.tried, 60))}</s>${e.more ? ` (+${e.more})` : ''}, rewound${w ? ` (${esc(w)})` : ''}; ${e.wentWith ? `went with ${q(e.wentWith, 60)}` : 'nothing kept after it'}`, 'rw'];
+    }
+    case 'compaction': return [`After ${e.afterTurn}`, `Compacted (${esc(e.trigger ?? 'unknown')})${e.preTokens != null ? `: context ${kTokens(e.preTokens)} → ${kTokens(e.postTokens ?? 0)} tokens` : ''}`];
+    case 'forks': return [e.afterTurn ? `After ${e.afterTurn}` : 'Before 1', `${plural(e.ids.length, 'fork')} left here: ${e.ids.map((id) => sessLink(id)).join(', ')}`];
+    case 'push': return [`Turn ${e.turn}`, `Pushed${e.commits ? ` (${plural(e.commits, 'commit')})` : ''}: ${q(e.prompt, 60)}`];
+    case 'continued': return [`After ${e.afterTurn}`, `Continued in a new session: ${sessLink(e.id)}`];
+    default: return ['Ended', !s.turnCount ? (s.parent ? 'No turns after forking' : 'No turns') : e.question && e.tail ? `<span class="qq">Left on a question: ${q(`…${e.tail.trimStart()}`, 120)}</span>` : e.reply ? `Claude: ${q(e.reply, 120)}` : 'No reply text'];
+  }
+}
+
+function wholePanel(s, d, fam) {
   const p = s.parent;
-  const tags = [
-    !p ? '<span class="tag t-root">root</span>' : '',
-    p?.kind === 'fork' && p.redo ? '<span class="tag t-likely">↻ likely redo</span>' : '',
-    p?.kind === 'fork' && !p.redo ? '<span class="tag t-plain">fork</span>' : '',
-    p?.kind === 'continuation' ? '<span class="tag t-plain">continuation</span>' : '',
-    p?.missing ? '<span class="tag t-plain">parent not on disk</span>' : '',
-    s.totals.rewinds ? `<span class="tag t-sure">↺ ${plural(s.totals.rewinds, 'rewind')}</span>` : '',
-    s.last.endsOnQuestion ? '<span class="tag t-q">left on a question</span>' : '',
-  ].join('');
-  const parent = p && !p.missing ? state.byId.get(p.id) : null;
-  const fromTxt = !p ? '–' : p.missing ? `${short(p.id)} (not on disk)` : `${label(parent)} · after turn ${p.afterTurn}`;
+  const what = !p ? 'session' : p.kind === 'continuation' ? 'continuation' : 'fork';
+  const forks = (fam.kids.get(s.id) ?? []).filter((c) => c.parent.kind !== 'continuation').sort((a, b) => (a.parent.afterTurn ?? 0) - (b.parent.afterTurn ?? 0));
+  const ev = story(fam, (id) => state.details.get(id), s);
+  const warns = state.index.warnings.filter((w) => w.sessionId === s.id);
   const proj = projectOf(s.projectKey);
   const dd = (l, v, cls = '') => `<dt>${l}</dt><dd class="${cls}" title="${esc(v)}">${esc(v)}</dd>`;
-  const cmds = [['Resume', `claude --resume ${s.id}`], ['Fork again', `claude --resume ${s.id} --fork-session`]];
-  const zoomed = state.zoom?.id === s.id;
-  const warns = state.index.warnings.filter((w) => w.sessionId === s.id);
-  // The index caps prompts at 200 characters; the detail, once loaded, has them in full.
-  const d = state.details.get(s.id);
-  const firstPrompt = d?.turns[0]?.prompt ?? capped(s.name.firstPrompt);
-  const lastPrompt = d?.turns[d.turns.length - 1]?.prompt ?? capped(s.last.prompt);
-  const title = s.name.custom ?? s.name.ai ?? firstPrompt ?? label(s);
-  $('detail').innerHTML = `<div class="crumbs one">${crumbs(chain, 'data-pick')}</div>
-    <h2 title="${esc(title)}">${esc(title)}</h2>
-    <div class="tagrow">${tags || '<span class="meta">No flags</span>'}</div>
-    <div class="zrow">${zoomed ? '<button class="btn" data-zout>← Zoom out to the timeline</button>' : '<button class="btn pri" data-zin>Zoom into turns →</button>'}</div>
-    <div class="pl">${p ? 'First prompt after the fork' : 'First prompt'}</div><p class="pbox">${esc(firstPrompt ?? 'No prompts yet')}</p>
-    <div class="pl">Last prompt</div><p class="pbox">${esc(lastPrompt ?? 'No prompts yet')}</p>
-    <dl>${dd('Id', s.id, 'mono')}${dd('Project', proj?.cwd ?? s.projectKey)}${dd('Branch', s.branches.join(' → ') || '–', 'mono')}
-    ${dd('Started', fmtT(s.start))}${dd('Last active', fmtT(s.end))}${dd('Turns', `${s.turnCount}${p ? ' after the split' : ''}`)}
-    ${dd('Forked from', fromTxt)}${dd('Forks off it', kids.length ? kids.map((c) => short(c.id)).join(', ') : 'none')}</dl>
-    <div class="meta">Run in ${esc(s.cwds[0] ?? proj?.cwd ?? 'the project folder')}:</div>
-    ${cmds.map(([l, c]) => `<div class="meta cmdl">${l}</div><div class="cmd"><code>${esc(c)}</code><button class="btn" data-copy="${esc(c)}">Copy</button></div>`).join('')}
+  const outcome = (c) => [plural(c.turnCount, 'turn'), plural(c.totals.commits, 'commit'), c.last.endsOnQuestion && 'left on a question'].filter(Boolean).join(', ');
+  return `<div class="kicker">Whole ${what} · ${plural(s.turnCount, 'turn')}${s.start ? ` · ${esc(span(s.start, s.end))}` : ''}</div>
+    <h2 title="${esc(label(s))}">${esc(s.name.custom ?? s.name.ai ?? d.turns[0]?.prompt ?? label(s))}</h2>
+    ${state.zoom?.id === s.id ? '<div class="zrow"><button class="btn" data-zout>← Zoom out to the timeline</button></div>' : zoomBtn('Zoom into turns →')}
+    <h3>How it went</h3><ol class="story">${ev.map((e) => { const [n, txt, c = ''] = storyRow(e, s); return `<li class="${c}"><span class="n">${n}</span><span class="p">${txt}</span></li>`; }).join('')}</ol>
+    ${forks.length ? `<h3>Forks off it (${forks.length})</h3><ul class="flist">${forks.map((c) => `<li>${sessLink(c.id)}${c.parent.redo ? ' <span class="tag t-likely">↻ likely redo</span>' : ''} <span class="meta">${c.parent.afterTurn ? `after turn ${c.parent.afterTurn}` : 'before turn 1'} · ${esc(outcome(c))}</span></li>`).join('')}</ul>` : ''}
+    <h3>Files changed (${s.totals.files})</h3>${fileRows(d.turns, 4)}
+    <h3>Pick it up</h3><div class="kicker">Run in ${esc(s.cwds[0] ?? proj?.cwd ?? 'the project folder')}:</div>${cmds(s)}
+    <dl>${dd('Id', s.id, 'mono')}${dd('Project', proj?.cwd ?? s.projectKey)}${dd('Branch', s.branches.join(' → ') || '–', 'mono')}</dl>
     ${warns.length ? `<p class="dwarn">${plural(warns.length, 'format warning')} in this session: ${warns.map((w) => esc(`${w.code} (${w.detail})`)).join(', ')}</p>` : ''}`;
 }
 
@@ -533,22 +658,31 @@ async function render() {
   if ($('warnings').open) renderWarnings();
 }
 
+// A session picked from the rail or a link: the whole session (D41).
 function pick(id) {
   if (!state.byId.has(id)) return;
   state.zoom = null;
-  state.sel = { id };
+  state.sel = { id, at: 'whole' };
   return render().then(() => remember());
 }
 
-async function zoomTo(id, el) {
+// Zooms into a session's turns. at: the card it came from (its first turn, or 'end'), so the list opens
+// there (D29); otherwise at the top.
+async function zoomTo(id, el, at) {
   const s = state.byId.get(id);
   if (!s) return;
   const go = async () => {
-    state.sel = { id };
+    state.sel = { id, at: at ?? (state.sel?.id === id ? state.sel.at : 'whole') };
     await loadDetails(famOf(id));
     state.zoom = { id, cmp: null };
     state.ancOpen = false;
     await render();
+    const list = document.querySelector('.zlist');
+    if (list && at === 'end') list.scrollTop = list.scrollHeight;
+    else if (list && typeof at === 'number') {
+      const row = document.getElementById(`t-${at}`);
+      if (row) list.scrollTop = Math.max(0, row.offsetTop - 60);
+    }
     remember();
     const v = document.querySelector('.zv');
     if (v && !reducedMotion()) v.classList.add('zin');
@@ -572,7 +706,8 @@ function zoomOut() {
   const go = async () => {
     state.zoom = null;
     await render();
-    const card = document.querySelector(`.seg[data-sel="${CSS.escape(z.id)}"]`);
+    const sel = state.sel?.id === z.id && state.sel.at !== 'whole' ? `[data-from="${CSS.escape(String(state.sel.at))}"]` : '';
+    const card = document.querySelector(`.seg[data-sel="${CSS.escape(z.id)}"]${sel}`) ?? document.querySelector(`.seg[data-sel="${CSS.escape(z.id)}"]`);
     const lin = document.querySelector('.lin');
     const w = document.querySelector('.lin .zin-wrap');
     if (card && lin) {
@@ -589,22 +724,43 @@ function zoomOut() {
   if (v && !reducedMotion()) { v.classList.remove('zin'); v.classList.add('zaway'); setTimeout(go, 200); } else go();
 }
 
-function selectCard(el) {
-  const changed = state.sel?.id !== el.dataset.sel;
-  state.sel = { id: el.dataset.sel };
-  if (changed) remember();
+// A card's selection: its first turn, or 'end' for an outcome card.
+const atOf = (el) => (el.dataset.from === 'end' ? 'end' : Number(el.dataset.from));
+
+// Selects a card, or (whole) the whole session. A new session is a history step; another card of the
+// same session updates the current step (D41).
+function select(id, at) {
+  const changed = state.sel?.id !== id;
+  state.sel = { id, at };
+  remember(!changed);
   renderHeader();
   renderRail();
   renderDetail();
-  markLineage('on', state.sel.id);
+  markSelection();
 }
 
-// Marks every card and connector on a session's path with cls, and only those; null clears it.
-function markLineage(cls, id) {
-  const line = id ? lineage(famOf(id), id) : new Map();
-  document.querySelectorAll('.lin .seg, .lin .ln').forEach((n) => {
-    n.classList.toggle(cls, inLineage(line, n.dataset.sel ?? n.dataset.s, n.dataset.from === 'end' ? 'end' : Number(n.dataset.from)));
+// Outlines show the selection; connectors show its trail (D40). Lit connectors move to the end of
+// their layer, so they draw over the others where lines meet.
+function markSelection() {
+  const sel = state.sel;
+  const line = sel ? trail(famOf(sel.id), sel) : new Map();
+  document.querySelectorAll('.lin .seg').forEach((n) => n.classList.toggle('on', isSelected(sel, n.dataset.sel, n.dataset.from)));
+  document.querySelectorAll('.lin [data-whole]').forEach((n) => n.classList.toggle('on', sel?.at === 'whole' && sel.id === n.dataset.whole));
+  const lit = [];
+  document.querySelectorAll('.lin .ln').forEach((n) => {
+    const on = inLineage(line, n.dataset.s, atOf(n));
+    n.classList.toggle('on', on);
+    if (on) lit.push(n);
   });
+  lit.forEach((n) => n.parentNode.append(n));
+}
+
+// A preview on hover or focus: the trail in the connectors and, for a whole session (a pill), its
+// cards outlined (D40, D41). null clears it.
+function preview(sel) {
+  const line = sel ? trail(famOf(sel.id), sel) : new Map();
+  document.querySelectorAll('.lin .ln').forEach((n) => n.classList.toggle('hl', inLineage(line, n.dataset.s, atOf(n))));
+  document.querySelectorAll('.lin .seg').forEach((n) => n.classList.toggle('hl', sel?.at === 'whole' && n.dataset.sel === sel.id));
 }
 
 // ---------- events ----------
@@ -612,8 +768,9 @@ function markLineage(cls, id) {
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.pop')) toggleMenu(false);
   if (state.mapHelp && !e.target.closest('.mlegend, [data-maphelp]')) { state.mapHelp = false; drawMinimap(); }
-  const t = e.target.closest('[data-foff],[data-fclear],[data-scale],[data-maphelp],[data-quiet],#fbtn,[data-pick],[data-sel],[data-zoom],[data-zin],[data-zout],[data-anc],[data-cmpf],[data-cmpr],[data-cmpx],[data-copy],[data-wclose],#warnbtn');
+  const t = e.target.closest('[data-foff],[data-fclear],[data-scale],[data-maphelp],[data-quiet],#fbtn,[data-pick],[data-whole],[data-sel],[data-zoom],[data-zin],[data-zout],[data-anc],[data-cmpf],[data-cmpr],[data-cmpx],[data-copy],[data-wclose],#warnbtn');
   if (!t) return;
+  if (t.tagName === 'A') e.preventDefault();
   const ds = t.dataset;
   if (ds.scale !== undefined) {
     const step = Number(ds.scale);
@@ -635,13 +792,15 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (ds.cmpx !== undefined) { backToTurns(); return; }
-  if (ds.sel) { selectCard(t); return; }
+  if (ds.whole) { select(ds.whole, 'whole'); return; }
+  if (ds.sel) { select(ds.sel, atOf(t)); return; }
   if (ds.zin !== undefined) {
-    const { id } = state.sel;
-    zoomTo(id, document.querySelector(`.seg[data-sel="${CSS.escape(id)}"]`));
+    const { id, at } = state.sel;
+    const card = at === 'whole' ? null : document.querySelector(`.seg[data-sel="${CSS.escape(id)}"][data-from="${CSS.escape(String(at))}"]`);
+    zoomTo(id, card ?? document.querySelector(`.seg[data-sel="${CSS.escape(id)}"]`), at === 'whole' ? undefined : at);
     return;
   }
-  if (ds.zoom) { state.sel = { id: ds.zoom }; state.zoom = null; zoomTo(ds.zoom, null); return; }
+  if (ds.zoom) { state.sel = { id: ds.zoom, at: 'whole' }; state.zoom = null; zoomTo(ds.zoom, null); return; }
   if (ds.zout !== undefined) { zoomOut(); return; }
   if (ds.anc !== undefined) {
     state.ancOpen = !state.ancOpen;
@@ -698,18 +857,19 @@ document.addEventListener('keydown', (e) => {
     if (state.zoom.cmp) backToTurns(); else zoomOut();
     return;
   }
+  const activate = e.key === 'Enter' || e.key === ' ' || e.code === 'Space';
   const card = e.target.closest?.('[data-sel]');
-  if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectCard(card); }
+  if (card && activate) { e.preventDefault(); select(card.dataset.sel, atOf(card)); }
   const lane = e.target.closest?.('.mhit[data-zoom]');
-  if (lane && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); zoomTo(lane.dataset.zoom, null); }
+  if (lane && activate) { e.preventDefault(); zoomTo(lane.dataset.zoom, null); }
 });
 
-// Hovering or focusing a card previews its path; leaving clears it.
+// Hovering or focusing a card previews its trail; a pill previews its whole session. Leaving clears it.
 for (const [type, on] of [['mouseover', true], ['focusin', true], ['mouseout', false], ['focusout', false]]) {
   document.addEventListener(type, (e) => {
-    const card = e.target.closest?.('.lin .seg');
-    if (!card || (!on && card.contains(e.relatedTarget))) return;
-    markLineage('hl', on ? card.dataset.sel : null);
+    const el = e.target.closest?.('.lin .seg, .lin [data-whole]');
+    if (!el || (!on && el.contains(e.relatedTarget))) return;
+    preview(!on ? null : el.dataset.whole ? { id: el.dataset.whole, at: 'whole' } : { id: el.dataset.sel, at: atOf(el) });
   });
 }
 
@@ -725,6 +885,7 @@ function setScale(next, at) {
   state.scale = r.scale;
   sizer.style.width = `${sizer.dataset.w * r.scale}px`;
   sizer.style.height = `${sizer.dataset.h * r.scale}px`;
+  sizer.style.setProperty('--sc', r.scale);
   sizer.firstElementChild.style.transform = `scale(${r.scale})`;
   lin.scrollLeft = r.left;
   lin.scrollTop = r.top;
@@ -1030,7 +1191,7 @@ new ResizeObserver(() => {
 // Each view step (the selected session, zoomed into its turns, a comparison) is a browser history
 // entry, so Back and Forward (keys, mouse buttons) step through them. Each entry also keeps where its
 // view was scrolled. Scale, pan and rail filters aren't steps.
-const snapshot = () => ({ id: state.sel?.id ?? null, zoom: state.zoom && { id: state.zoom.id, cmp: state.zoom.cmp }, anc: state.ancOpen });
+const snapshot = () => ({ id: state.sel?.id ?? null, at: state.sel?.at ?? 'whole', zoom: state.zoom && { id: state.zoom.id, cmp: state.zoom.cmp }, anc: state.ancOpen });
 // The scrolling element of the current view: the turn list, a comparison, or the canvas.
 const turnsEl = () => document.querySelector('.zlist') ?? document.querySelector('.zv');
 const viewEl = () => turnsEl() ?? document.querySelector('.lin');
@@ -1072,7 +1233,7 @@ window.addEventListener('popstate', async (e) => {
   const snap = e.state;
   if (!snap?.id || !state.byId.has(snap.id)) return;
   clearTimeout(scrollSave);
-  state.sel = { id: snap.id };
+  state.sel = { id: snap.id, at: snap.at ?? 'whole' };
   state.zoom = snap.zoom && state.byId.has(snap.zoom.id) ? { ...snap.zoom } : null;
   state.ancOpen = Boolean(snap.anc);
   await render();
@@ -1082,7 +1243,7 @@ window.addEventListener('popstate', async (e) => {
 
 document.addEventListener('dblclick', (e) => {
   const card = e.target.closest?.('.lin .seg');
-  if (card && !state.zoom) zoomTo(card.dataset.sel, card);
+  if (card && !state.zoom) zoomTo(card.dataset.sel, card, atOf(card));
 });
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });

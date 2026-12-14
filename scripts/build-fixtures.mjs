@@ -528,6 +528,15 @@ const CASES = {
       .reply({ text: question, tokens: 10 });
   },
 
+  // Claude's final message is long and multi-line; an earlier text message in the same turn doesn't count.
+  'long-reply'(fx) {
+    const para = (i) => `Paragraph ${i}: ${'the retry queue now keeps per-merchant ordering. '.repeat(3).trim()}`;
+    fx.session('lr-main')
+      .prompt('Summarise what changed in the retry queue')
+      .reply({ text: 'Reading the diff first.', tokens: 10 })
+      .reply({ text: Array.from({ length: 40 }, (_, i) => para(i)).join('\n\n'), tokens: 900 });
+  },
+
   continuation(fx) {
     // Full copy.
     const src = fx.session('ct-src');
