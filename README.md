@@ -8,7 +8,7 @@ See where your Claude Code sessions went: where they forked, rewound and compact
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/timeline-dark.png">
-  <img alt="hindsight showing a session that forked twice after its second turn: one fork tries a different approach, the other redoes turn 3 with an edited prompt. The detail panel shows the selected fork." src="docs/images/timeline-light.png">
+  <img alt="hindsight showing a session that forked twice after its second turn: one fork tries a different approach, the other redoes turn 3 with an edited prompt. The panel beside it tells the selected fork's whole story: how it split, how it ended, the files it changed and the commands to resume it." src="docs/images/timeline-light.png">
 </picture>
 
 Claude Code lets you fork a conversation (`/branch`, `--fork-session`) and rewind one (`/rewind`, Esc Esc).
@@ -18,7 +18,7 @@ column, each fork leaves at the turn where it split and runs down its own, and y
 session to read every turn, see where forks, rewinds and compactions happened, and compare a redo
 against the original.
 
-**Status: early development** (0.2.0). Expect rough edges; [issues](https://github.com/J-HernandezInzunza/hindsight/issues) are welcome.
+**Status: early development** (0.3.0). Expect rough edges; [issues](https://github.com/J-HernandezInzunza/hindsight/issues) are welcome.
 
 ## Install
 
@@ -51,8 +51,10 @@ rewinds and compactions. The server stops on its own 15 minutes
 after you close the page, and after 12 hours in any case; run the command again to reopen it.
 Claude Code prints the server's process id if you want to stop it sooner.
 
-Zoom into any session to read it turn by turn. The minimap beside the turns shows where you are in
-the family: the path back to the start in coral, the turns on screen, and where each fork split off.
+Click a card to read it in full in the panel beside the map, or click Session start or a fork's pill
+for that session's whole story. Double-click to zoom into the session and read it turn by turn. The
+minimap beside the turns shows where you are in the family: the path back to the start in coral, the
+turns on screen, and where each fork split off.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/turns-dark.png">

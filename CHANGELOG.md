@@ -5,16 +5,30 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
+The map and the panel are rebuilt: the map shows how each session started and where it ended, and the
+panel reads whatever you click.
+
 ### Added
 
-- A first-prompt card at the top of each session's column, and the last exchange on the outcome
-  card: your last prompt and the start of Claude's reply (coral when Claude asked a question).
+- A first-prompt card at the top of each session's column, and the last exchange on the outcome card:
+  your last prompt and the start of Claude's reply (coral when Claude asked a question).
 - The panel follows the card you click: the full first prompt; a turns card's prompts, with rewound
   prompts struck through where they were discarded, compactions with context tokens, and files
-  changed; or the last exchange in full with the resume commands. A fork's first card shows how it
-  split from its parent and the other forks at that split.
+  changed; or the last exchange in full. A fork's first card shows how it split from its parent and the
+  other forks at that split.
 - Click Session start, a fork's pill or a rail row to see the whole session as a story: rewinds,
   compactions, forks left, pushes and how it ended.
+- The turn view's header says what the session is (fork, likely redo or continuation, and after which
+  turn) and counts its forks, rewinds and compactions; on the right, its turns, span and how it ended.
+- Hovering any row of the turn view shows its spot on the minimap: turns, forks, rewinds,
+  compactions, the continuation, and the session's start and end.
+- A session that ended on Claude's question ends on a coral "?" in the turn view and on the minimap.
+- Resume and Fork again also come in a form that starts from where the session ended: its folder, or,
+  for a session in a Claude worktree, `claude --worktree <name> --resume <id>` from the main checkout.
+- The view teaches its shortcuts: the first few times you click a card, a tip says double-click opens
+  the session's turns and Esc comes back, and the panel's Zoom buttons show their shortcuts.
 - A dot grid on the map that moves as you drag and scale.
 - `last.reply` in the index and `lastReply` in session detail (data contract, still version 1).
 
@@ -22,27 +36,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - Forks carry a "Fork" or "↻ Redo fork" pill on their first card instead of a line of text.
 - Clicking a card outlines only that card; the connectors show its path back to the start.
+- Cards at the same depth line up in rows across columns.
 - Double-clicking a card opens the turn view at that card's turns; double-clicking Session start or a
-  fork's pill opens it at the top. The session's column grows into the turn view, and shrinks back on
+  fork's pill opens it at the top. The session's column grows into the turn view and shrinks back on
   the way out, instead of a fade.
-- The minimap's on-screen band includes the session's start and end when they're on screen.
-- Hovering any row of the turn view shows its spot on the minimap: turns, forks, rewinds, compactions,
-  the continuation, and the session's start and end.
-- The view teaches its shortcuts: the first few times you click a card, a tip says double-click opens
-  the session's turns and Esc comes back (until you've used them), and the panel's Zoom buttons show
-  their shortcuts.
 - A session with no name of its own is called by its branch (when that isn't main, master, trunk,
   develop or dev), else "Untitled" with when it started, instead of its first prompt; a fork with no
   name is still called by its first prompt, which is what it tried. Search still finds sessions by
   their first prompt.
-- A session that ended on Claude's question ends on a coral "?" in the turn view and on the minimap.
+- The minimap's on-screen band includes the session's start and end when they're on screen.
 - The turn view's line starts at Session start and stops at the session's end, or where it continued
   in a new session.
-- Resume and Fork again also come in a form that starts from where the session ended: its folder, or
-  for a session in a Claude worktree, `claude --worktree <name> --resume <id>` from the main checkout.
-- The turn view's header says what the session is (fork, likely redo or continuation, and after which
-  turn), counts its forks, rewinds and compactions, and on the right shows its turns, span and how it
-  ended (left on a question, last active), instead of a line of counts that printed zeros.
 
 ### Fixed
 
@@ -109,6 +113,7 @@ First release.
 - Windows paths: edited files inside the working directory are shown relative to it.
 - Requires Node 24 or later, with a clear message on older Node.
 
-[Unreleased]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/J-HernandezInzunza/hindsight/releases/tag/v0.1.0
