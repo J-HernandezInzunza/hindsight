@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Under the Forks and Redo forks filters, a fork's parent session is no longer dimmed in the session
+  list. It can't be a fork itself, so dimming it said nothing; other filters still dim what didn't match.
+
 ## [0.3.0] - 2026-12-14
 
 The map and the panel are rebuilt: the map shows how each session started and where it ended, and the
