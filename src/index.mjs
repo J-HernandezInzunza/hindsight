@@ -223,6 +223,7 @@ export function createExtractor({ configDir, now = () => new Date() }) {
         reply: t.reply === null ? null : t.reply.slice(0, TURN_REPLY_CAP),
         replyTruncated: t.reply !== null && t.reply.length > TURN_REPLY_CAP,
         context: t.context,
+        contextByCall: t.contextByCall,
         toolCalls: t.toolCalls,
       })),
       rewinds: s.a.rewinds.map((r) => ({

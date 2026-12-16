@@ -183,21 +183,27 @@ export function turnList(detail, from, to) {
   return rows;
 }
 
-// The Context section's strip (D61): a bar per own turn with how full the context was at its end, the
-// fullest marked, compactions as positions between bars (after the n-th bar), and the context at the end
-// (the last turn that recorded one). null when no turn recorded any.
+// The Context section's strip (D61, D64). A long session gets a bar per turn (how full the context was at
+// its last call); a short one (SHORT_SESSION turns or fewer) a bar per call, one sequence (the hover readout
+// names each bar's turn). Each bar carries the size before it (prev: the last known), for the readout. The fullest is marked; compactions are positions between bars (after the n-th); start
+// and end are the first and last known sizes. null when no turn recorded any.
+export const SHORT_SESSION = 5;
 export function contextStrip(turns, compactions) {
-  const known = turns.filter((t) => t.context);
-  if (!known.length) return null;
-  const peak = Math.max(...known.map((t) => t.context));
-  let marked = false;
-  const bars = turns.map((t) => {
-    const top = !marked && t.context === peak;
-    if (top) marked = true;
-    return { turn: t.turn, context: t.context, peak: top };
-  });
-  const at = compactions.map((c) => turns.filter((t) => t.turn <= c.afterTurn).length).filter((n) => n > 0 && n < turns.length);
-  return { bars, compactions: at, peak, end: known.at(-1).context };
+  if (!turns.some((t) => t.context)) return null;
+  const perCall = turns.length <= SHORT_SESSION && turns.some((t) => t.contextByCall?.length);
+  const bars = [];
+  for (const t of turns) {
+    if (!perCall) { bars.push({ turn: t.turn, call: null, calls: null, context: t.context, prev: null, peak: false }); continue; }
+    const cs = t.contextByCall ?? [];
+    cs.forEach((c, i) => bars.push({ turn: t.turn, call: i + 1, calls: cs.length, context: c, prev: null, peak: false }));
+  }
+  let last = null;
+  for (const b of bars) { b.prev = last; if (b.context) last = b.context; }
+  const known = bars.filter((b) => b.context);
+  const peak = Math.max(...known.map((b) => b.context));
+  known.find((b) => b.context === peak).peak = true;
+  const at = compactions.map((c) => bars.filter((b) => b.turn <= c.afterTurn).length).filter((n) => n > 0 && n < bars.length);
+  return { perCall, bars, compactions: at, peak, start: known[0].context, end: known.at(-1).context };
 }
 
 // A list longer than cap keeps its first cap - 1 entries and its last (how it ended), and folds the ones

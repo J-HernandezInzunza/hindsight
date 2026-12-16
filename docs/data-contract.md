@@ -66,6 +66,7 @@ There are two payloads, so the first load stays fast: a light **index** of every
       "reply": "…|null",                // Claude's final text message in this turn
       "replyTruncated": false,
       "context": 168000,                // how full the context was at the turn's last call; null if none
+      "contextByCall": [151000, 168000], // the same at each of the turn's calls, in order
       "toolCalls": 7
     }
   ],
@@ -122,6 +123,8 @@ There are two payloads, so the first load stays fast: a light **index** of every
 - `commits` and `pushes` count matching tool calls, not turns that contain one.
 - A turn's `context` is how full the context was for its last call to Claude: the call's input, cache
   read and cache creation tokens added up. `null` when the turn made no call (interrupted before any).
+  `contextByCall` lists the same for each of the turn's calls, in order (one entry per call, even when
+  its message spans several lines); `context` is its last entry.
 - A turn's `created` lists the files it created (Write reported it as new). Writing over a file or
   editing it doesn't count as creating it.
 - A turn's `toolCalls` counts the tool calls Claude made in it. A subagent's own calls don't count, so

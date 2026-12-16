@@ -734,18 +734,74 @@ function filesSection(turns, cap, count) {
   return fold('files', `Files changed${count != null ? ` (${count})` : ''}`, [made && `${made} new`, fl.length - made && `${fl.length - made} edited`, out && `${out} outside this folder`].filter(Boolean).join(' · '), fileRows(turns, cap));
 }
 
-// Context (D61): how full the context was at each turn, as a strip of bars, the fullest darker and
-// compactions as coral ticks, with the peak and the end labelled. Open or folded, as last left.
-function contextSection(d) {
+// Context (D61, D64): how full the context was, as a strip of bars from zero: a bar per turn, or per call
+// for a short session (one even sequence); the fullest darker, compactions as coral ticks. Under it
+// the fullest and the end, which hovering a bar swaps for that bar's size and its change; then where the
+// session started and how much it added. Open or folded, as last left.
+const strips = new Map(); // session id -> its strip, for the hover readout
+function contextSection(s, d) {
   const st = contextStrip(d.turns, d.compactions);
   if (!st) return '';
-  const W = 300, H = 34, n = st.bars.length, w = W / n, gap = n > 60 ? 0.5 : 1.5;
-  const bars = st.bars.map((b, i) => (b.context ? `<rect class="${b.peak ? 'peak' : 'b'}" x="${(i * w).toFixed(1)}" y="${(H - (b.context / st.peak) * H).toFixed(1)}" width="${Math.max(1, w - gap).toFixed(1)}" height="${((b.context / st.peak) * H).toFixed(1)}" rx="1"><title>Turn ${b.turn} · ${kTokens(b.context)} of context</title></rect>` : '')).join('');
-  const ticks = st.compactions.map((k) => { const x = (k * w - gap / 2).toFixed(1); return `<line class="cp" x1="${x}" x2="${x}" y1="0" y2="${H}"/>`; }).join(''); // in the gap after bar k
+  strips.set(d.id, st);
+  const W = 300, H = 34, n = st.bars.length, w = W / n, gap = n > 60 ? 0.5 : n > 20 ? 1 : 1.5;
+  const x = (i) => i * w;
+  const bars = st.bars.map((b, i) => (b.context ? `<rect class="${b.peak ? 'peak' : 'b'}" data-i="${i}" data-t="${b.turn}" x="${x(i).toFixed(2)}" y="${(H - (b.context / st.peak) * H).toFixed(2)}" width="${Math.max(0.6, w - gap).toFixed(2)}" height="${((b.context / st.peak) * H).toFixed(2)}" rx="1"/>` : '')).join('');
+  const lines = st.compactions.map((k) => { const at = (x(k) - gap / 2).toFixed(2); return `<line class="cp" x1="${at}" x2="${at}" y1="0" y2="${H}"/>`; }).join(''); // in the gap before bar k
   const cps = st.compactions.length ? ` · compacted ${st.compactions.length}×` : '';
-  return fold('context', 'Context', `peak ${kTokens(st.peak)} · ends at ${kTokens(st.end)}${cps}`, `<svg class="cstrip" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Context per turn: peaked at ${kTokens(st.peak)}, ended at ${kTokens(st.end)}${cps}">${bars}${ticks}</svg>
-    <div class="clbl"><span>Fullest <b>${kTokens(st.peak)}</b>${cps}</span><span>At the end <b>${kTokens(st.end)}</b></span></div>`);
+  const added = st.end - st.start;
+  return fold('context', 'Context', `peak ${kTokens(st.peak)} · ends at ${kTokens(st.end)}${cps}`, `<svg class="cstrip" data-sid="${esc(d.id)}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Context ${st.perCall ? 'per call' : 'per turn'}: peaked at ${kTokens(st.peak)}, ended at ${kTokens(st.end)}${cps}">${bars}${lines}</svg>
+    <div class="clbl">${stripSummary(st)}</div>
+    <div class="cfrom">Started at <b>${kTokens(st.start)}</b>${s.parent ? ' (from its parent)' : ''} → ended at <b>${kTokens(st.end)}</b> · ${signed(added)}</div>`);
 }
+const stripSummary = (st) => `<span>Fullest <b>${kTokens(st.peak)}</b>${st.compactions.length ? ` · compacted ${st.compactions.length}×` : ''}</span><span>At the end <b>${kTokens(st.end)}</b></span>`;
+const signed = (n) => (n === 0 ? '±0' : `<span class="${n > 0 ? 'up' : 'down'}">${n > 0 ? '+' : '−'}${kTokens(Math.abs(n))}</span>`);
+
+// The readout: hovering a bar swaps the line under the strip for that bar's size and its change from the
+// one before, and colours the bar; leaving the strip puts the summary back.
+document.addEventListener('mouseover', (e) => {
+  const svg = e.target.closest?.('.cstrip[data-sid]');
+  if (!svg) return;
+  const st = strips.get(svg.dataset.sid);
+  const rect = e.target.closest('rect[data-i]');
+  svg.querySelectorAll('rect.hot').forEach((r) => r.classList.remove('hot'));
+  const lbl = svg.nextElementSibling;
+  if (!st || !rect) { if (st) lbl.innerHTML = stripSummary(st); return; }
+  rect.classList.add('hot');
+  const b = st.bars[Number(rect.dataset.i)];
+  const what = b.call ? `Turn ${b.turn} · call ${b.call} of ${b.calls}` : `Turn ${b.turn}`;
+  const from = b.call && b.call > 1 ? 'the call before' : 'the turn before';
+  lbl.innerHTML = `<span><b>${what}</b> · ${kTokens(b.context)}</span><span>${b.prev ? `${signed(b.context - b.prev)} from ${from}` : 'the first call'}</span>`;
+});
+// Clicking a bar goes to its turn (D65): in that session's turn view, the list scrolls it near the top and
+// its card flashes; elsewhere, the session opens zoomed in at that turn.
+document.addEventListener('click', (e) => {
+  const bar = e.target.closest?.('.cstrip[data-sid] rect[data-t]');
+  if (!bar) return;
+  const id = bar.closest('.cstrip').dataset.sid;
+  const turn = Number(bar.dataset.t);
+  if (state.zoom?.id !== id || state.zoom.cmp) { zoomTo(id, turn).then(() => flashTurn(turn)); return; }
+  const list = turnsEl();
+  const row = document.getElementById(`t-${turn}`);
+  if (!list || !row) return;
+  list.scrollTo({ top: Math.max(0, row.offsetTop - 60), behavior: reducedMotion() ? 'auto' : 'smooth' });
+  flashTurn(turn);
+});
+function flashTurn(turn) {
+  const tb = document.querySelector(`#t-${turn} > .tb`);
+  if (!tb) return;
+  tb.classList.remove('flash');
+  void tb.offsetWidth; // restart the animation when the same turn is clicked again
+  tb.classList.add('flash');
+  setTimeout(() => tb.classList.remove('flash'), 1400);
+}
+
+document.addEventListener('mouseout', (e) => {
+  const svg = e.target.closest?.('.cstrip[data-sid]');
+  if (!svg || svg.contains(e.relatedTarget)) return;
+  svg.querySelectorAll('rect.hot').forEach((r) => r.classList.remove('hot'));
+  const st = strips.get(svg.dataset.sid);
+  if (st) svg.nextElementSibling.innerHTML = stripSummary(st);
+});
 function storyList(ev, s) {
   const fold = foldMiddle(ev.length, STORY_CAP);
   const li = (e, i) => {
@@ -772,7 +828,7 @@ function wholePanel(s, d, fam) {
   return `${zoomed ? '' : `<div class="kicker">Whole ${what} · ${plural(s.turnCount, 'turn')}${s.totals.outputTokens ? ` · <b class="kb">${kTokens(s.totals.outputTokens)}</b> tokens written` : ''}</div>${s.start ? `<div class="kicker">${esc(span(s.start, s.end))}</div>` : ''}
     <h2 title="${esc(label(s))}">${labelHtml(s)}</h2>`}
     ${zoomed ? '<div class="zrow"><button class="btn" data-zout>← Zoom out to the timeline</button><span class="keyhint"><kbd>Esc</kbd> or your browser\'s Back</span></div>' : zoomBtn('Zoom into turns →')}
-    ${fold('story', 'How it went', storySummary(ev, s), storyList(ev, s))}${contextSection(d)}
+    ${fold('story', 'How it went', storySummary(ev, s), storyList(ev, s))}${contextSection(s, d)}
     ${forks.length ? `<h3>Forks off it (${forks.length})</h3><ul class="flist">${forks.map((c) => `<li>${sessLink(c.id)}${c.parent.redo ? ' <span class="tag t-likely">↻ likely redo</span>' : ''} <span class="meta">${c.parent.afterTurn ? `after turn ${c.parent.afterTurn}` : 'before turn 1'} · ${esc(outcome(c))}</span></li>`).join('')}</ul>` : ''}
     ${filesSection(d.turns, 5, s.totals.files)}
     <h3>Pick it up</h3>${cmds(s)}
@@ -1398,7 +1454,9 @@ document.addEventListener('mouseover', (e) => {
   if (!state.zoom) return;
   // Any timeline row: a turn, a fork, rewind, compaction or continuation marker, or the start or end.
   const row = e.target.closest?.('.zlist [data-turn], .zlist [data-at], .zlist [data-edge]');
-  const next = row ? { s: row.dataset.s, t: Number(row.dataset.at ?? row.dataset.turn ?? 0), edge: row.dataset.edge ?? null } : null;
+  const bar = !row && e.target.closest?.('.cstrip[data-sid] rect[data-t]'); // the Context strip's bar: its turn
+  const next = row ? { s: row.dataset.s, t: Number(row.dataset.at ?? row.dataset.turn ?? 0), edge: row.dataset.edge ?? null }
+    : bar ? { s: bar.closest('.cstrip').dataset.sid, t: Number(bar.dataset.t), edge: null } : null;
   if (JSON.stringify(next) === JSON.stringify(state.mapHover)) return;
   state.mapHover = next;
   redrawMap();

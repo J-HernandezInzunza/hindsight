@@ -174,7 +174,7 @@ test('splitText says where a session came from', () => {
 });
 
 test('a rewind belongs to the segment where the kept turns resume; a compaction to the turn it followed', () => {
-  const t = (turn) => ({ turn, ts: `t${turn}`, prompt: '', truncated: false, outputTokens: 0, commits: 0, pushes: 0, files: [], branchChange: null, reply: null, replyTruncated: false, context: null, toolCalls: 0 });
+  const t = (turn) => ({ turn, ts: `t${turn}`, prompt: '', truncated: false, outputTokens: 0, commits: 0, pushes: 0, files: [], branchChange: null, reply: null, replyTruncated: false, context: null, contextByCall: [], toolCalls: 0 });
   const root = { id: 'r', start: '1', end: '9', parent: null, branches: [], name: {} };
   const fork = { id: 'f', start: '2', end: '3', parent: { id: 'r', kind: 'fork', missing: false, afterTurn: 2, redo: null }, name: {} };
   const fam = families({ sessions: [root, fork] })[0];
@@ -602,16 +602,32 @@ test('M6 turn list: a session with no turns has an empty list', () => {
   assert.deepEqual(turnList(details['fn-a'], 1, 9), []);
 });
 
-test('contextStrip: a bar per own turn, the peak marked, compactions between bars, and the context at the end', () => {
-  const turns = [{ turn: 3, context: 40000 }, { turn: 4, context: 90000 }, { turn: 5, context: null }, { turn: 6, context: 20000 }];
-  assert.deepEqual(contextStrip(turns, [{ afterTurn: 4 }]), {
-    bars: [{ turn: 3, context: 40000, peak: false }, { turn: 4, context: 90000, peak: true }, { turn: 5, context: null, peak: false }, { turn: 6, context: 20000, peak: false }],
-    compactions: [2], // after the 2nd bar
-    peak: 90000,
-    end: 20000,
-  });
-  assert.equal(contextStrip([{ turn: 1, context: null }], []), null); // nothing recorded
-  assert.equal(contextStrip([{ turn: 1, context: 5 }, { turn: 2, context: null }], []).end, 5); // last known
+test('contextStrip: a long session gets a bar per turn, with the change from the turn before', () => {
+  const turns = [3, 4, 5, 6, 7, 8].map((turn, i) => ({ turn, context: [40000, 90000, null, 20000, 30000, 35000][i], contextByCall: [] }));
+  const st = contextStrip(turns, [{ afterTurn: 4 }]);
+  assert.equal(st.perCall, false);
+  assert.deepEqual(st.bars.slice(0, 4), [
+    { turn: 3, call: null, calls: null, context: 40000, prev: null, peak: false },
+    { turn: 4, call: null, calls: null, context: 90000, prev: 40000, peak: true },
+    { turn: 5, call: null, calls: null, context: null, prev: 90000, peak: false },
+    { turn: 6, call: null, calls: null, context: 20000, prev: 90000, peak: false },
+  ]);
+  assert.deepEqual([st.compactions, st.peak, st.start, st.end], [[2], 90000, 40000, 35000]);
+  assert.equal(contextStrip([{ turn: 1, context: null, contextByCall: [] }], []), null); // nothing recorded
+});
+
+test('contextStrip: a short session (5 turns or fewer) gets a bar per call, one sequence, and where it started', () => {
+  const turns = [{ turn: 21, context: 604000, contextByCall: [600000, 604000] }, { turn: 22, context: 610000, contextByCall: [607000, 610000] }];
+  const st = contextStrip(turns, []);
+  assert.equal(st.perCall, true);
+  assert.deepEqual(st.bars, [
+    { turn: 21, call: 1, calls: 2, context: 600000, prev: null, peak: false },
+    { turn: 21, call: 2, calls: 2, context: 604000, prev: 600000, peak: false },
+    { turn: 22, call: 1, calls: 2, context: 607000, prev: 604000, peak: false },
+    { turn: 22, call: 2, calls: 2, context: 610000, prev: 607000, peak: true },
+  ]);
+  assert.deepEqual([st.start, st.end, st.peak], [600000, 610000, 610000]);
+  assert.equal('turnStarts' in st, false); // turns aren't marked on the strip; the hover readout names them
 });
 
 test('foldMiddle: a long list keeps its first cap - 1 entries and its last, and folds the ones between', () => {
