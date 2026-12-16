@@ -63,6 +63,7 @@ There are two payloads, so the first load stays fast: a light **index** of every
       "files": ["src/server.js"],
       "branchChange": "feature-x|null",
       "reply": "…|null",                // Claude's final text message in this turn
+      "replyTruncated": false,
       "toolCalls": 7
     }
   ],
@@ -134,9 +135,9 @@ There are two payloads, so the first load stays fast: a light **index** of every
 - `last.reply` is the start of Claude's final text message in the session's own turns, collapsed to
   one line and capped at 200 characters; `lastReply` in session detail is the same message capped at
   4,000. Both are `null` when the session has no turns of its own or Claude wrote no text in them.
-- A turn's `reply` is Claude's final text message in that turn, capped at 600 characters with its
-  line breaks kept; `null` when Claude wrote no text in the turn (interrupted, or it ended on a tool
-  call).
+- A turn's `reply` is Claude's final text message in that turn, capped at 4,000 characters with its
+  line breaks kept, and `replyTruncated` is true when it was cut; `reply` is `null` when Claude wrote
+  no text in the turn (interrupted, or it ended on a tool call).
 - `last.assistantTail` is the last 160 characters of Claude's final message, only when
   `endsOnQuestion` is true; otherwise `null`.
 - Text is data. Views render it with `textContent` or escaping, never as HTML.

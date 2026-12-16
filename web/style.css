@@ -306,7 +306,6 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .turn.endrow.ask .tn { background: var(--coral); border-color: var(--coral); color: light-dark(#fff, #1d0b07); font-size: 14px; font-weight: 800; }
 .turn.startrow .tn { font-size: 10px; }
 .turn.startrow .tb { padding-top: 9px; }
-.turn .q { color: var(--coral); font-size: 14px; }
 /* Speech bubbles (D51, D54): your prompt ("You", on the page colour, up to 10 lines) and Claude's reply
    (on the panel colour, 2 lines), each pointing up-left. Longer text is cut at exactly that many lines,
    with no dots of its own, and a coral "See more" button on its own line below (D55). A bubble with more
@@ -326,6 +325,12 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .reply .who { color: var(--green); }
 .reply.ask { --bub: color-mix(in srgb, var(--coral) 9%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--coral) 35%, transparent); }
 .reply.ask .who { color: var(--coral); }
+.reply .qq, .reply .qend { color: var(--coral); }
+/* A reply left on a question (D57): cut, its question repeats under the start, past a dotted break. */
+.reply .qend { display: block; margin-top: 4px; padding-top: 4px; border-top: 1px dotted color-mix(in srgb, var(--coral) 45%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply .qend[hidden], .bubble.open .qend:not(.keep) { display: none; }
+.bubble .cutline { display: none; margin-top: 4px; font-size: 12px; color: var(--mute); font-style: italic; }
+.bubble.open .cutline { display: block; }
 .reply.none { --bub: var(--bg); box-shadow: none; outline: 1px dashed var(--line); outline-offset: 0; color: var(--mute); font-style: italic; }
 /* Each turn is a card (D56): your prompt, Claude's reply and what changed read as one unit. Hovering a
    turn deepens its card (the turn the minimap marks); hovering a bubble draws its edge in the speaker's

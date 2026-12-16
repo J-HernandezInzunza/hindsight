@@ -9,8 +9,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - The turn view shows Claude's reply under each prompt, two lines at first (click to read the rest),
   and how many tool calls each turn made. A reply that ends the session on a question is tinted coral.
-- Session detail JSON: each turn carries `reply` and `toolCalls` (additive; the contract stays at
-  version 1).
+- Session detail JSON: each turn carries `reply` (up to 4,000 characters), `replyTruncated` and
+  `toolCalls` (additive; the contract stays at version 1).
+- When a session ends on Claude's question, the last reply shows how it started and the question
+  itself, in one bubble; expanded, the whole message in order.
+- Text hindsight cut at 4,000 characters says so on its own line when expanded, instead of ending in
+  "…".
 - Drag on the turn view's minimap to scroll through the turns; the list follows the pointer smoothly.
 - Your prompts in the turn view sit in a "You" bubble, matching Claude's, cut at 10 lines, so long
   prompts no longer fill the screen. A cut bubble shows the rest when you click it or its "See more".

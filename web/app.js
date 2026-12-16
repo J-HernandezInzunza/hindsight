@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, splitInfo, story } from './model.js';
+import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, splitInfo, story } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -352,17 +352,26 @@ function timeline(fam) {
 // ---------- zoom ----------
 
 // Your prompt and Claude's final reply in the turn, as bubbles cut at a few lines; settleBubbles shows a
-// "See more" button on the ones that overflow. Inherited rows carry no reply field, so they show only the
-// prompt. The reply is coral when the session was left on this turn's question.
-const bubble = (cls, who, text) => `<div class="bubble ${cls}"><div class="bt"><span class="who">${who}</span>${text}</div><button class="more" data-more aria-expanded="false" hidden>See more ▾</button></div>`;
-const promptBubble = (t) => bubble('you', 'You', `${esc(t.prompt)}${t.truncated ? '…' : ''}`);
+// "See more" button on the ones that overflow. Text hindsight cut says so on its own line when open
+// (D57). Inherited rows carry no reply field, so they show only the prompt.
+const CUT_LINE = '<span class="cutline">Cut at 4,000 characters; the full text is in the transcript.</span>';
+const bubble = (cls, who, html, { cut = false, extra = '' } = {}) => `<div class="bubble ${cls}"><div class="bt"><span class="who">${who}</span>${html}</div>${cut ? CUT_LINE : ''}${extra}<button class="more" data-more aria-expanded="false" hidden>See more ▾</button></div>`;
+const promptBubble = (t) => bubble('you', 'You', esc(t.prompt), { cut: t.truncated });
+// ask: { tail } when the session was left on this turn's question (D57). The bubble then carries the
+// whole message: its start, and the question in coral; cut, the question repeats under the start
+// (.qend) so both show without expanding.
 function replyBubble(t, ask) {
   if (t.reply === undefined) return '';
   if (t.reply === null) return '<div class="bubble reply none">No reply text</div>';
-  return bubble(`reply${ask ? ' ask' : ''}`, `Claude${ask ? ' asked' : ''}`, `${esc(t.reply)}${t.reply.length >= 600 ? '…' : ''}`);
+  const q = ask && closingQuestion(t.reply, t.replyTruncated, ask.tail);
+  if (!q) return bubble(`reply${ask ? ' ask' : ''}`, `Claude${ask ? ' asked' : ''}`, esc(t.reply), { cut: t.replyTruncated });
+  const html = q.whole ? `${esc(q.body)}<span class="qq">${esc(q.question)}</span>` : esc(q.body);
+  // A reply that is only the question has nothing to repeat it under.
+  const extra = q.whole && !q.body.trim() ? '' : `<span class="qend${q.whole ? '' : ' keep'}">${esc(q.question)}</span>`;
+  return bubble('reply ask', 'Claude asked', html, { cut: t.replyTruncated, extra });
 }
 
-function turnRow(t, cls, maxTok, sid, ask = false) {
+function turnRow(t, cls, maxTok, sid, ask = null) {
   const ch = [
     t.commits ? `<span class="chip c">${plural(t.commits, 'commit')}</span>` : '',
     t.pushes ? `<span class="chip c">${plural(t.pushes, 'push', 'pushes')}</span>` : '',
@@ -455,7 +464,7 @@ function zoomView(fam) {
   for (const t of turns) {
     d.rewinds.forEach((r, j) => { if (r.afterTurn + 1 === t.turn && t.turn >= first) rows.push(rwRow(r, j)); });
     if (t.turn > first) forks.filter((k) => k.parent.afterTurn === t.turn - 1).forEach((k) => rows.push(forkRow(k)));
-    rows.push(turnRow(t, '', maxTok, s.id, !cont && s.last.endsOnQuestion && t === turns[turns.length - 1]));
+    rows.push(turnRow(t, '', maxTok, s.id, !cont && s.last.endsOnQuestion && t === turns[turns.length - 1] ? { tail: s.last.assistantTail } : null));
     d.compactions.filter((c) => c.afterTurn === t.turn).forEach((c) => rows.push(cpRow(c)));
   }
   const last = turns[turns.length - 1]?.turn ?? first - 1;
@@ -464,10 +473,10 @@ function zoomView(fam) {
   if (cont) {
     rows.push(`<div class="mark cont" ${at(cont.id, eventAt.split(cont.parent.afterTurn))}><span class="dot"></span><div class="frow"><button class="fbtn cont" data-zoom="${esc(cont.id)}"><span class="k">Continued in a new session</span> <b>${esc(label(cont).slice(0, 60))}</b> <span class="meta">${cont.turnCount ? plural(cont.turnCount, 'turn') : 'no turns of its own'}</span></button></div></div>`);
   } else {
-    // A session that ended on Claude's question ends on a coral ? instead of ■ (D44).
-    const ques = s.last.endsOnQuestion && s.last.assistantTail;
-    rows.push(ques
-      ? `<div class="turn endrow ask" data-s="${esc(s.id)}" data-edge="end"><span class="tn" aria-label="Left on a question">?</span><div class="tb"><div class="tt">Left on a question · ${esc(fmtT(s.end))}</div><p class="q">“…${esc(s.last.assistantTail.trimStart())}”</p></div></div>`
+    // A session that ended on Claude's question ends on a coral ? instead of ■ (D44); the question itself
+    // is in the last reply bubble just above (D57).
+    rows.push(s.last.endsOnQuestion
+      ? `<div class="turn endrow ask" data-s="${esc(s.id)}" data-edge="end"><span class="tn" aria-label="Left on a question">?</span><div class="tb"><div class="tt">Left on a question · ${esc(fmtT(s.end))}</div></div></div>`
       : `<div class="turn endrow" data-s="${esc(s.id)}" data-edge="end"><span class="tn">■</span><div class="tb"><div class="tt">${s.end ? `Last active ${esc(fmtT(s.end))}` : 'No turns of its own'}</div></div></div>`);
   }
   // The minimap: a side strip when there's room for it, else a map in the header (drawMinimap).
@@ -890,6 +899,9 @@ function settleBubbles() {
     if (!bt || !more) continue;
     more.hidden = bt.scrollHeight <= bt.clientHeight + 1;
     b.classList.toggle('has-more', !more.hidden);
+    // A question already in view needs no repeat below (a cut reply's question always shows: it isn't in the text).
+    const qend = b.querySelector('.qend:not(.keep)');
+    if (qend) qend.hidden = more.hidden;
   }
 }
 // The whole bubble toggles, or its button; selecting text in the bubble doesn't.
