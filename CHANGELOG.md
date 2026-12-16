@@ -13,6 +13,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
   `toolCalls` (additive; the contract stays at version 1).
 - When a session ends on Claude's question, the last reply shows how it started and the question
   itself, in one bubble; expanded, the whole message in order.
+- Files changed marks files created in the turns shown as "new", and says what its marks mean. Long
+  paths are cut in the middle, so the file name stays visible. Files outside the session's folder are
+  listed apart, under "Outside this folder", and "+N more" opens the rest of the list.
+- Session detail JSON: each turn carries `created`, the files it created, and `context`, how full the
+  context was at its end (additive).
+- The Whole session panel has a Context section: how full the context was at each turn, where it
+  compacted, its fullest and where it ended. How it went, Context and Files changed each fold, keep a
+  one-line summary when folded, and stay as you left them.
 - Text hindsight cut at 4,000 characters says so on its own line when expanded, instead of ending in
   "…".
 - Drag on the turn view's minimap to scroll through the turns; the list follows the pointer smoothly.
@@ -24,9 +32,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Clicking the turn view's minimap below the last turn now scrolls to the end instead of doing nothing.
+- The turn view's minimap no longer runs past the bottom of its strip after you switch sessions or its
+  caption changes; it redraws whenever the strip's size changes.
 
 ### Changed
 
+- The Whole session panel's first line shows the tokens Claude wrote, with the dates on a line of
+  their own; How it went shows about 6 lines, with "+N more" opening the rest.
+- In the panel's list of turns, a turn's marks (kept, commits, pushes, rewound) sit on their own line
+  under its prompt, so they no longer narrow every prompt in the list.
 - The turn view's minimap fills the height of its strip instead of stopping partway down.
 - Zooming in and out of a session is calmer: a plain sheet with a soft shadow grows from the session's
   column instead of a coral frame, a little quicker, and it fades as it lands on the way back.

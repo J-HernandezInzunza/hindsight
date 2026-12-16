@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, splitInfo, story } from '../web/model.js';
+import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, splitInfo, story } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -174,7 +174,7 @@ test('splitText says where a session came from', () => {
 });
 
 test('a rewind belongs to the segment where the kept turns resume; a compaction to the turn it followed', () => {
-  const t = (turn) => ({ turn, ts: `t${turn}`, prompt: '', truncated: false, outputTokens: 0, commits: 0, pushes: 0, files: [], branchChange: null, reply: null, replyTruncated: false, toolCalls: 0 });
+  const t = (turn) => ({ turn, ts: `t${turn}`, prompt: '', truncated: false, outputTokens: 0, commits: 0, pushes: 0, files: [], branchChange: null, reply: null, replyTruncated: false, context: null, toolCalls: 0 });
   const root = { id: 'r', start: '1', end: '9', parent: null, branches: [], name: {} };
   const fork = { id: 'f', start: '2', end: '3', parent: { id: 'r', kind: 'fork', missing: false, afterTurn: 2, redo: null }, name: {} };
   const fam = families({ sessions: [root, fork] })[0];
@@ -602,9 +602,32 @@ test('M6 turn list: a session with no turns has an empty list', () => {
   assert.deepEqual(turnList(details['fn-a'], 1, 9), []);
 });
 
-test('M6 file counts: each file with the number of turns that changed it, most first', () => {
-  const turns = [{ files: ['a', 'b'] }, { files: ['b'] }, { files: [] }, { files: ['c', 'b', 'a'] }];
-  assert.deepEqual(fileCounts(turns), [['b', 3], ['a', 2], ['c', 1]]);
+test('contextStrip: a bar per own turn, the peak marked, compactions between bars, and the context at the end', () => {
+  const turns = [{ turn: 3, context: 40000 }, { turn: 4, context: 90000 }, { turn: 5, context: null }, { turn: 6, context: 20000 }];
+  assert.deepEqual(contextStrip(turns, [{ afterTurn: 4 }]), {
+    bars: [{ turn: 3, context: 40000, peak: false }, { turn: 4, context: 90000, peak: true }, { turn: 5, context: null, peak: false }, { turn: 6, context: 20000, peak: false }],
+    compactions: [2], // after the 2nd bar
+    peak: 90000,
+    end: 20000,
+  });
+  assert.equal(contextStrip([{ turn: 1, context: null }], []), null); // nothing recorded
+  assert.equal(contextStrip([{ turn: 1, context: 5 }, { turn: 2, context: null }], []).end, 5); // last known
+});
+
+test('foldMiddle: a long list keeps its first cap - 1 entries and its last, and folds the ones between', () => {
+  assert.deepEqual(foldMiddle(12, 8), { from: 7, to: 11 }); // shows 0-6 and 11; folds 7-10
+  assert.equal(foldMiddle(8, 8), null); // fits
+  assert.equal(foldMiddle(9, 8).to - foldMiddle(9, 8).from, 1);
+});
+
+test('isOutside: an absolute path (POSIX, a Windows drive, UNC) is outside the session\'s folder; a relative one is inside', () => {
+  for (const f of ['/Users/me/.claude/projects/x/memory/MEMORY.md', '/tmp/notes.md', 'C:\\Users\\me\\a.js', 'c:/app/a.js', '\\\\server\\share\\a.js']) assert.equal(isOutside(f), true, f);
+  for (const f of ['src/a.js', 'README.md', 'src\\win\\b.js', '.env.example']) assert.equal(isOutside(f), false, f);
+});
+
+test('M6 file counts: each file with the number of turns that changed it, most first, and whether one created it', () => {
+  const turns = [{ files: ['a', 'b'], created: ['a'] }, { files: ['b'], created: [] }, { files: [] }, { files: ['c', 'b', 'a'], created: [] }];
+  assert.deepEqual(fileCounts(turns), [['b', 3, false], ['a', 2, true], ['c', 1, false]]);
   assert.deepEqual(fileCounts([]), []);
 });
 

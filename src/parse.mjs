@@ -63,6 +63,8 @@ export function readTranscript(text) {
       isConversation: o.type === 'user' || o.type === 'assistant',
       prompt: promptText(o),
       assistant: o.type === 'assistant' ? assistantFacts(o) : null,
+      // Write's result records whether it created the file or wrote over one (create / update).
+      created: o.type === 'user' && o.toolUseResult?.type === 'create' && typeof o.toolUseResult.filePath === 'string' ? o.toolUseResult.filePath : null,
       compaction: o.type === 'system' && o.subtype === 'compact_boundary' ? compactionFacts(o) : null,
     });
   });
@@ -95,6 +97,8 @@ function assistantFacts(o) {
     // One message can span several lines that share its id and repeat its usage.
     messageId: typeof m.id === 'string' ? m.id : null,
     tokens: m.usage?.output_tokens || 0,
+    // How full the context was for this call: everything it read in.
+    context: m.usage ? (m.usage.input_tokens || 0) + (m.usage.cache_read_input_tokens || 0) + (m.usage.cache_creation_input_tokens || 0) : null,
     text: null, edits: [], commits: 0, pushes: 0, toolCalls: 0,
   };
   for (const b of Array.isArray(m.content) ? m.content : []) {
@@ -170,11 +174,15 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
     if (l.branch) branch = l.branch;
     if (!own) continue;
     if (l.prompt !== null) {
-      turns.push({ local: countAt.get(l.uuid), ts: l.ts, text: l.prompt, outputTokens: 0, commits: 0, pushes: 0, files: [], branchChange: null, reply: null, toolCalls: 0 });
+      turns.push({ local: countAt.get(l.uuid), ts: l.ts, text: l.prompt, outputTokens: 0, commits: 0, pushes: 0, files: [], created: [], branchChange: null, reply: null, context: null, toolCalls: 0 });
     }
     const turn = turns.at(-1);
     if (!turn) continue;
     if (changed) turn.branchChange = changed;
+    if (l.created) {
+      const f = relativeTo(l.created, l.cwd);
+      if (!turn.created.includes(f)) turn.created.push(f);
+    }
     const a = l.assistant;
     if (!a) continue;
     const seen = a.messageId && messages.get(a.messageId);
@@ -188,6 +196,7 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
     turn.commits += a.commits;
     turn.pushes += a.pushes;
     turn.toolCalls += a.toolCalls;
+    if (a.context) turn.context = a.context; // the turn's last call
     for (const f of a.edits.map((f) => relativeTo(f, l.cwd))) if (!turn.files.includes(f)) turn.files.push(f);
     if (a.text) lastText = turn.reply = a.text;
   }

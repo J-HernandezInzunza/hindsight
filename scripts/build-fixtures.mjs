@@ -100,28 +100,32 @@ class Session {
 
   // One assistant message. `tokens` is a number, or one number per line when split.
   // split: write each content block on its own line, sharing the message id (as Claude Code does).
-  reply({ text, edits = [], writes = [], bash = [], tokens = 100, split = false, sidechain = false } = {}) {
+  // writes create files; overwrites write over existing ones (Write's result records which).
+  // ctx: how full the context was for this message (input + cache read + cache creation); default 12.
+  reply({ text, edits = [], writes = [], overwrites = [], bash = [], tokens = 100, ctx = null, split = false, sidechain = false } = {}) {
     const id = `msg_${this.fx.name}_${++this.fx.messages}`;
     const blocks = [];
     if (text) blocks.push({ type: 'text', text });
     const tool = (name, input) => ({ type: 'tool_use', id: `toolu_${this.fx.name}_${++this.fx.tools}`, name, input });
     for (const file_path of edits) blocks.push(tool('Edit', { file_path, old_string: 'a', new_string: 'b' }));
     for (const file_path of writes) blocks.push(tool('Write', { file_path, content: '...' }));
+    for (const file_path of overwrites) blocks.push({ ...tool('Write', { file_path, content: '...' }), overwrite: true });
     for (const command of bash) blocks.push(tool('Bash', { command }));
     const groups = split ? blocks.map((b) => [b]) : [blocks];
     groups.forEach((content, i) => {
       const output_tokens = Array.isArray(tokens) ? tokens[i] : tokens;
       const message = {
-        id, type: 'message', role: 'assistant', model: MODEL, content,
+        id, type: 'message', role: 'assistant', model: MODEL, content: content.map(({ overwrite, ...b }) => b),
         stop_reason: blocks.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn',
-        usage: { input_tokens: 12, output_tokens },
+        usage: { input_tokens: 12, ...(ctx ? { cache_read_input_tokens: ctx - 12 } : {}), output_tokens },
       };
       this.conv('assistant', { message }, { sidechain });
     });
     for (const b of blocks.filter((b) => b.type === 'tool_use')) {
+      const result = b.name === 'Write' ? { type: b.overwrite ? 'update' : 'create', filePath: b.input.file_path } : 'ok';
       this.conv('user', {
         message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: b.id, content: 'ok' }] },
-        toolUseResult: 'ok',
+        toolUseResult: result,
       }, { sidechain });
     }
     return this;
@@ -469,40 +473,40 @@ const CASES = {
     const src = (f) => `${fx.cwd}/src/checkout/${f}`;
     const root = fx.session('demo-checkout').title('Checkout redesign');
     root.prompt('Sketch the new checkout flow: cart, shipping, payment, review')
-      .reply({ text: 'Here is the flow, with a component per step.', writes: [src('Flow.tsx'), src('Steps.tsx')], tokens: 2400 })
+      .reply({ text: 'Here is the flow, with a component per step.', writes: [src('Flow.tsx'), src('Steps.tsx')], tokens: 2400, ctx: 38000 })
       .prompt('Add address autocomplete to the shipping step')
-      .reply({ text: 'Added, with a fallback to manual entry.', edits: [src('Shipping.tsx')], bash: ['git commit -am "Address autocomplete"'], tokens: 1800 });
+      .reply({ text: 'Added, with a fallback to manual entry.', edits: [src('Shipping.tsx')], bash: ['git commit -am "Address autocomplete"'], tokens: 1800, ctx: 64000 });
     const split = root.cursor;
     // The forks happen during the work, in the order a person would make them: a layout idea tried and
     // dropped, then a second approach to payments tried alongside the main line, which ships.
     fork(root, 'demo-single-page', { at: split })
       .prompt('Try a single-page checkout instead of steps')
-      .reply({ text: 'One page, sections collapse as they complete.', writes: [src('OnePage.tsx')], tokens: 2600 })
+      .reply({ text: 'One page, sections collapse as they complete.', writes: [src('OnePage.tsx')], tokens: 2600, ctx: 71000 })
       .prompt('Keep the shipping section open on mobile')
-      .reply({ text: 'Done.', edits: [src('OnePage.tsx')], bash: ['git commit -am "Single-page checkout"'], tokens: 700 });
+      .reply({ text: 'Done.', edits: [src('OnePage.tsx')], bash: ['git commit -am "Single-page checkout"'], tokens: 700, ctx: 83000 });
 
     root.prompt('Wire up the payment step')
-      .reply({ text: 'Wired to the payments API with a hand-rolled card form.', edits: [src('Payment.tsx'), `${fx.cwd}/src/api/payments.ts`], tokens: 2100 });
+      .reply({ text: 'Wired to the payments API with a hand-rolled card form.', edits: [src('Payment.tsx'), `${fx.cwd}/src/api/payments.ts`], tokens: 2100, ctx: 98000 });
     const paid = root.cursor;
 
     fork(root, 'demo-stripe', { at: split })
       .prompt('Wire up the payment step with Stripe Elements instead of a hand-rolled card form')
-      .reply({ text: 'Wired with Stripe Elements.', edits: [src('Payment.tsx')], tokens: 1900 })
+      .reply({ text: 'Wired with Stripe Elements.', edits: [src('Payment.tsx')], tokens: 1900, ctx: 104000 })
       .prompt('Handle 3-D Secure challenges')
-      .reply({ text: 'Challenges open in a modal now. Should a failed challenge retry automatically, or send the customer back to the card form?', edits: [src('Payment.tsx')], tokens: 1100 });
+      .reply({ text: 'Challenges open in a modal now. Should a failed challenge retry automatically, or send the customer back to the card form?', edits: [src('Payment.tsx')], tokens: 1100, ctx: 117000 });
 
     // A retry in place: the first attempt went the wrong way, so the user rewound and asked again, better.
     root.prompt('Add Apple Pay as a payment option')
-      .reply({ text: 'Added a separate Apple Pay flow. It duplicates the card validation.', writes: [src('ApplePay.tsx')], tokens: 900 })
+      .reply({ text: 'Added a separate Apple Pay flow. It duplicates the card validation.', writes: [src('ApplePay.tsx')], tokens: 900, ctx: 121000 })
       .rewind(paid)
       .prompt('Add Apple Pay through the same payment form, reusing its validation')
-      .reply({ text: 'Apple Pay now goes through the shared payment form.', edits: [src('Payment.tsx')], bash: ['git commit -am "Apple Pay"'], tokens: 1500 })
+      .reply({ text: 'Apple Pay now goes through the shared payment form.', edits: [src('Payment.tsx')], bash: ['git commit -am "Apple Pay"'], tokens: 1500, ctx: 126000 })
       // An ordinary turn: most of a real session looks like this.
       .prompt('Run the checkout tests and fix what fails')
-      .reply({ text: 'Two tests failed on the new payment form. Fixed both; all 48 pass.', edits: [src('Payment.tsx'), src('Payment.test.tsx')], bash: ['npm test', 'git commit -am "Fix payment tests"'], tokens: 1700 })
+      .reply({ text: 'Two tests failed on the new payment form. Fixed both; all 48 pass.', edits: [src('Payment.tsx'), src('Payment.test.tsx')], bash: ['npm test', 'git commit -am "Fix payment tests"'], tokens: 1700, ctx: 168000 })
       .compact({ trigger: 'manual', preTokens: 168000, postTokens: 14200 })
       .prompt('Add the order summary sidebar')
-      .reply({ text: 'Added and pushed.', writes: [src('Summary.tsx')], bash: ['git commit -am "Order summary"', 'git push'], tokens: 1300 });
+      .reply({ text: 'Added and pushed.', writes: [src('Summary.tsx')], bash: ['git commit -am "Order summary"', 'git push'], tokens: 1300, ctx: 22000 });
   },
 
   'demo-api-gateway'(fx) {
@@ -533,6 +537,29 @@ const CASES = {
     fx.session('lp-main')
       .prompt(`Review this log:\n${log}`)
       .reply({ text: question, tokens: 10 });
+  },
+
+  // How full the context was: per turn, the last message's; a turn with no reply has none.
+  'context-sizes'(fx) {
+    fx.session('cs-main')
+      .prompt('Map the payment flow')
+      .reply({ text: 'Mapped.', tokens: 10, ctx: 20000 })
+      .prompt('Now the refunds')
+      .reply({ text: 'Reading.', tokens: 10, ctx: 40000 })
+      .reply({ text: 'Mapped refunds too.', tokens: 10, ctx: 50000 })
+      .prompt('And chargebacks')
+      .interrupt();
+  },
+
+  // A file created, then written over, then edited; another edited only.
+  'created-files'(fx) {
+    fx.session('cf-main')
+      .prompt('Add a config module')
+      .reply({ text: 'Created config.js.', writes: [`${fx.cwd}/src/config.js`], edits: [`${fx.cwd}/src/index.js`], tokens: 30 })
+      .prompt('Rewrite it as a class')
+      .reply({ text: 'Rewrote it.', overwrites: [`${fx.cwd}/src/config.js`], tokens: 30 })
+      .prompt('Rename the export')
+      .reply({ text: 'Renamed.', edits: [`${fx.cwd}/src/config.js`], tokens: 10 });
   },
 
   // A turn where Claude only ran tools and was interrupted, then one with a reply.
