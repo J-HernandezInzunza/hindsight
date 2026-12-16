@@ -174,7 +174,7 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
     if (l.branch) branch = l.branch;
     if (!own) continue;
     if (l.prompt !== null) {
-      turns.push({ local: countAt.get(l.uuid), ts: l.ts, text: l.prompt, outputTokens: 0, commits: 0, pushes: 0, files: [], created: [], branchChange: null, reply: null, context: null, toolCalls: 0 });
+      turns.push({ local: countAt.get(l.uuid), ts: l.ts, text: l.prompt, outputTokens: 0, commits: 0, pushes: 0, files: [], created: [], branchChange: null, reply: null, context: null, contextByCall: [], toolCalls: 0 });
     }
     const turn = turns.at(-1);
     if (!turn) continue;
@@ -187,6 +187,7 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
     if (!a) continue;
     const seen = a.messageId && messages.get(a.messageId);
     if (!seen) {
+      if (a.context) turn.contextByCall.push(a.context); // once per call: a split message is one call
       turn.outputTokens += a.tokens;
       if (a.messageId) messages.set(a.messageId, { turn, tokens: a.tokens });
     } else if (a.tokens > seen.tokens) {
