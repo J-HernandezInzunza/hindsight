@@ -5,45 +5,49 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+The turn view reads as a conversation: Claude's replies sit beside your prompts, each turn is a card,
+and the session panel shows what changed, how full the context got, and folds what you don't need.
+
 ### Added
 
-- The turn view shows Claude's reply under each prompt, two lines at first (click to read the rest),
-  and how many tool calls each turn made. A reply that ends the session on a question is tinted coral.
-- Session detail JSON: each turn carries `reply` (up to 4,000 characters), `replyTruncated` and
-  `toolCalls` (additive; the contract stays at version 1).
-- When a session ends on Claude's question, the last reply shows how it started and the question
+- Claude's reply under each prompt in the turn view, two lines at first, and how many tool calls each
+  turn made. Your prompt sits in a "You" bubble, cut at 10 lines. A cut bubble opens when you click it
+  or its "See more"; text hindsight cut at 4,000 characters says so on its own line.
+- Each turn is a card holding your prompt, Claude's reply and what changed. Hovering a turn deepens its
+  card; hovering a bubble outlines it in the speaker's colour.
+- When a session ends on Claude's question, its last reply shows how it started and the question
   itself, in one bubble; expanded, the whole message in order.
-- Files changed marks files created in the turns shown as "new", and says what its marks mean. Long
-  paths are cut in the middle, so the file name stays visible. Files outside the session's folder are
-  listed apart, under "Outside this folder", and "+N more" opens the rest of the list.
-- Session detail JSON: each turn carries `created`, the files it created, and `context`, how full the
-  context was at its end (additive).
-- The Whole session panel has a Context section: how full the context was at each turn, where it
-  compacted, its fullest and where it ended. How it went, Context and Files changed each fold, keep a
-  one-line summary when folded, and stay as you left them.
-- Text hindsight cut at 4,000 characters says so on its own line when expanded, instead of ending in
-  "…".
-- Drag on the turn view's minimap to scroll through the turns; the list follows the pointer smoothly.
-- Your prompts in the turn view sit in a "You" bubble, matching Claude's, cut at 10 lines, so long
-  prompts no longer fill the screen. A cut bubble shows the rest when you click it or its "See more".
-- Each turn in the turn view is a card holding your prompt, Claude's reply and what changed; hovering a
-  turn deepens its card, and hovering a bubble outlines it in the speaker's colour.
+- Drag on the turn view's minimap to scroll through the turns.
+- Files changed marks files a turn created as "new", shows on every file how many turns changed it, and
+  lists files outside the session's folder apart. Long paths are cut in the middle, so the file name
+  stays visible; "+N more" opens the rest of the list.
+- A Context section in the session panel: how full the context was at each turn (at each call, for
+  sessions of 5 turns or fewer), where it compacted, its fullest, where it started and where it ended.
+  Hovering a bar reads out its size and change and marks its turn on the minimap; clicking it goes to
+  that turn.
+- How it went, Context and Files changed fold, keep a one-line summary when folded, and stay as you
+  left them.
+- `hindsight json --session <id>`: each turn carries `reply`, `replyTruncated`, `toolCalls`, `created`,
+  `context` and `contextByCall`. Additive; the data contract stays at version 1.
+
+### Changed
+
+- Zooming in and out of a session is calmer: a plain sheet with a soft shadow grows from the session's
+  column instead of a coral frame, a little quicker, and it fades as it lands on the way back.
+- The session panel's first line shows the tokens Claude wrote, with the dates on their own line, and
+  How it went shows about 6 lines, with "+N more" for the rest.
+- The session panel is wider on wide windows (330 to 460px, growing with the window).
+- The turn view's minimap fills the height of its strip.
+- In the panel's list of turns, a turn's marks (kept, commits, pushes, rewound) sit on their own line
+  under its prompt, so they no longer narrow every prompt in the list.
 
 ### Fixed
 
 - Clicking the turn view's minimap below the last turn now scrolls to the end instead of doing nothing.
 - The turn view's minimap no longer runs past the bottom of its strip after you switch sessions or its
-  caption changes; it redraws whenever the strip's size changes.
-
-### Changed
-
-- The Whole session panel's first line shows the tokens Claude wrote, with the dates on a line of
-  their own; How it went shows about 6 lines, with "+N more" opening the rest.
-- In the panel's list of turns, a turn's marks (kept, commits, pushes, rewound) sit on their own line
-  under its prompt, so they no longer narrow every prompt in the list.
-- The turn view's minimap fills the height of its strip instead of stopping partway down.
-- Zooming in and out of a session is calmer: a plain sheet with a soft shadow grows from the session's
-  column instead of a coral frame, a little quicker, and it fades as it lands on the way back.
+  caption changes.
 
 ## [0.3.2] - 2026-12-14
 
@@ -171,7 +175,8 @@ First release.
 - Windows paths: edited files inside the working directory are shown relative to it.
 - Requires Node 24 or later, with a clear message on older Node.
 
-[Unreleased]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.2.0...v0.3.0
