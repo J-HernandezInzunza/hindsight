@@ -80,8 +80,7 @@ gh release create v<version> --title "hindsight <version>" --notes "<the changel
 ### 5. Verify
 
 ```sh
-claude plugin marketplace update hindsight
-claude plugin update hindsight@hindsight
+claude plugin update hindsight@hindsight   # refreshes the marketplace, then installs the new version
 claude plugin list                         # hindsight@hindsight shows the new version
 ```
 
