@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, splitInfo, story } from './model.js';
+import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, splitInfo, story } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -23,7 +23,7 @@ const span = (t0, t1) => {
 const INDEX_CAP = 200;
 const clip = (v, n) => (v.length > n ? `${v.slice(0, n - 1).trimEnd()}…` : v);
 const capped = (v) => (v && v.length >= INDEX_CAP ? `${v}…` : v);
-const kTokens = (n) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+const kTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 const nrm = (v) => (v ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -43,6 +43,7 @@ function mapTitle(s) {
 }
 
 const state = {
+  folded: new Set(), // panel sections folded by the user (D62): 'story', 'context', 'files'
   index: null,
   fams: [],
   byId: new Map(),
@@ -618,10 +619,26 @@ function turnRows(rows) {
   }).join('')}</ol>`;
 }
 
+// Files changed in some turns (D58, D59): the session's folder's files first, up to cap, the rest behind a
+// "+N more" button; then the files outside the folder, always listed. "new" when one of the turns created
+// the file, after its name, and ×N on every file (N of them changed it; 1 included), on the right. A long path is
+// cut in the middle, so the file name stays whole; the full path is on hover.
 function fileRows(turns, cap = Infinity) {
   const fl = fileCounts(turns);
   if (!fl.length) return '<div class="kicker">No files changed.</div>';
-  return `<ul class="files">${fl.slice(0, cap).map(([f, n]) => `<li><span class="p" title="${esc(f)}">${esc(f)}</span><span class="n">${n > 1 ? `×${n}` : ''}</span></li>`).join('')}</ul>${fl.length > cap ? `<div class="kicker">+${fl.length - cap} more</div>` : ''}`;
+  const inside = fl.filter(([f]) => !isOutside(f));
+  const outside = fl.filter(([f]) => isOutside(f));
+  const hint = '×N: changed in N turns'; // "new" explains itself
+  // Left: the path, then "new" right after the file name (the badge counts toward the room the path has);
+  // right: the count.
+  const row = ([f, n, made], i) => {
+    const cut = Math.max(f.lastIndexOf('/'), f.lastIndexOf('\\')) + 1;
+    return `<li${i >= cap ? ' hidden' : ''}><span class="p" title="${esc(f)}"><span class="dir">${esc(f.slice(0, cut))}</span><span class="tail"><span class="fn">${esc(f.slice(cut))}</span>${made ? '<span class="fnew">new</span>' : ''}</span></span><span class="n">×${n}</span></li>`;
+  };
+  const more = inside.length - cap;
+  return `<div class="fhint">${hint}</div>${inside.length ? `<ul class="files">${inside.map(row).join('')}</ul>` : ''}
+    ${more > 0 ? `<button class="link fmore" data-files-more>+${more} more</button>` : ''}
+    ${outside.length ? `<div class="osub"><b>Outside this folder</b> ${outside.length}</div><ul class="files">${outside.map((r) => row(r, 0)).join('')}</ul>` : ''}`;
 }
 
 function firstPanel(s, d) {
@@ -651,7 +668,7 @@ function turnsPanel(s, d, fam, g) {
   return `<div class="kicker">${esc(clip(label(s), 60))}${g.kind && g.kind !== 'on fork' ? ` · ${g.kind}` : ''}</div><h2>${g.from === g.to ? `Turn ${g.from}` : `Turns ${g.from}–${g.to}`}</h2>
     <div class="kicker">${plural(ts.length, 'turn')} · ${esc(span(g.start, g.end))}</div>${zoomBtn('Zoom into these turns →')}
     ${forkStart ? splitBlock(s, fam) : ''}
-    <h3>Prompts</h3>${turnRows(turnList(d, g.from, g.to))}<h3>Files changed</h3>${fileRows(ts)}`;
+    <h3>Prompts</h3>${turnRows(turnList(d, g.from, g.to))}${filesSection(ts, Infinity, null)}`;
 }
 
 function endPanel(s, d) {
@@ -689,6 +706,57 @@ function storyRow(e, s) {
   }
 }
 
+// The whole-session story, about 8 lines: the first 7 and how it ended, with "+N more" between them
+// showing the folded ones in place (D60).
+const STORY_CAP = 6;
+
+// A panel section that folds (D62): open by default and kept as the user last left it; folded, its
+// heading line keeps a short summary in view.
+const fold = (key, title, summary, body) => `<details class="fold" data-fold="${key}"${state.folded.has(key) ? '' : ' open'}><summary><h3>${title}</h3>${summary ? `<span class="kicker">${summary}</span>` : ''}</summary>${body}</details>`;
+
+// What the story holds, for its folded summary: forks, rewinds, compactions, commits and pushes, and
+// how it ended (on a question, or continued in another session).
+function storySummary(ev, s) {
+  const n = (k) => ev.filter((e) => e.kind === k).length;
+  const forks = ev.filter((e) => e.kind === 'forks').reduce((t, e) => t + e.ids.length, 0);
+  const end = ev.at(-1);
+  return [forks && plural(forks, 'fork'), n('rewind') && plural(n('rewind'), 'rewind'), n('compaction') && plural(n('compaction'), 'compaction'),
+    s.totals.commits && plural(s.totals.commits, 'commit'), s.totals.pushes && plural(s.totals.pushes, 'push', 'pushes'),
+    end?.kind === 'continued' ? 'continued in a new session' : end?.question ? 'ended on a question' : ''].filter(Boolean).join(' · ');
+}
+
+// Files changed, folding: its heading counts the files; folded, how many are new and how many edited, and
+// how many of them are outside the folder.
+function filesSection(turns, cap, count) {
+  const fl = fileCounts(turns);
+  const made = fl.filter(([, , m]) => m).length;
+  const out = fl.filter(([f]) => isOutside(f)).length;
+  return fold('files', `Files changed${count != null ? ` (${count})` : ''}`, [made && `${made} new`, fl.length - made && `${fl.length - made} edited`, out && `${out} outside this folder`].filter(Boolean).join(' · '), fileRows(turns, cap));
+}
+
+// Context (D61): how full the context was at each turn, as a strip of bars, the fullest darker and
+// compactions as coral ticks, with the peak and the end labelled. Open or folded, as last left.
+function contextSection(d) {
+  const st = contextStrip(d.turns, d.compactions);
+  if (!st) return '';
+  const W = 300, H = 34, n = st.bars.length, w = W / n, gap = n > 60 ? 0.5 : 1.5;
+  const bars = st.bars.map((b, i) => (b.context ? `<rect class="${b.peak ? 'peak' : 'b'}" x="${(i * w).toFixed(1)}" y="${(H - (b.context / st.peak) * H).toFixed(1)}" width="${Math.max(1, w - gap).toFixed(1)}" height="${((b.context / st.peak) * H).toFixed(1)}" rx="1"><title>Turn ${b.turn} · ${kTokens(b.context)} of context</title></rect>` : '')).join('');
+  const ticks = st.compactions.map((k) => { const x = (k * w - gap / 2).toFixed(1); return `<line class="cp" x1="${x}" x2="${x}" y1="0" y2="${H}"/>`; }).join(''); // in the gap after bar k
+  const cps = st.compactions.length ? ` · compacted ${st.compactions.length}×` : '';
+  return fold('context', 'Context', `peak ${kTokens(st.peak)} · ends at ${kTokens(st.end)}${cps}`, `<svg class="cstrip" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Context per turn: peaked at ${kTokens(st.peak)}, ended at ${kTokens(st.end)}${cps}">${bars}${ticks}</svg>
+    <div class="clbl"><span>Fullest <b>${kTokens(st.peak)}</b>${cps}</span><span>At the end <b>${kTokens(st.end)}</b></span></div>`);
+}
+function storyList(ev, s) {
+  const fold = foldMiddle(ev.length, STORY_CAP);
+  const li = (e, i) => {
+    const [n, txt, c = ''] = storyRow(e, s);
+    return `<li class="${c}"${fold && i >= fold.from && i < fold.to ? ' hidden' : ''}><span class="n">${n}</span><span class="p">${txt}</span></li>`;
+  };
+  const rows = ev.map(li);
+  if (fold) rows.splice(fold.to, 0, `<li class="smore"><button class="link fmore" data-story-more>+${fold.to - fold.from} more</button></li>`);
+  return `<ol class="story">${rows.join('')}</ol>`;
+}
+
 function wholePanel(s, d, fam) {
   const p = s.parent;
   const what = !p ? 'session' : p.kind === 'continuation' ? 'continuation' : 'fork';
@@ -700,12 +768,13 @@ function wholePanel(s, d, fam) {
   const outcome = (c) => [plural(c.turnCount, 'turn'), plural(c.totals.commits, 'commit'), c.last.endsOnQuestion && 'left on a question'].filter(Boolean).join(', ');
   // Zoomed in, the turn view's header already names the session and its turns and span: no heading.
   const zoomed = state.zoom?.id === s.id;
-  return `${zoomed ? '' : `<div class="kicker">Whole ${what} · ${plural(s.turnCount, 'turn')}${s.start ? ` · ${esc(span(s.start, s.end))}` : ''}</div>
+  // Line 1: what it is, its turns and the tokens Claude wrote; line 2: when (D61).
+  return `${zoomed ? '' : `<div class="kicker">Whole ${what} · ${plural(s.turnCount, 'turn')}${s.totals.outputTokens ? ` · <b class="kb">${kTokens(s.totals.outputTokens)}</b> tokens written` : ''}</div>${s.start ? `<div class="kicker">${esc(span(s.start, s.end))}</div>` : ''}
     <h2 title="${esc(label(s))}">${labelHtml(s)}</h2>`}
     ${zoomed ? '<div class="zrow"><button class="btn" data-zout>← Zoom out to the timeline</button><span class="keyhint"><kbd>Esc</kbd> or your browser\'s Back</span></div>' : zoomBtn('Zoom into turns →')}
-    <h3>How it went</h3><ol class="story">${ev.map((e) => { const [n, txt, c = ''] = storyRow(e, s); return `<li class="${c}"><span class="n">${n}</span><span class="p">${txt}</span></li>`; }).join('')}</ol>
+    ${fold('story', 'How it went', storySummary(ev, s), storyList(ev, s))}${contextSection(d)}
     ${forks.length ? `<h3>Forks off it (${forks.length})</h3><ul class="flist">${forks.map((c) => `<li>${sessLink(c.id)}${c.parent.redo ? ' <span class="tag t-likely">↻ likely redo</span>' : ''} <span class="meta">${c.parent.afterTurn ? `after turn ${c.parent.afterTurn}` : 'before turn 1'} · ${esc(outcome(c))}</span></li>`).join('')}</ul>` : ''}
-    <h3>Files changed (${s.totals.files})</h3>${fileRows(d.turns, 4)}
+    ${filesSection(d.turns, 5, s.totals.files)}
     <h3>Pick it up</h3>${cmds(s)}
     <dl>${dd('Id', s.id, 'mono')}${dd('Project', proj?.cwd ?? s.projectKey)}${dd('Branch', s.branches.join(' → ') || '–', 'mono')}</dl>
     ${warns.length ? `<p class="dwarn">${plural(warns.length, 'format warning')} in this session: ${warns.map((w) => esc(`${w.code} (${w.detail})`)).join(', ')}</p>` : ''}`;
@@ -904,6 +973,22 @@ function settleBubbles() {
     if (qend) qend.hidden = more.hidden;
   }
 }
+// "+N more" in the story shows the folded lines in place.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-story-more]');
+  if (!b) return;
+  b.closest('ol').querySelectorAll('li[hidden]').forEach((li) => { li.hidden = false; });
+  b.closest('li').remove();
+});
+
+// "+N more" under Files changed shows the rest of the folder's files.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-files-more]');
+  if (!b) return;
+  b.previousElementSibling?.querySelectorAll('li[hidden]').forEach((li) => { li.hidden = false; });
+  b.remove();
+});
+
 // The whole bubble toggles, or its button; selecting text in the bubble doesn't.
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.zlist .bubble.has-more');
@@ -971,6 +1056,7 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('toggle', (e) => {
   const d = e.target;
+  if (d.matches?.('details[data-fold]')) { state.folded[d.open ? 'delete' : 'add'](d.dataset.fold); return; }
   // While filtering every project is open; that isn't the user opening them.
   if (d.dataset?.p === undefined || state.q.trim() || state.on.size) return;
   if (d.open) state.openProjects.add(d.dataset.p);
@@ -1138,6 +1224,7 @@ function drawMinimap() {
   const PAD = 22; // room for the start and end pills, which sit just past the line ends
   if (vertical) {
     const cv = box.querySelector('.mcv');
+    watchStrip(cv);
     W = cv.clientWidth;
     H = cv.clientHeight;
     const gap = n > 1 ? Math.min(40, (W - 32) / (n - 1)) : 0;
@@ -1292,6 +1379,18 @@ function mapLegend() {
 
 let mapFrame = 0;
 const redrawMap = () => { cancelAnimationFrame(mapFrame); mapFrame = requestAnimationFrame(drawMinimap); };
+
+// The strip is drawn to its own height, which changes after a draw: its caption fills in (and can wrap),
+// the legend opens or closes, the header above grows (a two-line title). Redraw on any change, so the
+// map never runs past the strip's bottom.
+const stripWatch = new ResizeObserver(() => redrawMap());
+let watchedStrip = null;
+function watchStrip(cv) {
+  if (cv === watchedStrip) return;
+  stripWatch.disconnect();
+  stripWatch.observe(cv);
+  watchedStrip = cv;
+}
 document.addEventListener('scroll', (e) => { if (e.target.matches?.('.zlist')) redrawMap(); }, true);
 
 // Hovering a turn shows it on the map; leaving the list clears it.

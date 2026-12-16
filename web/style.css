@@ -46,7 +46,8 @@ h1 { font: 700 24px/1.1 var(--sans); letter-spacing: -.02em; margin: 0; }
    --head-h is the header's height (plus the stopped banner when it shows), measured by app.js because
    the header wraps on narrow windows. --row-h is the window's height below it, but never less than
    460px: on a shorter window the page scrolls instead of crushing the regions.
-   Wide (1100px and up): rail, view and detail side by side, filling the window.
+   Wide (1100px and up): rail, view and detail side by side, filling the window; the detail grows with
+   the window (26vw, 330 to 460px) so wider screens don't give all their room to the view.
    Medium (760 to 1099px): rail and view side by side, filling the window; the detail below them.
    Narrow (under 760px): one column; the rail and view each get a fixed share. */
 :root { --row-h: max(460px, calc(100dvh - var(--head-h, 72px) - 32px)); }
@@ -61,7 +62,7 @@ main { padding-block: 16px; }
   .detail { grid-column: 1 / -1; overflow: visible; }
 }
 @media (min-width: 1100px) {
-  .grid { grid-template-columns: 260px minmax(0, 1fr) 330px; grid-template-rows: var(--row-h); }
+  .grid { grid-template-columns: 260px minmax(0, 1fr) clamp(330px, 26vw, 460px); grid-template-rows: var(--row-h); }
   .detail { grid-column: auto; overflow: auto; }
 }
 @media (max-width: 759px) {
@@ -232,20 +233,57 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .full.mute { border-left-color: var(--line); color: var(--mute); }
 .vs { display: grid; gap: 6px; }
 .detail ol, .detail ul { margin: 0; padding: 0; list-style: none; }
-.tlist li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 6px; padding: 3px 0; font-size: 13px; align-items: baseline; }
+/* A turn's marks (kept, commits, pushes, rewound) go on their own line under its prompt, so a wide one
+   never narrows every prompt in the list. */
+.tlist li { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 6px; padding: 3px 0; font-size: 13px; align-items: baseline; }
 .flist li { padding: 3px 0; font-size: 13px; overflow-wrap: anywhere; }
 .tlist li .p { overflow-wrap: anywhere; }
 .tlist .n, .files .n { color: var(--mute); text-align: right; font-variant-numeric: tabular-nums; }
-.tlist .m { color: var(--green); font-size: 11.5px; white-space: nowrap; }
+.tlist .m { grid-column: 2; color: var(--green); font-size: 11.5px; }
+.tlist .m:empty { display: none; }
 .tlist .m.kept { font-weight: 600; }
 /* A rewound prompt: the number of the slot it held, struck through; the kept turn follows (D39). */
 .tlist li.gone { color: var(--mute); }
 .tlist li.gone .n, .tlist li.gone .p { text-decoration: line-through; text-decoration-color: var(--coral); }
 .tlist li.gone .m { color: var(--coral); }
 .tlist li.cp { color: var(--mute); font-size: 12.5px; background: var(--bg); border-radius: 5px; padding: 4px 0; }
-.files li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 2px 0; font: 12px var(--mono); }
-.files .p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A changed file: its path and any "new" badge on the left, the count on the right, at least 14px apart.
+   The folder part gives way first (cut at its end, so the file name stays whole), then the name. */
+.files li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; padding: 2px 0; font: 12px var(--mono); }
+.files li[hidden] { display: none; }
+.files .p { display: flex; align-items: center; min-width: 0; white-space: nowrap; }
+.files .dir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.files .dir:not(:empty) { min-width: 2ch; } /* a cut folder still shows its … */
+/* The name and its badge never give way to the folder; only a name too long for the row is cut. */
+.files .tail { flex: 0 0 auto; display: flex; align-items: center; min-width: 0; max-width: calc(100% - 2ch); }
+.files .dir:empty + .tail { max-width: 100%; }
+.files .fn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.files .n { white-space: nowrap; }
+.fnew { flex: none; margin-left: 6px; font: 600 10.5px/1.4 var(--sans); color: var(--green); border: 1px solid color-mix(in srgb, var(--green) 45%, transparent); border-radius: 4px; padding: 0 4px; }
+.fmore { font-size: 12px; color: var(--coral); text-decoration: none; font-weight: 600; justify-self: start; align-self: flex-start; }
+.fmore:hover { text-decoration: underline; }
+.osub { font-size: 11.5px; color: var(--mute); margin: 4px 0 0; }
+.osub b { font-weight: 600; color: var(--ink); margin-right: 4px; }
+.fhint { font-size: 11.5px; color: var(--mute); margin: -2px 0 4px; }
 .story li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 6px; padding: 3px 0; font-size: 13px; }
+.story li[hidden] { display: none; }
+.kb { color: var(--ink); font-weight: 600; }
+/* Panel sections that fold (D62): How it went, Context, Files changed. Folded, the heading line keeps a
+   short summary; open, the content shows below it. */
+.fold > summary { list-style: none; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary .kicker { padding-left: 1.4em; } /* under the heading's text, past its arrow */
+.fold > summary h3::before { content: '▸ '; }
+.fold[open] > summary h3::before { content: '▾ '; }
+.fold[open] > summary .kicker { display: none; }
+.fold[open] > summary { margin-bottom: 6px; }
+.cstrip { display: block; width: 100%; height: 34px; margin-top: 8px; }
+.cstrip rect.b { fill: color-mix(in srgb, var(--green) 55%, transparent); }
+.cstrip rect.peak { fill: var(--green); }
+.cstrip line.cp { stroke: var(--coral); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.clbl { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--mute); margin-top: 3px; }
+.clbl b { color: var(--ink); font-weight: 600; }
+.story li.smore { display: block; padding: 2px 0 2px 68px; }
 .story .n { color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
 .story .p { overflow-wrap: anywhere; }
 .story s { color: var(--mute); text-decoration-color: var(--coral); }

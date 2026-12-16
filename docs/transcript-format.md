@@ -26,6 +26,7 @@ for every case below. When the format changes, that module and its fixtures are 
 | `isSidechain: true` | Subagent traffic. Not part of the tree or the turn counts. |
 | `type: "user"`, text content | A prompt you typed, unless `isMeta`, `isCompactSummary`, or the text starts with `<` (command and hook wrappers) or `[Request interrupted`. Tool results are `user` lines without a text block. |
 | `type: "assistant"`, `message.content[]` | `tool_use` blocks: edits (`Edit`, `Write`, `MultiEdit`, `NotebookEdit` → `input.file_path`), commits and pushes (`Bash` `input.command` matching `git commit` / `git push`). The last `text` block is Claude's message. |
+| `type: "user"` with a `tool_result` block, `toolUseResult` | For `Write`, `toolUseResult.type` is `"create"` when the file was new and `"update"` when it wrote over one, with `toolUseResult.filePath`. `Edit` results carry no `type`: an edit always changes an existing file. For other tools `toolUseResult` may be a string. |
 | `message.id`, `message.usage.output_tokens` | Output tokens, once per message. |
 | `type: "system"`, `subtype: "compact_boundary"` | A compaction. `compactMetadata` holds `trigger`, `preTokens`, `postTokens`. |
 | `timestamp` | ISO time, UTC. |
@@ -84,4 +85,4 @@ same prompt · redo with an edited prompt · near miss that is *not* a redo · i
 taken from rewound turns · missing parent · subagent lines · malformed lines · unknown record types ·
 one assistant message split across lines · compaction · relocation into a worktree · continuation
 (full copy, partial copy, empty target, missing target) · long prompts · long reply · a turn with no reply
-text.
+text · a file created, written over and edited.

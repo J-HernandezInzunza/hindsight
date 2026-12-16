@@ -183,12 +183,38 @@ export function turnList(detail, from, to) {
   return rows;
 }
 
-// Files changed in some turns, each with how many of those turns changed it; most first, then in the
-// order they first appear.
+// The Context section's strip (D61): a bar per own turn with how full the context was at its end, the
+// fullest marked, compactions as positions between bars (after the n-th bar), and the context at the end
+// (the last turn that recorded one). null when no turn recorded any.
+export function contextStrip(turns, compactions) {
+  const known = turns.filter((t) => t.context);
+  if (!known.length) return null;
+  const peak = Math.max(...known.map((t) => t.context));
+  let marked = false;
+  const bars = turns.map((t) => {
+    const top = !marked && t.context === peak;
+    if (top) marked = true;
+    return { turn: t.turn, context: t.context, peak: top };
+  });
+  const at = compactions.map((c) => turns.filter((t) => t.turn <= c.afterTurn).length).filter((n) => n > 0 && n < turns.length);
+  return { bars, compactions: at, peak, end: known.at(-1).context };
+}
+
+// A list longer than cap keeps its first cap - 1 entries and its last (how it ended), and folds the ones
+// between: { from, to } of the folded indices (to excluded), or null when it fits.
+export const foldMiddle = (count, cap) => (count > cap ? { from: cap - 1, to: count - 1 } : null);
+
+// A changed file outside the session's folder: the contract gives those as absolute paths (POSIX, a
+// Windows drive or UNC), and files inside as relative ones.
+export const isOutside = (f) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(f);
+
+// Files changed in some turns, each with how many of those turns changed it and whether one of them
+// created it; most first, then in the order they first appear.
 export function fileCounts(turns) {
   const n = new Map();
+  const made = new Set(turns.flatMap((t) => t.created ?? []));
   for (const t of turns) for (const f of t.files) n.set(f, (n.get(f) ?? 0) + 1);
-  return [...n].sort((a, b) => b[1] - a[1]);
+  return [...n].map(([f, c]) => [f, c, made.has(f)]).sort((a, b) => b[1] - a[1]);
 }
 
 // A turn's prompt in a session's detail, its own turns or the ones it inherited; null if it has none.

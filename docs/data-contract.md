@@ -61,9 +61,11 @@ There are two payloads, so the first load stays fast: a light **index** of every
       "outputTokens": 18500,
       "commits": 1, "pushes": 1,
       "files": ["src/server.js"],
+      "created": ["src/server.js"],     // the files this turn created (a subset of files)
       "branchChange": "feature-x|null",
       "reply": "…|null",                // Claude's final text message in this turn
       "replyTruncated": false,
+      "context": 168000,                // how full the context was at the turn's last call; null if none
       "toolCalls": 7
     }
   ],
@@ -118,6 +120,10 @@ There are two payloads, so the first load stays fast: a light **index** of every
   ones. `start` and `end` include subagent activity.
 - Lines before a session's first own prompt belong to no turn.
 - `commits` and `pushes` count matching tool calls, not turns that contain one.
+- A turn's `context` is how full the context was for its last call to Claude: the call's input, cache
+  read and cache creation tokens added up. `null` when the turn made no call (interrupted before any).
+- A turn's `created` lists the files it created (Write reported it as new). Writing over a file or
+  editing it doesn't count as creating it.
 - A turn's `toolCalls` counts the tool calls Claude made in it. A subagent's own calls don't count, so
   delegating to a subagent counts once.
 - File paths are relative to the working directory of the edit when inside it, else absolute. An edit
