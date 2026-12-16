@@ -133,7 +133,13 @@ main { padding-block: 16px; }
 .lin svg { position: absolute; left: 0; top: 0; pointer-events: none; }
 .lin { cursor: grab; user-select: none; }
 .lin.panning, .lin.panning .seg { cursor: grabbing; }
-.scaler { transform-origin: 0 0; }
+.scaler { transform-origin: 0 0; translate: var(--ox) var(--oy); }
+/* A drag past the map's edge shifts the scaled content and its dot grid by --ox and --oy (app.js);
+   let go, they ease back to 0. The sizer clips the shift so it never grows the scroll area. */
+@property --ox { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --oy { syntax: '<length>'; inherits: true; initial-value: 0px; }
+.sizer { overflow: clip; background-position: var(--ox) var(--oy); transition: --ox .32s cubic-bezier(.2, .8, .2, 1), --oy .32s cubic-bezier(.2, .8, .2, 1); }
+.lin.panning .sizer { transition: none; }
 /* The dot grid sits on the scaled content, so it moves with pan and Scale: the cue that the map pans.
    It fills the viewport even when the family is smaller. --sc is the Scale, set by app.js. */
 .sizer { min-width: 100%; min-height: 100%;
