@@ -60,9 +60,9 @@ test('simple-fork', () => {
     id: 'sf-root',
     inherited: [],
     turns: [
-      { turn: 1, ts: t('09:00'), prompt: 'Add a health check endpoint to the API', truncated: false, outputTokens: 160, commits: 0, pushes: 0, files: ['src/server.js'], branchChange: null },
-      { turn: 2, ts: t('09:05'), prompt: 'Yes, add tests', truncated: false, outputTokens: 230, commits: 1, pushes: 0, files: ['test/server.test.js'], branchChange: null },
-      { turn: 3, ts: t('09:11'), prompt: 'Push it to a new branch', truncated: false, outputTokens: 25, commits: 0, pushes: 1, files: [], branchChange: 'health-check' },
+      { turn: 1, ts: t('09:00'), prompt: 'Add a health check endpoint to the API', truncated: false, outputTokens: 160, commits: 0, pushes: 0, files: ['src/server.js'], branchChange: null, reply: 'Added GET /health. Want tests too?', toolCalls: 1 },
+      { turn: 2, ts: t('09:05'), prompt: 'Yes, add tests', truncated: false, outputTokens: 230, commits: 1, pushes: 0, files: ['test/server.test.js'], branchChange: null, reply: 'Tests pass.', toolCalls: 3 },
+      { turn: 3, ts: t('09:11'), prompt: 'Push it to a new branch', truncated: false, outputTokens: 25, commits: 0, pushes: 1, files: [], branchChange: 'health-check', reply: 'Pushed.', toolCalls: 1 },
     ],
     rewinds: [],
     compactions: [],
@@ -76,7 +76,7 @@ test('simple-fork', () => {
       { sessionId: 'sf-root', turn: 2, ts: t('09:05'), prompt: 'Yes, add tests' },
     ],
     turns: [
-      { turn: 3, ts: t('09:14'), prompt: 'Add a readiness check as well', truncated: false, outputTokens: 90, commits: 0, pushes: 0, files: ['src/server.js'], branchChange: null },
+      { turn: 3, ts: t('09:14'), prompt: 'Add a readiness check as well', truncated: false, outputTokens: 90, commits: 0, pushes: 0, files: ['src/server.js'], branchChange: null, reply: 'Done. Should readiness include the database?', toolCalls: 1 },
     ],
     rewinds: [],
     compactions: [],
@@ -107,6 +107,12 @@ test('sidechain: subagent lines, meta lines, commands, interrupts and tool resul
     [2, t('09:08'), 'Group them by file', 10, []],
     [3, t('09:11'), 'Group them by directory instead', 15, []],
   ]);
+  // The subagent's edit and its "Found 3." are not the turn's; the trailing subagent reply isn't turn 3's.
+  assert.deepEqual(session('sc-main').turns.map((x) => [x.turn, x.reply, x.toolCalls]), [
+    [1, 'Found 3 TODO comments.', 1],
+    [2, 'Grouping', 0],
+    [3, 'Grouped by directory.', 0],
+  ]);
 });
 
 test('malformed-lines: one warning per session, the rest still parses', () => {
@@ -133,7 +139,7 @@ test('split-assistant-message: tokens count once per message id, the largest val
   const { index, session } = open('split-assistant-message');
   assert.deepEqual(index.sessions[0].totals, { ...zero, commits: 1, files: 2, outputTokens: 345 });
   assert.deepEqual(session('sm-main').turns, [
-    { turn: 1, ts: t('09:00'), prompt: 'Rename the helper and update its callers', truncated: false, outputTokens: 345, commits: 1, pushes: 0, files: ['src/a.js', 'src/b.js'], branchChange: null },
+    { turn: 1, ts: t('09:00'), prompt: 'Rename the helper and update its callers', truncated: false, outputTokens: 345, commits: 1, pushes: 0, files: ['src/a.js', 'src/b.js'], branchChange: null, reply: 'Updated both callers.', toolCalls: 3 },
   ]);
 });
 
@@ -159,6 +165,11 @@ test('rewind: only active-path turns count; each rewind lists what it discarded'
     [1, t('09:00'), 'Create a config loader', 100, ['src/config.js']],
     [2, t('09:10'), 'Support JSON and env overrides', 70, ['src/config.js']],
     [3, t('09:15'), 'Validate with a schema instead', 30, []],
+  ]);
+  assert.deepEqual(detail.turns.map((x) => [x.turn, x.reply, x.toolCalls]), [
+    [1, 'Created.', 1],
+    [2, 'Supported.', 1],
+    [3, 'Validated.', 0],
   ]);
   assert.deepEqual(detail.rewinds, [
     {
@@ -358,7 +369,7 @@ test('continuation: the conversation moved to a new file; copied turns are inher
       { sessionId: 'ct-src', turn: 2, ts: t('09:02'), prompt: 'Add a dark mode toggle' },
     ],
     turns: [
-      { turn: 3, ts: t('09:05'), prompt: 'Persist the toggle in local storage', truncated: false, outputTokens: 10, commits: 0, pushes: 0, files: [], branchChange: null },
+      { turn: 3, ts: t('09:05'), prompt: 'Persist the toggle in local storage', truncated: false, outputTokens: 10, commits: 0, pushes: 0, files: [], branchChange: null, reply: 'Persisted.', toolCalls: 0 },
     ],
     rewinds: [],
     compactions: [],
@@ -410,6 +421,16 @@ test('long-reply: Claude\'s last reply (index 200 on one line, detail 4,000); on
   assert.equal(s.last.reply, full.replace(/\s+/g, ' ').slice(0, 200));
   assert.equal(s.last.endsOnQuestion, false);
   assert.equal(session('lr-main').lastReply, full.slice(0, 4000));
+  // Per turn: the turn's final text, newlines kept, capped at 600.
+  assert.equal(session('lr-main').turns[0].reply, full.slice(0, 600));
+});
+
+test('no-reply-text: a turn where Claude wrote no text has a null reply but still counts its tool calls', () => {
+  const { session } = open('no-reply-text');
+  assert.deepEqual(session('nr-main').turns.map((x) => [x.turn, x.reply, x.toolCalls]), [
+    [1, null, 1],
+    [2, 'Migrated the test database.', 1],
+  ]);
 });
 
 test('demo (README screenshots): parses cleanly and shows a rewind, a compaction, a new-direction fork and an edited redo', () => {

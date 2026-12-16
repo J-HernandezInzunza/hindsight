@@ -535,6 +535,17 @@ const CASES = {
       .reply({ text: question, tokens: 10 });
   },
 
+  // A turn where Claude only ran tools and was interrupted, then one with a reply.
+  'no-reply-text'(fx) {
+    fx.session('nr-main')
+      .prompt('Run the migrations')
+      .reply({ bash: ['npm run migrate'], tokens: 20 })
+      .interrupt()
+      .prompt('Run them against the test database instead')
+      .reply({ bash: ['npm run migrate -- --env test'], tokens: 20 })
+      .reply({ text: 'Migrated the test database.', tokens: 10 });
+  },
+
   // Claude's final message is long and multi-line; an earlier text message in the same turn doesn't count.
   'long-reply'(fx) {
     const para = (i) => `Paragraph ${i}: ${'the retry queue now keeps per-merchant ordering. '.repeat(3).trim()}`;

@@ -95,12 +95,13 @@ function assistantFacts(o) {
     // One message can span several lines that share its id and repeat its usage.
     messageId: typeof m.id === 'string' ? m.id : null,
     tokens: m.usage?.output_tokens || 0,
-    text: null, edits: [], commits: 0, pushes: 0,
+    text: null, edits: [], commits: 0, pushes: 0, toolCalls: 0,
   };
   for (const b of Array.isArray(m.content) ? m.content : []) {
     if (!b || typeof b !== 'object') continue;
     if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) facts.text = b.text.trim();
     if (b.type !== 'tool_use') continue;
+    facts.toolCalls++;
     const input = b.input || {};
     if (EDIT_TOOLS.has(b.name) && typeof input.file_path === 'string') facts.edits.push(input.file_path);
     if (b.name === 'Bash' && typeof input.command === 'string') {
@@ -169,7 +170,7 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
     if (l.branch) branch = l.branch;
     if (!own) continue;
     if (l.prompt !== null) {
-      turns.push({ local: countAt.get(l.uuid), ts: l.ts, text: l.prompt, outputTokens: 0, commits: 0, pushes: 0, files: [], branchChange: null });
+      turns.push({ local: countAt.get(l.uuid), ts: l.ts, text: l.prompt, outputTokens: 0, commits: 0, pushes: 0, files: [], branchChange: null, reply: null, toolCalls: 0 });
     }
     const turn = turns.at(-1);
     if (!turn) continue;
@@ -186,8 +187,9 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
     }
     turn.commits += a.commits;
     turn.pushes += a.pushes;
+    turn.toolCalls += a.toolCalls;
     for (const f of a.edits.map((f) => relativeTo(f, l.cwd))) if (!turn.files.includes(f)) turn.files.push(f);
-    if (a.text) lastText = a.text;
+    if (a.text) lastText = turn.reply = a.text;
   }
 
   // Rewinds: own lines off the active path, grouped by their topmost off-path ancestor. The group

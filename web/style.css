@@ -302,6 +302,17 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .turn.startrow .tn { font-size: 10px; }
 .turn.startrow .tb { padding-top: 9px; }
 .turn .q { color: var(--coral); font-size: 14px; }
+/* Claude's reply (D51): a bubble pointing at the prompt, two lines until clicked. Its top and bottom space
+   are borders, not padding, because line-clamp's overflow clip stops at the padding box. */
+.reply { --bub: var(--panel); margin: 6px 0 2px; padding: 0 11px; border: 0; border-block: 6px solid var(--bub); border-radius: 4px 10px 10px 10px;
+  background: var(--bub); box-shadow: 0 0 0 1px var(--line); font-size: 13.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+.reply.open { display: block; -webkit-line-clamp: none; }
+.reply.fits { cursor: auto; }
+.reply .who { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--green); margin-right: 6px; }
+.reply.ask { --bub: color-mix(in srgb, var(--coral) 9%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--coral) 35%, transparent); }
+.reply.ask .who { color: var(--coral); }
+.reply.none { --bub: var(--bg); box-shadow: none; outline: 1px dashed var(--line); outline-offset: 0; color: var(--mute); font-style: italic; cursor: default; }
 /* Marks line up on their box's first line (centre about 19px down), so wrapping never moves the dot. */
 .mark { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 6px 0; align-items: start; }
 .mark .dot { width: 16px; height: 16px; border-radius: 50%; background: var(--coral); justify-self: center; z-index: 1; border: 2.5px solid var(--bg); margin-top: 11px; }

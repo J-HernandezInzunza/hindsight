@@ -83,4 +83,5 @@ fork of a fork · several forks at one split · fork before turn 1 · fork with 
 same prompt · redo with an edited prompt · near miss that is *not* a redo · in-session rewind · fork
 taken from rewound turns · missing parent · subagent lines · malformed lines · unknown record types ·
 one assistant message split across lines · compaction · relocation into a worktree · continuation
-(full copy, partial copy, empty target, missing target) · long prompts.
+(full copy, partial copy, empty target, missing target) · long prompts · long reply · a turn with no reply
+text.
