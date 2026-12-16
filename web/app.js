@@ -762,7 +762,7 @@ async function morph(from, update, dir) {
   t.finished.catch(() => {}).then(() => {
     if (to) to.style.viewTransitionName = '';
     if (root.dataset.zoom === dir) delete root.dataset.zoom;
-    if (to?.classList.contains('zframe')) { to.classList.add('gone'); setTimeout(() => to.remove(), 300); }
+    if (to?.classList.contains('zframe')) to.remove();
   });
   await t.updateCallbackDone;
 }

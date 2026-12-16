@@ -12,6 +12,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Session detail JSON: each turn carries `reply` and `toolCalls` (additive; the contract stays at
   version 1).
 
+### Changed
+
+- Zooming in and out of a session is calmer: a plain sheet with a soft shadow grows from the session's
+  column instead of a coral frame, a little quicker, and it fades as it lands on the way back.
+
 ## [0.3.2] - 2026-12-14
 
 Running `/hindsight:lookback` again reuses the view that's already open.
