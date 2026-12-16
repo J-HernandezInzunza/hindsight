@@ -93,12 +93,17 @@ a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Updating
 
-Auto-update is off by default for marketplaces other than Anthropic's. To update:
+Auto-update is off by default for marketplaces other than Anthropic's. To update, run:
 
 ```sh
-claude plugin marketplace update hindsight
 claude plugin update hindsight@hindsight
 ```
+
+It refreshes the hindsight marketplace and installs the new version. If it can't refresh (offline, for
+example), run `claude plugin marketplace update hindsight` once it can, then update again.
+
+To get updates automatically instead, open `/plugin` in Claude Code, go to **Marketplaces**, select
+**hindsight** and turn on auto-update.
 
 ## Uninstall
 
