@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, FORK_R, PILL_H, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, branchChain, splitInfo, story } from '../web/model.js';
+import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, OVERPAN, layout, EH, LW, GX, P, FORK_R, PILL_H, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, branchChain, splitInfo, story } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -295,6 +295,29 @@ test('rescale: the point under the pointer stays put', () => {
 test('rescale: scroll never goes negative', () => {
   const r = rescale(1, 0.5, { left: 10, top: 0 }, { x: 300, y: 300 });
   assert.deepEqual([r.left, r.top], [0, 0]);
+});
+
+test('dragPan: inside the scroll range, the drag moves the scroll one for one', () => {
+  assert.deepEqual(dragPan(100, 30, 500), { scroll: 70, over: 0 });
+});
+
+test('dragPan: past an edge, the scroll stops and the overshoot gives way, slower than the pointer', () => {
+  const r = dragPan(0, 40, 500); // dragging right at the left edge
+  assert.equal(r.scroll, 0);
+  assert.ok(r.over > 0 && r.over < 40);
+  const l = dragPan(500, -40, 500); // dragging left at the right edge
+  assert.equal(l.scroll, 500);
+  assert.equal(l.over, -r.over);
+});
+
+test('dragPan: the overshoot never passes OVERPAN, however far the drag', () => {
+  assert.ok(dragPan(0, 100000, 0).over < OVERPAN);
+  assert.ok(dragPan(0, 100000, 0).over > OVERPAN * 0.99);
+});
+
+test('dragPan: content that fits (no scroll range) still gives a little either way', () => {
+  assert.equal(dragPan(0, -20, 0).scroll, 0);
+  assert.ok(dragPan(0, -20, 0).over < 0);
 });
 
 const laid = (name, root) => {
