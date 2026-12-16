@@ -5,6 +5,39 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A logo: a lowercase h whose stem is a session and whose arch is a fork leaving it at the coral split
+  dot. It's the page's favicon, sits beside the name in the header, and heads the README.
+
+### Changed
+
+- The header: the logo beside the name, the summary on the line under it, and the config folder on
+  the right, on the summary's line. As tall as before on a wide window, and shorter where it used to
+  wrap.
+- A fork's pill floats between the split and the fork's first card, with a line into it and out of it,
+  like Session start; the fork's connector turns down through a rounder corner on the map, and its turn
+  is rounded on the minimap too.
+- Token counts say what they count: a turn shows how many tokens Claude wrote in it ("33k written"),
+  and the Context strip how much Claude read ("96k in context"), so the two no longer look alike. Each
+  turn's card shows its context total in its top right.
+- The resume and fork commands use the panel's full width, with a clipboard in each box's top right that
+  copies the command in one click (a tick says it worked) instead of a separate Copy button.
+- The session panel's "Forks off it" comes after Files changed and folds like the other sections; folded,
+  it says how many forks are likely redos and how many ended on a question.
+- On the Context strip, hovering or clicking works anywhere in a bar's column, which shades while you're
+  over it, so short bars are as easy to reach as tall ones.
+
+### Fixed
+
+- A map card's branch chip no longer runs off the card: a session that moved through more than two
+  branches shows where it started and ended ("a → … → z", the full chain on hover), and a long branch
+  name is cut with "…".
+- The Context readout's change always adds up with the sizes it shows (317k + 93k = 410k). Each was
+  rounded on its own, which put about one readout in four off by 1k.
+- The Context section's "Started at" is the session's first call, not the end of its first turn, and
+  turn 1's bar shows its growth from that first call.
+
 ## [0.4.0] - 2026-12-16
 
 The turn view reads as a conversation: Claude's replies sit beside your prompts, each turn is a card,

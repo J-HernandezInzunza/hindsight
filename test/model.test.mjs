@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, splitInfo, story } from '../web/model.js';
+import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, FORK_R, PILL_H, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, branchChain, splitInfo, story } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -505,28 +505,48 @@ test('M6 layout: the title goes on the first turns card, or on the outcome card 
   assert.equal(one.items.find((it) => it.type === 'end').titled, true);
 });
 
-test('M6 layout: each fork has a pill on its first card\'s top edge, in the crowded case too', () => {
+// A fork's pill floats between the split and its first card, like the start pill above the root (D66): a
+// line comes into it from the split's rounded corner and goes on out of it into the card.
+const pillChecks = (L, p, card) => {
+  const conn = L.links.filter((l) => l.id === p.s.id && l.from === 0);
+  const tx = card.x + LW / 2;
+  assert.equal(p.x, tx);
+  assert.ok(conn.some((l) => l.d.includes(`Q${tx} `) && l.d.endsWith(`V${p.y}`)), `a rounded connector ends at the top of ${p.s.id}'s pill`);
+  assert.ok(conn.some((l) => l.d === `M${tx} ${p.y + PILL_H}V${card.y}`), `a line runs from ${p.s.id}'s pill into its card`);
+  const dot = L.dots.find((d) => conn.some((l) => l.d.startsWith(`M${d.cx} ${d.cy}H`)));
+  assert.ok(dot, `${p.s.id}'s connector starts at a split dot`);
+  assert.ok(p.y >= dot.cy + FORK_R + 2, 'room for the corner and a line into the pill');
+  assert.ok(card.y >= p.y + PILL_H + 10, 'a visible line out of the pill');
+  assert.ok(!card.pilled, 'the card carries no pill on its edge');
+};
+
+test('D66 layout: each fork\'s pill floats between its split and its first card, in the crowded case too', () => {
   const L = laid('forks-at-one-split');
   const pills = L.items.filter((it) => it.type === 'pill');
   assert.deepEqual(pills.map((p) => p.s.id).sort(), ['ms-a', 'ms-b', 'ms-c']);
-  for (const p of pills) {
-    const card = L.items.find((it) => it.type === 'seg' && it.s.id === p.s.id);
-    assert.equal(card.pilled, true);
-    assert.equal(p.y, card.y - 11);
-    assert.equal(p.x, card.x + LW / 2);
-  }
+  for (const p of pills) pillChecks(L, p, L.items.find((it) => it.type === 'seg' && it.s.id === p.s.id));
   // A continuation keeps its own pill between the cards; a missing parent has nowhere to leave from.
   assert.equal(laid('continuation', 'ct-src').items.filter((it) => it.type === 'pill').length, 0);
   assert.equal(laid('missing-parent').items.filter((it) => it.type === 'pill').length, 0);
 });
 
-test('M6 layout: a fork with no turns carries its pill on its outcome card', () => {
+test('D66 layout: a fork with no turns has its pill above its outcome card', () => {
   const L = laid('fork-no-turns');
   const pill = L.items.find((it) => it.type === 'pill');
-  const end = L.items.find((it) => it.type === 'end' && it.s.id === 'fn-a');
   assert.equal(pill.s.id, 'fn-a');
-  assert.equal(end.pilled, true);
-  assert.equal(pill.y, end.y - 11);
+  pillChecks(L, pill, L.items.find((it) => it.type === 'end' && it.s.id === 'fn-a'));
+});
+
+test('D66 layout: the rows still line up across columns with the room a fork needs', () => {
+  const L = laid('fork-of-fork');
+  const firstOf = (id) => L.items.find((it) => it.type === 'seg' && it.s.id === id);
+  const segsOf = (id) => L.items.filter((it) => it.type === 'seg' && it.s.id === id);
+  assert.equal(firstOf('ff-a').y, segsOf('ff-root')[2].y);
+  // The parent's line runs on through the taller gap: one stretch to the split dot, one past it.
+  const above = segsOf('ff-root')[1];
+  const dot = L.dots[0];
+  assert.ok(L.links.some((l) => l.d === `M${dot.cx} ${above.y + above.h}V${dot.cy}`));
+  assert.ok(L.links.some((l) => l.d === `M${dot.cx} ${dot.cy}V${segsOf('ff-root')[2].y}`));
 });
 
 test('M6 layout: the start pill and continuation pill name the session they select', () => {
@@ -616,6 +636,15 @@ test('contextStrip: a long session gets a bar per turn, with the change from the
   assert.equal(contextStrip([{ turn: 1, context: null, contextByCall: [] }], []), null); // nothing recorded
 });
 
+test('contextStrip: a long session starts at its first call, and turn 1 grows from there', () => {
+  const turns = [1, 2, 3, 4, 5, 6].map((turn) => ({ turn, context: turn * 20000 + 60000, contextByCall: turn === 1 ? [18000, 50000, 80000] : [turn * 20000 + 60000] }));
+  const st = contextStrip(turns, []);
+  assert.equal(st.perCall, false);
+  assert.equal(st.start, 18000); // the session's first call, not the end of turn 1
+  assert.equal(st.bars[0].prev, 18000); // turn 1's change is from that first call
+  assert.equal(st.bars[1].prev, 80000);
+});
+
 test('contextStrip: a short session (5 turns or fewer) gets a bar per call, one sequence, and where it started', () => {
   const turns = [{ turn: 21, context: 604000, contextByCall: [600000, 604000] }, { turn: 22, context: 610000, contextByCall: [607000, 610000] }];
   const st = contextStrip(turns, []);
@@ -628,6 +657,27 @@ test('contextStrip: a short session (5 turns or fewer) gets a bar per call, one 
   ]);
   assert.deepEqual([st.start, st.end, st.peak], [600000, 610000, 610000]);
   assert.equal('turnStarts' in st, false); // turns aren't marked on the strip; the hover readout names them
+});
+
+test('shownChange: the change between two token counts as shown, so the shown before + change = the shown after', () => {
+  const k = (n) => Math.round(n / 1000); // how the view shows a count over 1,000: whole thousands
+  for (const [a, b] of [[316600, 410400], [316400, 410600], [99500, 100499], [410400, 316600], [38000, 22000]]) {
+    assert.equal(k(a) * 1000 + shownChange(a, b), k(b) * 1000, `${a} → ${b}`);
+  }
+  assert.equal(shownChange(316600, 410400), 93000); // not 94000: 317k + 93k = 410k
+  assert.equal(shownChange(12, 900), 888); // under 1,000 the view shows the count itself
+});
+
+test('branchChain: a card\'s branch chip shows where the session started and ended, not every branch between', () => {
+  assert.equal(branchChain([]), '');
+  assert.equal(branchChain(['main']), 'main');
+  assert.equal(branchChain(['main', 'feature-x']), 'main → feature-x');
+  assert.equal(branchChain(['m1-manifest', 'm2-scan', 'm3-compare', 'm9-track']), 'm1-manifest → … → m9-track');
+});
+
+test('chipRows: a chip wider than the row takes one row (it\'s cut to fit, not wrapped)', () => {
+  assert.equal(chipRows(['x'.repeat(80)], 225), 1);
+  assert.equal(chipRows(['1 commit', 'x'.repeat(80)], 225), 2);
 });
 
 test('foldMiddle: a long list keeps its first cap - 1 entries and its last, and folds the ones between', () => {

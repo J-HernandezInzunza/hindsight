@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="hindsight">
+  <!-- The hindsight mark: a lowercase h whose stem is a session and whose arch is a fork leaving it at the
+       coral split dot, turning down through a rounded corner the way the map draws a fork (D66). -->
+  <rect width="32" height="32" rx="7.5" fill="#00463c"/>
+  <g fill="none" stroke="#e6f5c8" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 5V27"/>
+    <path d="M10 15H15.5Q21.5 15 21.5 21V27"/>
+  </g>
+  <circle cx="10" cy="15" r="3.42" fill="#d2432e" stroke="#00463c" stroke-width="1.4"/>
+</svg>

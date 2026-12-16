@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, splitInfo, story } from './model.js';
+import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, branchChain, splitInfo, story } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -43,7 +43,7 @@ function mapTitle(s) {
 }
 
 const state = {
-  folded: new Set(), // panel sections folded by the user (D62): 'story', 'context', 'files'
+  folded: new Set(), // panel sections folded by the user (D62): 'story', 'context', 'files', 'forks'
   index: null,
   fams: [],
   byId: new Map(),
@@ -256,12 +256,12 @@ function chipList(st) {
   if (st.commits) c.push(['chip c', plural(st.commits, 'commit')]);
   if (st.pushes) c.push(['chip c', plural(st.pushes, 'push', 'pushes')]);
   if (st.files) c.push(['chip', plural(st.files, 'file')]);
-  if (st.branches.length) c.push(['chip mono', st.branches.join(' → ').slice(0, 44)]);
+  if (st.branches.length) c.push(['chip mono', branchChain(st.branches), st.branches.join(' → ')]);
   return c;
 }
 
 function chips(st) {
-  const c = chipList(st).map(([cls, text]) => `<span class="${cls}">${esc(text)}</span>`);
+  const c = chipList(st).map(([cls, text, tip]) => `<span class="${cls}"${tip ? ` title="${esc(tip)}"` : ''}>${esc(text)}</span>`);
   return c.length ? `<div class="chips">${c.join('')}</div>` : '';
 }
 
@@ -308,7 +308,7 @@ function timeline(fam) {
     if (it.type === 'seg') {
       const g = it.g;
       const common = `data-sel="${esc(s.id)}" data-from="${g.from}" role="button" tabindex="0" style="${pos(it)};width:${LW}px;height:${it.h}px"`;
-      const cls = `${isSelected(sel, s.id, g.from) ? 'on' : ''} ${it.pilled ? 'pilled' : ''}`;
+      const cls = isSelected(sel, s.id, g.from) ? 'on' : '';
       if (g.kind === 'first') {
         const d = state.details.get(s.id);
         return `<div class="seg first ${cls}" ${common} aria-label="${esc(label(s))}: first prompt" title="Click to read it, double-click to zoom in">
@@ -324,7 +324,7 @@ function timeline(fam) {
     // The outcome card: the last exchange, both sides (D35). Last in its column, so it sizes to its content.
     const said = claudeLast(s);
     const ques = s.last.endsOnQuestion;
-    return `<div class="seg end ${isSelected(sel, s.id, 'end') ? 'on' : ''} ${it.pilled ? 'pilled' : ''}" data-sel="${esc(s.id)}" data-from="end" role="button" tabindex="0"
+    return `<div class="seg end ${isSelected(sel, s.id, 'end') ? 'on' : ''}" data-sel="${esc(s.id)}" data-from="end" role="button" tabindex="0"
         aria-label="${esc(label(s))}: outcome" style="${pos(it)};width:${LW}px" title="Click to read it, double-click to zoom in">
         ${it.titled && mapTitle(s) ? `<b>${esc(capped(mapTitle(s)))}</b>` : ''}
         <div class="k">${s.id === latest.id ? '<span class="tag t-root">latest</span>' : ''}Last active ${esc(fmtT(s.end))}</div>
@@ -382,7 +382,7 @@ function turnRow(t, cls, maxTok, sid, ask = null) {
   ].join('');
   const tok = t.outputTokens ?? 0;
   return `<div class="turn ${cls}" id="t-${t.turn}" data-turn="${t.turn}" data-s="${esc(sid)}"><span class="tn">${t.turn}</span><div class="tb">
-    <div class="tt"><span>${esc(fmtT(t.ts))}</span>${tok ? `<span class="tokbar" style="--w:${(tok / maxTok).toFixed(2)}"></span><span>${kTokens(tok)} tokens</span>` : ''}${t.toolCalls ? `<span>${plural(t.toolCalls, 'tool call')}</span>` : ''}</div>
+    <div class="tt"><span>${esc(fmtT(t.ts))}</span>${tok ? `<span class="tokbar" style="--w:${(tok / maxTok).toFixed(2)}"></span><span title="Tokens Claude wrote in this turn">${kTokens(tok)} written</span>` : ''}${t.toolCalls ? `<span>${plural(t.toolCalls, 'tool call')}</span>` : ''}${t.context ? `<span class="tctx" title="How full the context was at the end of this turn: everything Claude read at its last call">${kTokens(t.context)} in context</span>` : ''}</div>
     ${promptBubble(t)}${replyBubble(t, ask)}${ch ? `<div class="chips">${ch}</div>` : ''}</div></div>`;
 }
 
@@ -589,7 +589,10 @@ const foot = (s) => `<div class="foot"><div><code>${esc(short(s.id))}</code> · 
 // Resume and Fork again (D48): the plain command first, which finds the session from any folder; under
 // it, quieter, the same from where the session ended (its folder, or its worktree from the main
 // checkout), which can fail if that folder is gone.
-const cmdRow = (c, cls = '') => `<div class="cmd ${cls}"><code>${esc(c)}</code><button class="btn" data-copy="${esc(c)}">Copy</button></div>`;
+// A command in a box the width of the panel, with a clipboard in its top right that copies it (D73).
+const CLIP = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="9" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 5v7a2 2 0 0 0 2 2h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+const TICK = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const cmdRow = (c, cls = '') => `<div class="cmd ${cls}"><code>${esc(c)}</code><button class="cpy" data-copy="${esc(c)}" aria-label="Copy the command" title="Copy">${CLIP}</button></div>`;
 function cmds(s) {
   const cwd = s.cwds[s.cwds.length - 1] ?? projectOf(s.projectKey)?.cwd;
   return [['Resume', false], ['Fork again', true]].map(([name, fork]) => {
@@ -725,6 +728,14 @@ function storySummary(ev, s) {
     end?.kind === 'continued' ? 'continued in a new session' : end?.question ? 'ended on a question' : ''].filter(Boolean).join(' · ');
 }
 
+// Forks off a session, folding (D71): its heading counts them; folded, how many are likely redos and how
+// many ended on Claude's question.
+function forksSummary(forks) {
+  const redo = forks.filter((c) => c.parent.redo).length;
+  const asked = forks.filter((c) => c.last.endsOnQuestion).length;
+  return [redo && plural(redo, 'likely redo'), asked && `${asked} left on a question`].filter(Boolean).join(' · ');
+}
+
 // Files changed, folding: its heading counts the files; folded, how many are new and how many edited, and
 // how many of them are outside the folder.
 function filesSection(turns, cap, count) {
@@ -745,13 +756,16 @@ function contextSection(s, d) {
   strips.set(d.id, st);
   const W = 300, H = 34, n = st.bars.length, w = W / n, gap = n > 60 ? 0.5 : n > 20 ? 1 : 1.5;
   const x = (i) => i * w;
-  const bars = st.bars.map((b, i) => (b.context ? `<rect class="${b.peak ? 'peak' : 'b'}" data-i="${i}" data-t="${b.turn}" x="${x(i).toFixed(2)}" y="${(H - (b.context / st.peak) * H).toFixed(2)}" width="${Math.max(0.6, w - gap).toFixed(2)}" height="${((b.context / st.peak) * H).toFixed(2)}" rx="1"/>` : '')).join('');
-  const lines = st.compactions.map((k) => { const at = (x(k) - gap / 2).toFixed(2); return `<line class="cp" x1="${at}" x2="${at}" y1="0" y2="${H}"/>`; }).join(''); // in the gap before bar k
+  // Each bar sits centred in a full-height slice (its whole column, half the gap on each side) that takes
+  // the pointer, so a short bar is as easy to hover and click as a tall one (D70); the bars don't.
+  const slices = st.bars.map((b, i) => (b.context ? `<rect class="slice" data-i="${i}" data-t="${b.turn}" x="${x(i).toFixed(2)}" y="0" width="${w.toFixed(2)}" height="${H}"/>` : '')).join('');
+  const bars = slices + st.bars.map((b, i) => (b.context ? `<rect class="${b.peak ? 'peak' : 'b'}" data-bar="${i}" x="${(x(i) + gap / 2).toFixed(2)}" y="${(H - (b.context / st.peak) * H).toFixed(2)}" width="${Math.max(0.6, w - gap).toFixed(2)}" height="${((b.context / st.peak) * H).toFixed(2)}" rx="1"/>` : '')).join('');
+  const lines = st.compactions.map((k) => { const at = x(k).toFixed(2); return `<line class="cp" x1="${at}" x2="${at}" y1="0" y2="${H}"/>`; }).join(''); // between column k - 1 and column k
   const cps = st.compactions.length ? ` · compacted ${st.compactions.length}×` : '';
-  const added = st.end - st.start;
+  const added = shownChange(st.start, st.end);
   return fold('context', 'Context', `peak ${kTokens(st.peak)} · ends at ${kTokens(st.end)}${cps}`, `<svg class="cstrip" data-sid="${esc(d.id)}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Context ${st.perCall ? 'per call' : 'per turn'}: peaked at ${kTokens(st.peak)}, ended at ${kTokens(st.end)}${cps}">${bars}${lines}</svg>
     <div class="clbl">${stripSummary(st)}</div>
-    <div class="cfrom">Started at <b>${kTokens(st.start)}</b>${s.parent ? ' (from its parent)' : ''} → ended at <b>${kTokens(st.end)}</b> · ${signed(added)}</div>`);
+    <div class="cfrom">Started at <b>${kTokens(st.start)}</b> in context${s.parent ? ' (from its parent)' : ''} → ended at <b>${kTokens(st.end)}</b> · ${signed(added)}</div>`);
 }
 const stripSummary = (st) => `<span>Fullest <b>${kTokens(st.peak)}</b>${st.compactions.length ? ` · compacted ${st.compactions.length}×` : ''}</span><span>At the end <b>${kTokens(st.end)}</b></span>`;
 const signed = (n) => (n === 0 ? '±0' : `<span class="${n > 0 ? 'up' : 'down'}">${n > 0 ? '+' : '−'}${kTokens(Math.abs(n))}</span>`);
@@ -762,15 +776,18 @@ document.addEventListener('mouseover', (e) => {
   const svg = e.target.closest?.('.cstrip[data-sid]');
   if (!svg) return;
   const st = strips.get(svg.dataset.sid);
-  const rect = e.target.closest('rect[data-i]');
-  svg.querySelectorAll('rect.hot').forEach((r) => r.classList.remove('hot'));
+  const rect = e.target.closest('rect.slice');
+  svg.querySelectorAll('rect.hot, rect.slice.on').forEach((r) => r.classList.remove('hot', 'on'));
   const lbl = svg.nextElementSibling;
   if (!st || !rect) { if (st) lbl.innerHTML = stripSummary(st); return; }
-  rect.classList.add('hot');
-  const b = st.bars[Number(rect.dataset.i)];
+  const i = Number(rect.dataset.i);
+  rect.classList.add('on');
+  svg.querySelector(`[data-bar="${i}"]`)?.classList.add('hot');
+  const b = st.bars[i];
   const what = b.call ? `Turn ${b.turn} · call ${b.call} of ${b.calls}` : `Turn ${b.turn}`;
-  const from = b.call && b.call > 1 ? 'the call before' : 'the turn before';
-  lbl.innerHTML = `<span><b>${what}</b> · ${kTokens(b.context)}</span><span>${b.prev ? `${signed(b.context - b.prev)} from ${from}` : 'the first call'}</span>`;
+  const from = b.call && b.call > 1 ? 'the call before' : i === 0 ? 'the session\'s first call' : 'the turn before';
+  const change = b.prev && !(i === 0 && b.prev === b.context) ? `${signed(shownChange(b.prev, b.context))} from ${from}` : 'first call of the session';
+  lbl.innerHTML = `<span><b>${what}</b> · ${kTokens(b.context)} in context</span><span>${change}</span>`;
 });
 // Clicking a bar goes to its turn (D65): in that session's turn view, the list scrolls it near the top and
 // its card flashes; elsewhere, the session opens zoomed in at that turn.
@@ -798,7 +815,7 @@ function flashTurn(turn) {
 document.addEventListener('mouseout', (e) => {
   const svg = e.target.closest?.('.cstrip[data-sid]');
   if (!svg || svg.contains(e.relatedTarget)) return;
-  svg.querySelectorAll('rect.hot').forEach((r) => r.classList.remove('hot'));
+  svg.querySelectorAll('rect.hot, rect.slice.on').forEach((r) => r.classList.remove('hot', 'on'));
   const st = strips.get(svg.dataset.sid);
   if (st) svg.nextElementSibling.innerHTML = stripSummary(st);
 });
@@ -829,8 +846,8 @@ function wholePanel(s, d, fam) {
     <h2 title="${esc(label(s))}">${labelHtml(s)}</h2>`}
     ${zoomed ? '<div class="zrow"><button class="btn" data-zout>← Zoom out to the timeline</button><span class="keyhint"><kbd>Esc</kbd> or your browser\'s Back</span></div>' : zoomBtn('Zoom into turns →')}
     ${fold('story', 'How it went', storySummary(ev, s), storyList(ev, s))}${contextSection(s, d)}
-    ${forks.length ? `<h3>Forks off it (${forks.length})</h3><ul class="flist">${forks.map((c) => `<li>${sessLink(c.id)}${c.parent.redo ? ' <span class="tag t-likely">↻ likely redo</span>' : ''} <span class="meta">${c.parent.afterTurn ? `after turn ${c.parent.afterTurn}` : 'before turn 1'} · ${esc(outcome(c))}</span></li>`).join('')}</ul>` : ''}
     ${filesSection(d.turns, 5, s.totals.files)}
+    ${forks.length ? fold('forks', `Forks off it (${forks.length})`, forksSummary(forks), `<ul class="flist">${forks.map((c) => `<li>${sessLink(c.id)}${c.parent.redo ? ' <span class="tag t-likely">↻ likely redo</span>' : ''} <span class="meta">${c.parent.afterTurn ? `after turn ${c.parent.afterTurn}` : 'before turn 1'} · ${esc(outcome(c))}</span></li>`).join('')}</ul>`) : ''}
     <h3>Pick it up</h3>${cmds(s)}
     <dl>${dd('Id', s.id, 'mono')}${dd('Project', proj?.cwd ?? s.projectKey)}${dd('Branch', s.branches.join(' → ') || '–', 'mono')}</dl>
     ${warns.length ? `<p class="dwarn">${plural(warns.length, 'format warning')} in this session: ${warns.map((w) => esc(`${w.code} (${w.detail})`)).join(', ')}</p>` : ''}`;
@@ -1100,11 +1117,12 @@ document.addEventListener('click', (e) => {
   }
   if (ds.copy) {
     const c = ds.copy;
+    const say = (label, icon, cls) => { t.title = label; t.setAttribute('aria-label', label); t.innerHTML = icon; t.classList.toggle('done', cls === 'done'); t.classList.toggle('fail', cls === 'fail'); };
     (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject()).then(
-      () => { t.textContent = 'Copied'; },
-      () => { t.textContent = 'Select it'; },
+      () => say('Copied', TICK, 'done'),
+      () => say('Couldn\'t copy: select the text instead', CLIP, 'fail'),
     );
-    setTimeout(() => { t.textContent = 'Copy'; }, 1400);
+    setTimeout(() => say('Copy', CLIP, ''), 1400);
     return;
   }
   if (ds.pick) pick(ds.pick);
@@ -1298,6 +1316,14 @@ function drawMinimap() {
   // A point moved d px along the turn axis.
   const along = ([x, y], d) => (vertical ? [x, y + d] : [x + d, y]);
   const seg = (a, b) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`;
+  // A fork's connector: across from the parent's line to the fork's, then turning down along the turn
+  // axis through a MAP_R corner, like the canvas's (D66). The fork's own line starts past the corner.
+  const MAP_R = 4;
+  const elbow = (a, b) => {
+    const dx = Math.sign(b[0] - a[0]), dy = Math.sign(b[1] - a[1]);
+    const end = along(b, MAP_R);
+    return `M${a[0]} ${a[1]}L${b[0] - dx * MAP_R} ${b[1] - dy * MAP_R}Q${b[0]} ${b[1]} ${end[0]} ${end[1]}`;
+  };
   const isCur = (m) => m.id === state.zoom.id;
   const onPath = (m) => line.has(m.id);
   const name = (id) => label(state.byId.get(id));
@@ -1333,13 +1359,13 @@ function drawMinimap() {
     const isFork = m.parentId && m.kind !== 'continuation';
     if (isFork) {
       const p = byId.get(m.parentId);
-      (onPath(m) ? coral : green).push(`<path class="mconn ${onPath(m) ? 'on' : ''}" d="${seg(pt(p.lane, m.from), pt(m.lane, m.from))}"/>`);
+      (onPath(m) ? coral : green).push(`<path class="mconn ${onPath(m) ? 'on' : ''}" d="${elbow(pt(p.lane, m.from), pt(m.lane, m.from))}"/>`);
       spot(p.lane, m.from, 'dot', name(m.id));
     }
     // The line, reaching to its pills: back to the start pill for the root, on to the end pill.
     const a = pt(m.lane, m.from);
     const b = pt(m.lane, m.to);
-    const a2 = m.parentId ? a : along(a, -PILL);
+    const a2 = !m.parentId ? along(a, -PILL) : isFork ? along(a, MAP_R) : a;
     const b2 = carriesOn(m) ? b : along(b, PILL);
     const upTo = line.get(m.id);
     const cls = `mlane ${isCur(m) ? 'cur' : ''} ${noTurns(m) ? 'empty' : ''}`;

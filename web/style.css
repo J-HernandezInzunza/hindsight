@@ -23,21 +23,29 @@ button { font: inherit; color: inherit; }
 .mono { font-family: var(--mono); font-size: 13px; }
 .meta { font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
 
-header { background: var(--band); color: #fff; padding-block: 14px; }
-.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; }
-h1 { font: 700 24px/1.1 var(--sans); letter-spacing: -.02em; margin: 0; }
-.lede { color: #cfe3d9; margin: 0; flex: 0 1 auto; min-width: min(280px, 100%); }
+/* The header (D68): the mark spanning two lines, the name on the first, the summary under it from the
+   same left edge, and the config dir on the right, on the summary's line. No taller than the old one-row
+   header on a wide window, and shorter wherever that one wrapped. */
+header { background: var(--band); color: #fff; padding-block: 8px; }
+.head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "mark name name" "mark lede right"; column-gap: 12px; row-gap: 0; align-items: center; }
+.head .mark { grid-area: mark; display: block; }
+.head .lede, .head .headright { align-self: baseline; } /* the summary and the path share a baseline */
+h1 { grid-area: name; font: 700 20px/22px var(--sans); letter-spacing: -.02em; margin: 0; }
+.lede { grid-area: lede; color: #cfe3d9; margin: 0; font-size: 12.5px; line-height: 16px; min-width: 0; }
 .lede .link { color: #fff; font-size: inherit; }
 /* The right side takes the remaining width, against the right edge (issue #14). The path fills it and,
    when too long, is cut at its start (rtl box, ltr text) so its end stays readable. */
-.headright { flex: 1 1 220px; display: flex; gap: 6px 10px; align-items: center; justify-content: flex-end; color: #cfe3d9; min-width: 0; }
+.headright { grid-area: right; display: flex; gap: 6px 10px; align-items: center; justify-content: flex-end; color: #cfe3d9; min-width: 0; max-width: 40vw; font-size: 12.5px; line-height: 16px; }
 .pathbtn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left;
   background: none; border: 0; padding: 2px 4px; border-radius: 4px; color: inherit; cursor: copy; }
 .pathbtn:hover { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
 .copied { flex: 0 0 auto; font-size: 12px; color: var(--lime); }
 .copied:empty { display: none; }
 #warnbtn { flex: 0 0 auto; }
-@media (max-width: 759px) { .headright { flex-basis: 100%; justify-content: space-between; } }
+@media (max-width: 759px) {
+  .head { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "mark name" "mark lede" "right right"; row-gap: 4px; }
+  .headright { max-width: none; justify-content: space-between; }
+}
 .btn.ghost { background: transparent; color: #ffd2c9; border-color: #ff8a77; }
 
 .banner { background: var(--coral); color: #fff; padding: 10px max(2vw, 16px); font-weight: 600; }
@@ -178,7 +186,6 @@ main { padding-block: 16px; }
 .seg .from { color: var(--mute); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
 .seg .when { color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
 .seg .sub { color: var(--mute); font-weight: 400; font-size: 12px; font-variant-numeric: tabular-nums; }
-.seg.pilled { padding-top: 18px; }
 /* The first-prompt card (D35): a label, then the prompt. */
 .seg.first { border-color: var(--green); }
 .seg.first.on { border-color: var(--coral); }
@@ -196,7 +203,8 @@ main { padding-block: 16px; }
 .seg.end .ex dd.cl { -webkit-line-clamp: 3; }
 .seg.end .ex dd.qq { color: var(--coral); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
-.chip { font-size: 12px; padding: 1px 7px; border-radius: 5px; background: var(--panel); border: 1px solid var(--line); white-space: nowrap; }
+.chip { font-size: 12px; padding: 1px 7px; border-radius: 5px; background: var(--panel); border: 1px solid var(--line); white-space: nowrap;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; } /* never wider than its card: cut with "…" (D74) */
 .chip.c { background: color-mix(in srgb, var(--green) 14%, transparent); border-color: transparent; }
 .chip.rwc { border: 1.5px dashed var(--mute); background: transparent; color: var(--mute); }
 .chip.cpc { border: 1.5px solid var(--mute); background: transparent; color: var(--mute); }
@@ -282,7 +290,9 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .cstrip rect.peak { fill: var(--green); }
 .cstrip line.cp { stroke: var(--coral); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .cstrip rect.hot { fill: var(--coral); }
-.cstrip rect[data-t] { cursor: pointer; }
+.cstrip rect.slice { fill: transparent; cursor: pointer; }
+.cstrip rect.slice.on { fill: light-dark(color-mix(in srgb, var(--ink) 8%, transparent), color-mix(in srgb, var(--ink) 18%, transparent)); } /* the column under the pointer (D70) */
+.cstrip rect.b, .cstrip rect.peak { pointer-events: none; }
 /* A turn reached from the Context strip flashes coral once (D65). */
 .turn > .tb.flash { animation: turn-flash 1.4s ease-out; }
 @keyframes turn-flash { 0%, 25% { box-shadow: 0 0 0 2px var(--coral); background-color: color-mix(in srgb, var(--coral) 12%, transparent); } 100% { box-shadow: 0 0 0 2px transparent; } }
@@ -304,12 +314,16 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .detail dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 4px 0 0; font-size: 13px; }
 .detail dt { color: var(--mute); }
 .detail dd { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cmd { display: flex; gap: 8px; align-items: center; }
+.cmd { position: relative; }
 /* The folder form of a command: quieter, under the plain one (D48). */
 .kicker.alt { font-size: 11.5px; margin-top: -4px; }
 .cmd.alt code { font-size: 11.5px; color: var(--mute); }
-.cmd.alt .btn { min-height: 30px; padding: 4px 10px; font-size: 12px; }
-.cmd code { flex: 1; font: 12.5px var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 9px; overflow-wrap: anywhere; } /* wraps; Copy copies it exactly */
+.cmd code { display: block; font: 12.5px var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 36px 8px 10px; overflow-wrap: anywhere; } /* wraps; the clipboard copies it exactly */
+/* The clipboard in a command box's top right (D73): one click copies; a tick says it worked. */
+.cpy { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--mute); cursor: pointer; }
+.cpy:hover { background: var(--panel); color: var(--ink); }
+.cpy.done { color: var(--green); }
+.cpy.fail { color: var(--coral); }
 .dwarn { margin: 0; font-size: 13px; color: var(--mute); }
 
 /* Zoom */
@@ -346,6 +360,7 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .tb { border-radius: 8px; padding: 6px 10px; }
 .tb p { margin: 2px 0 0; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
 .tt { font-size: 12px; color: var(--mute); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.tt .tctx { margin-left: auto; } /* a turn's context total, in the card's top right (D69) */
 .tokbar { height: 5px; border-radius: 3px; background: var(--green); opacity: .55; width: calc(var(--w) * 90px + 2px); }
 .turn.anc .tn { border-style: dashed; color: var(--mute); }
 .turn.anc .tb { opacity: .62; }
@@ -390,7 +405,7 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .zlist .reply:not(.none):not(.ask):hover { box-shadow: 0 0 0 1.5px var(--green); }
 .zlist .reply.ask:hover { box-shadow: 0 0 0 1.5px var(--coral); }
 /* Marks line up on their box's first line (centre about 19px down), so wrapping never moves the dot. */
-.mark { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 6px 0; align-items: start; }
+.mark { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 0; align-items: start; }
 .mark .dot { width: 16px; height: 16px; border-radius: 50%; background: var(--coral); justify-self: center; z-index: 1; border: 2.5px solid var(--bg); margin-top: 11px; }
 .mark.here { align-items: center; }
 .mark.here .dot { margin-top: 0; }
