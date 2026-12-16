@@ -61,7 +61,9 @@ There are two payloads, so the first load stays fast: a light **index** of every
       "outputTokens": 18500,
       "commits": 1, "pushes": 1,
       "files": ["src/server.js"],
-      "branchChange": "feature-x|null"
+      "branchChange": "feature-x|null",
+      "reply": "…|null",                // Claude's final text message in this turn
+      "toolCalls": 7
     }
   ],
   "rewinds": [
@@ -115,6 +117,8 @@ There are two payloads, so the first load stays fast: a light **index** of every
   ones. `start` and `end` include subagent activity.
 - Lines before a session's first own prompt belong to no turn.
 - `commits` and `pushes` count matching tool calls, not turns that contain one.
+- A turn's `toolCalls` counts the tool calls Claude made in it. A subagent's own calls don't count, so
+  delegating to a subagent counts once.
 - File paths are relative to the working directory of the edit when inside it, else absolute. An edit
   made after moving into a worktree reads the same as one made before. `totals.files` counts distinct
   paths as reported.
@@ -130,6 +134,9 @@ There are two payloads, so the first load stays fast: a light **index** of every
 - `last.reply` is the start of Claude's final text message in the session's own turns, collapsed to
   one line and capped at 200 characters; `lastReply` in session detail is the same message capped at
   4,000. Both are `null` when the session has no turns of its own or Claude wrote no text in them.
+- A turn's `reply` is Claude's final text message in that turn, capped at 600 characters with its
+  line breaks kept; `null` when Claude wrote no text in the turn (interrupted, or it ended on a tool
+  call).
 - `last.assistantTail` is the last 160 characters of Claude's final message, only when
   `endsOnQuestion` is true; otherwise `null`.
 - Text is data. Views render it with `textContent` or escaping, never as HTML.

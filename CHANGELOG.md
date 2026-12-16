@@ -5,6 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The turn view shows Claude's reply under each prompt, two lines at first (click to read the rest),
+  and how many tool calls each turn made. A reply that ends the session on a question is tinted coral.
+- Session detail JSON: each turn carries `reply` and `toolCalls` (additive; the contract stays at
+  version 1).
+
 ## [0.3.2] - 2026-12-14
 
 Running `/hindsight:lookback` again reuses the view that's already open.

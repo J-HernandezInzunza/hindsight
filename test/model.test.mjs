@@ -174,7 +174,7 @@ test('splitText says where a session came from', () => {
 });
 
 test('a rewind belongs to the segment where the kept turns resume; a compaction to the turn it followed', () => {
-  const t = (turn) => ({ turn, ts: `t${turn}`, prompt: '', truncated: false, outputTokens: 0, commits: 0, pushes: 0, files: [], branchChange: null });
+  const t = (turn) => ({ turn, ts: `t${turn}`, prompt: '', truncated: false, outputTokens: 0, commits: 0, pushes: 0, files: [], branchChange: null, reply: null, toolCalls: 0 });
   const root = { id: 'r', start: '1', end: '9', parent: null, branches: [], name: {} };
   const fork = { id: 'f', start: '2', end: '3', parent: { id: 'r', kind: 'fork', missing: false, afterTurn: 2, redo: null }, name: {} };
   const fam = families({ sessions: [root, fork] })[0];

@@ -9,6 +9,7 @@ import { readTranscript, analyzeSession } from './parse.mjs';
 export const VERSION = 1;
 const INDEX_TEXT_CAP = 200;
 const DETAIL_TEXT_CAP = 4000;
+const TURN_REPLY_CAP = 600; // per turn, so a long session's detail stays small
 const TAIL_CAP = 160;
 
 const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
@@ -218,6 +219,8 @@ export function createExtractor({ configDir, now = () => new Date() }) {
         pushes: t.pushes,
         files: t.files,
         branchChange: t.branchChange,
+        reply: t.reply === null ? null : t.reply.slice(0, TURN_REPLY_CAP),
+        toolCalls: t.toolCalls,
       })),
       rewinds: s.a.rewinds.map((r) => ({
         afterTurn: r.local + s.shift,

@@ -351,7 +351,15 @@ function timeline(fam) {
 
 // ---------- zoom ----------
 
-function turnRow(t, cls, maxTok, sid) {
+// Claude's final reply in the turn, in a bubble clamped to two lines (click to expand). Own turns only:
+// inherited rows carry no reply field. Coral when the session was left on this turn's question.
+function replyBubble(t, ask) {
+  if (t.reply === undefined) return '';
+  if (t.reply === null) return '<div class="reply none">No reply text</div>';
+  return `<div class="reply${ask ? ' ask' : ''}" data-reply role="button" tabindex="0" aria-expanded="false" title="Click to expand or collapse"><span class="who">Claude${ask ? ' asked' : ''}</span>${esc(t.reply)}${t.reply.length >= 600 ? '…' : ''}</div>`;
+}
+
+function turnRow(t, cls, maxTok, sid, ask = false) {
   const ch = [
     t.commits ? `<span class="chip c">${plural(t.commits, 'commit')}</span>` : '',
     t.pushes ? `<span class="chip c">${plural(t.pushes, 'push', 'pushes')}</span>` : '',
@@ -361,8 +369,8 @@ function turnRow(t, cls, maxTok, sid) {
   ].join('');
   const tok = t.outputTokens ?? 0;
   return `<div class="turn ${cls}" id="t-${t.turn}" data-turn="${t.turn}" data-s="${esc(sid)}"><span class="tn">${t.turn}</span><div class="tb">
-    <div class="tt"><span>${esc(fmtT(t.ts))}</span>${tok ? `<span class="tokbar" style="--w:${(tok / maxTok).toFixed(2)}"></span><span>${kTokens(tok)} tokens</span>` : ''}</div>
-    <p>${esc(t.prompt)}${t.truncated ? '…' : ''}</p>${ch ? `<div class="chips">${ch}</div>` : ''}</div></div>`;
+    <div class="tt"><span>${esc(fmtT(t.ts))}</span>${tok ? `<span class="tokbar" style="--w:${(tok / maxTok).toFixed(2)}"></span><span>${kTokens(tok)} tokens</span>` : ''}${t.toolCalls ? `<span>${plural(t.toolCalls, 'tool call')}</span>` : ''}</div>
+    <p>${esc(t.prompt)}${t.truncated ? '…' : ''}</p>${replyBubble(t, ask)}${ch ? `<div class="chips">${ch}</div>` : ''}</div></div>`;
 }
 
 function chainOf(s) {
@@ -444,7 +452,7 @@ function zoomView(fam) {
   for (const t of turns) {
     d.rewinds.forEach((r, j) => { if (r.afterTurn + 1 === t.turn && t.turn >= first) rows.push(rwRow(r, j)); });
     if (t.turn > first) forks.filter((k) => k.parent.afterTurn === t.turn - 1).forEach((k) => rows.push(forkRow(k)));
-    rows.push(turnRow(t, '', maxTok, s.id));
+    rows.push(turnRow(t, '', maxTok, s.id, !cont && s.last.endsOnQuestion && t === turns[turns.length - 1]));
     d.compactions.filter((c) => c.afterTurn === t.turn).forEach((c) => rows.push(cpRow(c)));
   }
   const last = turns[turns.length - 1]?.turn ?? first - 1;
@@ -712,6 +720,7 @@ async function render() {
   const lin = document.querySelector('.lin');
   const keep = lin && render.fam === fam.root.id ? [lin.scrollTop, lin.scrollLeft] : null;
   $('view').innerHTML = state.zoom ? zoomView(fam) : timeline(fam);
+  watchReplies();
   drawMinimap();
   render.fam = fam.root.id;
   const lin2 = document.querySelector('.lin');
@@ -862,6 +871,39 @@ function preview(sel) {
 }
 
 // ---------- events ----------
+
+// A bubble whose reply fits in two lines has nothing to expand, so it isn't a button. Re-checked when
+// the list's width changes (window, map strip), since a reply that fits wide may not fit narrow.
+const replyWatch = new ResizeObserver(() => settleReplies());
+function watchReplies() {
+  replyWatch.disconnect();
+  const list = document.querySelector('.zlist');
+  if (list) replyWatch.observe(list); // its first callback settles the new list
+}
+function settleReplies() {
+  for (const r of document.querySelectorAll('.zlist .reply[data-reply]')) {
+    if (r.classList.contains('open')) continue;
+    const fits = r.scrollHeight <= r.clientHeight + 1;
+    r.classList.toggle('fits', fits);
+    if (fits) ['role', 'tabindex', 'aria-expanded', 'title'].forEach((a) => r.removeAttribute(a));
+    else Object.entries({ role: 'button', tabindex: '0', 'aria-expanded': 'false', title: 'Click to expand or collapse' }).forEach(([a, v]) => r.setAttribute(a, v));
+  }
+}
+
+// A reply bubble expands in place; selecting text in it doesn't toggle it.
+function toggleReply(r) {
+  const open = r.classList.toggle('open');
+  r.setAttribute('aria-expanded', String(open));
+  if (!open) settleReplies(); // it may fit now, if the list widened while it was open
+}
+document.addEventListener('click', (e) => {
+  const r = e.target.closest('[data-reply]:not(.fits)');
+  if (r && !String(window.getSelection())) toggleReply(r);
+});
+document.addEventListener('keydown', (e) => {
+  const r = e.target.closest?.('[data-reply]:not(.fits)');
+  if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleReply(r); }
+});
 
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.pop')) toggleMenu(false);
