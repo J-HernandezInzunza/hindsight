@@ -197,14 +197,23 @@ export function contextStrip(turns, compactions) {
     const cs = t.contextByCall ?? [];
     cs.forEach((c, i) => bars.push({ turn: t.turn, call: i + 1, calls: cs.length, context: c, prev: null, peak: false }));
   }
-  let last = null;
+  // Per turn, the session starts at its first call (the system prompt, tools, CLAUDE.md files and the first
+  // prompt), and turn 1's bar grows from there; per call, the first bar is that call.
+  const first = turns.find((t) => t.contextByCall?.length)?.contextByCall[0] ?? null;
+  let last = perCall ? null : first;
   for (const b of bars) { b.prev = last; if (b.context) last = b.context; }
   const known = bars.filter((b) => b.context);
   const peak = Math.max(...known.map((b) => b.context));
   known.find((b) => b.context === peak).peak = true;
   const at = compactions.map((c) => bars.filter((b) => b.turn <= c.afterTurn).length).filter((n) => n > 0 && n < bars.length);
-  return { perCall, bars, compactions: at, peak, start: known[0].context, end: known.at(-1).context };
+  return { perCall, bars, compactions: at, peak, start: perCall ? known[0].context : first ?? known[0].context, end: known.at(-1).context };
 }
+
+// A token count as the view shows it: tenths of a million from 1M, whole thousands from 1,000, else as is
+// (kTokens in app.js formats these). shownChange is the change between two counts as shown, so the shown
+// before plus the change is always the shown after (D72); rounding the raw difference could be off by one.
+export const shownTokens = (n) => (n >= 1e6 ? Math.round(n / 1e5) * 1e5 : n >= 1000 ? Math.round(n / 1000) * 1000 : n);
+export const shownChange = (before, after) => shownTokens(after) - shownTokens(before);
 
 // A list longer than cap keeps its first cap - 1 entries and its last (how it ended), and folds the ones
 // between: { from, to } of the folded indices (to excluded), or null when it fits.
@@ -282,13 +291,22 @@ export const GX = 56; // gap between lanes
 export const P = 20; // padding
 export const G = 34; // gap between cards in a column
 export const EH = 160; // room reserved for an outcome card, which sizes to its content
-export const PILL_PAD = 10; // extra room at the top of a card that carries a fork's pill
+// A fork's connector turns down through a FORK_R corner into its pill (PILL_H tall), which floats between
+// the split and the fork's first card with a short line into it and out of it (D66). A row where a fork
+// starts leaves FORK_GAP above it for that: the split, the corner, a line, the pill, a line. Even numbers
+// throughout, so nothing lands on a half pixel (user).
+export const SPLIT_AT = 16; // how far below the card above it a split sits
+export const FORK_R = 24;
+export const PILL_H = 22;
+const PILL_IN = 2; // the line into a fork's pill, below its corner
+const PILL_OUT = 12; // the line out of a fork's pill, into its first card
+export const FORK_GAP = SPLIT_AT + FORK_R + PILL_IN + PILL_H + PILL_OUT;
 
 // Where everything on a family's timeline goes. detailOf: session id -> its detail. cardHeight(s, g,
 // titled): the estimated height of a segment card, from what it shows (titled: it carries the
 // session's title). Returns the canvas size W x H, items (type 'seg' with its segment g, 'end' for an
-// outcome card, 'cont' for a continuation pill, 'start' for the start pill, 'pill' for a fork's pill on
-// its first card's top edge; each names the session it selects), connectors as SVG paths that carry
+// outcome card, 'cont' for a continuation pill, 'start' for the start pill, 'pill' for a fork's pill
+// above its first card; each names the session it selects), connectors as SVG paths that carry
 // the card they lead into (id, from: first turn, or 'end'), and the coral split dots. The title goes
 // on a session's first turns card, or on its outcome card when it has none.
 export function layout(family, detailOf, cardHeight) {
@@ -311,18 +329,18 @@ export function layout(family, detailOf, cardHeight) {
     rowH[row] = Math.max(rowH[row] ?? 0, h);
     if (seg) segH[row] = Math.max(segH[row] ?? 0, h);
   };
+  const forkRows = new Set(); // rows where a fork starts: they leave FORK_GAP above them for its pill
   const assign = (s, row0, pilled) => {
     const { segments: segs, splits } = segments(s, detailOf(s.id), family);
     const x = lx(s);
     const col = { s, x, cx: x + LW / 2, row0, cells: [], splits, segs, cont: continuationOf(family, s.id) };
     cols.push(col);
     const titleAt = segs.findIndex((g) => g.kind !== 'first');
-    if (pilled) items.push(col.pill = { type: 'pill', s, x: col.cx });
+    if (pilled) { items.push(col.pill = { type: 'pill', s, x: col.cx }); forkRows.add(row0); }
     let row = row0;
     segs.forEach((g, i) => {
-      const pad = pilled && i === 0 ? PILL_PAD : 0;
-      const h = Math.max(cardHeight(s, g, i === titleAt), 34 + Math.min(g.turns, 40) * 7) + pad;
-      const it = { type: 'seg', s, g, first: i === 0, titled: i === titleAt, pilled: pad > 0, x, row };
+      const h = Math.max(cardHeight(s, g, i === titleAt), 34 + Math.min(g.turns, 40) * 7);
+      const it = { type: 'seg', s, g, first: i === 0, titled: i === titleAt, x, row };
       items.push(it);
       col.cells.push(it);
       need(row++, h, true);
@@ -335,7 +353,7 @@ export function layout(family, detailOf, cardHeight) {
       need(row++, 26);
       assign(col.cont, row, false);
     } else {
-      const it = { type: 'end', s, empty: !segs.length, titled: titleAt === -1, pilled: pilled && !segs.length, x, row };
+      const it = { type: 'end', s, empty: !segs.length, titled: titleAt === -1, x, row };
       items.push(it);
       col.cells.push(it);
       need(row, EH);
@@ -347,11 +365,14 @@ export function layout(family, detailOf, cardHeight) {
   };
   assign(family.root, 0, false);
 
-  // Pass 2, place: rows stack from below the start pill. Every item in a row shares its top; turns
-  // cards stretch to the tallest turns card in the row, so the connectors below them start level too.
+  // Pass 2, place: rows stack from below the start pill, G apart, or FORK_GAP above a row where a fork
+  // starts. Every item in a row shares its top; turns cards stretch to the tallest turns card in the row,
+  // so the connectors below them start level too. A split sits SPLIT_AT into the gap above its fork's row.
+  const gapAbove = (r) => (forkRows.has(r) ? FORK_GAP : G);
   const rowY = [];
-  let yy = P + 26 + G;
-  for (let r = 0; r < rowH.length; r++) { rowY[r] = yy; yy += (rowH[r] ?? 0) + G; }
+  let yy = P + 26;
+  for (let r = 0; r < rowH.length; r++) { yy += gapAbove(r); rowY[r] = yy; yy += rowH[r] ?? 0; }
+  const splitY = (r) => rowY[r] - gapAbove(r) + SPLIT_AT;
   for (const it of items) {
     if (it.type === 'pill' || it.type === 'start') continue;
     it.y = rowY[it.row];
@@ -359,9 +380,10 @@ export function layout(family, detailOf, cardHeight) {
   }
   const bottomOf = (it) => it.y + (it.type === 'seg' ? it.h : it.type === 'cont' ? 26 : EH);
 
+  // Fork pills first: a parent's connectors end at its forks' pills, whichever column comes first.
+  for (const col of cols) if (col.pill) col.pill.y = splitY(col.row0) + FORK_R + PILL_IN;
   for (const col of cols) {
     const { s, cx, cells, splits, segs, cont } = col;
-    if (col.pill) col.pill.y = rowY[col.row0] - 11;
     // The connector below each item, into the next. Where a fork splits off below a card, the stretch
     // down to its dot belongs to the trail through that split (half a turn past the card's last turn),
     // so it lights with the fork's trail but not when the card above is selected.
@@ -371,7 +393,7 @@ export function layout(family, detailOf, cardHeight) {
       const b = cells[i + 1];
       const [id, from] = b.type === 'seg' ? [s.id, b.g.from] : b.type === 'cont' ? [cont.id, 0] : [s.id, 'end'];
       if (a.type !== 'seg' || !splitAfter.has(i)) { ln(`M${cx} ${bottomOf(a)}V${b.y}`, id, from); continue; }
-      const sy = b.y - G / 2;
+      const sy = splitY(b.row);
       ln(`M${cx} ${bottomOf(a)}V${sy}`, s.id, segs[i].to + 0.5);
       ln(`M${cx} ${sy}V${b.y}`, id, from);
     }
@@ -381,14 +403,18 @@ export function layout(family, detailOf, cardHeight) {
       const next = cols.find((c) => c.s.id === cont.id).cells[0];
       if (next) ln(`M${cx} ${pill.y + 26}V${next.y}`, cont.id, 0);
     }
-    // Forks leave from a coral dot in the gap after the card where they split, and start on the next row.
+    // Forks leave from a coral dot in the gap after the card where they split: across, down through a
+    // rounded corner into the fork's pill, and on out of it into the fork's first card on the next row.
     for (const sp of splits) {
       const c = byId.get(sp.id);
       const fc = cols.find((k) => k.s.id === c.id);
       const top = rowY[fc.row0];
-      const sy = top - G / 2;
+      const sy = splitY(fc.row0);
       const tx = lx(c) + LW / 2;
-      ln(`M${cx} ${sy}H${tx - 12}Q${tx} ${sy} ${tx} ${sy + 12}V${top}`, c.id, 0);
+      if (fc.pill) {
+        ln(`M${cx} ${sy}H${tx - FORK_R}Q${tx} ${sy} ${tx} ${sy + FORK_R}V${fc.pill.y}`, c.id, 0);
+        ln(`M${tx} ${fc.pill.y + PILL_H}V${top}`, c.id, 0);
+      } else ln(`M${cx} ${sy}H${tx - FORK_R}Q${tx} ${sy} ${tx} ${sy + FORK_R}V${top}`, c.id, 0);
       dots.push({ cx, cy: sy });
     }
   }
@@ -615,10 +641,17 @@ export function chipRows(labels, width = 225) {
   let rows = 0;
   let used = width;
   for (const text of labels) {
-    const w = text.length * 7 + 17;
+    const w = Math.min(width, text.length * 7 + 17); // a chip wider than the row is cut to fit (D74)
     if (used + 4 + w > width) { rows++; used = w; } else used += 4 + w;
   }
   return rows;
+}
+
+// A card's branch chip (D74): the branch, or where the session started and ended ("a → b"), with "…"
+// standing for the branches between when there were more than two. The full chain goes in its tooltip.
+export function branchChain(branches) {
+  if (branches.length <= 2) return branches.join(' → ');
+  return `${branches[0]} → … → ${branches[branches.length - 1]}`;
 }
 
 // The zoom toast's state (D46), kept in the browser: how many times it has shown, and whether you've

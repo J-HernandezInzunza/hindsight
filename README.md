@@ -1,4 +1,4 @@
-# hindsight
+# <img src="docs/images/logo.svg" alt="" width="36" height="36" align="top"> hindsight
 
 See where your Claude Code sessions went: where they forked, rewound and compacted, and where they ended up.
 

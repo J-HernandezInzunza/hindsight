@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="hindsight">
+  <!-- The hindsight mark for the page header: the favicon's mark on a tile a shade lighter than the
+       header's green, with a faint lime edge, so it reads as the logo on the band (D68). -->
+  <rect x=".75" y=".75" width="30.5" height="30.5" rx="7.5" fill="#0b5a4d" stroke="#e6f5c8" stroke-opacity=".35" stroke-width="1.5"/>
+  <g fill="none" stroke="#e6f5c8" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 5V27"/>
+    <path d="M10 15H15.5Q21.5 15 21.5 21V27"/>
+  </g>
+  <circle cx="10" cy="15" r="3.42" fill="#d2432e" stroke="#0b5a4d" stroke-width="1.4"/>
+</svg>
