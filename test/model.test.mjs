@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, splitInfo, story } from '../web/model.js';
+import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, splitInfo, story } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -174,7 +174,7 @@ test('splitText says where a session came from', () => {
 });
 
 test('a rewind belongs to the segment where the kept turns resume; a compaction to the turn it followed', () => {
-  const t = (turn) => ({ turn, ts: `t${turn}`, prompt: '', truncated: false, outputTokens: 0, commits: 0, pushes: 0, files: [], branchChange: null, reply: null, toolCalls: 0 });
+  const t = (turn) => ({ turn, ts: `t${turn}`, prompt: '', truncated: false, outputTokens: 0, commits: 0, pushes: 0, files: [], branchChange: null, reply: null, replyTruncated: false, toolCalls: 0 });
   const root = { id: 'r', start: '1', end: '9', parent: null, branches: [], name: {} };
   const fork = { id: 'f', start: '2', end: '3', parent: { id: 'r', kind: 'fork', missing: false, afterTurn: 2, redo: null }, name: {} };
   const fam = families({ sessions: [root, fork] })[0];
@@ -403,6 +403,35 @@ test('stripScale: the side minimap fills its height, start at the top pad, end a
   const at = stripScale(keys, 700);
   assert.equal(STRIP_PAD + at(0.5), STRIP_PAD);
   assert.ok(Math.abs(STRIP_PAD + at(11.5) - (700 - STRIP_PAD)) < 0.5, `ends at ${STRIP_PAD + at(11.5)}`);
+});
+
+test('closingQuestion: the final paragraph of a whole reply, split off its body', () => {
+  const reply = 'Done. The queue keeps per-merchant ordering.\n\n- queue.ts: one FIFO each\n\nShould the cap stay at 30 s, or go exponential?';
+  assert.deepEqual(closingQuestion(reply, false, null), {
+    body: 'Done. The queue keeps per-merchant ordering.\n\n- queue.ts: one FIFO each\n\n',
+    question: 'Should the cap stay at 30 s, or go exponential?',
+    whole: true,
+  });
+});
+
+test('closingQuestion: a very long final paragraph gives its last sentence; a one-paragraph reply has no body', () => {
+  const long = `${'The backoff is fine for most merchants. '.repeat(15)}Should I raise it?`;
+  const q = closingQuestion(long, false, null);
+  assert.equal(q.question, 'Should I raise it?');
+  assert.equal(q.body + q.question, long);
+  assert.deepEqual(closingQuestion('Should I open a ticket?', false, null), { body: '', question: 'Should I open a ticket?', whole: true });
+  // One paragraph: its last sentence, so the start and the question are two different things.
+  assert.deepEqual(closingQuestion('Done. Should readiness include the database?', false, null), { body: 'Done. ', question: 'Should readiness include the database?', whole: true });
+});
+
+test('closingQuestion: a reply hindsight cut uses the stored tail, starting on a word', () => {
+  // The tail is the message's last 160 characters, cut mid-word at its start.
+  // A sentence or paragraph boundary in the tail starts the question there; with none, the first whole word.
+  const tail = 'ckoff up to 10 minutes. Should the cap stay at 30 s?';
+  assert.deepEqual(closingQuestion('Done. '.repeat(700), true, tail), { body: 'Done. '.repeat(700), question: 'Should the cap stay at 30 s?', whole: false });
+  assert.equal(closingQuestion('x', true, 'ordering.\n\nShould the retry cap stay at 30 s?').question, 'Should the retry cap stay at 30 s?');
+  assert.equal(closingQuestion('x', true, 'ckoff up to 10 minutes and should the cap stay?').question, '…up to 10 minutes and should the cap stay?');
+  assert.equal(closingQuestion('Done.', true, null), null);
 });
 
 test('turnAtY: the turn (fractional) at a y on the minimap, the inverse of turnScale, clamped to the keys', () => {

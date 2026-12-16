@@ -463,6 +463,33 @@ export function scrollForTurn(rows, u) {
   return rows.get(a) + ((u - a) / (b - a)) * (rows.get(b) - rows.get(a));
 }
 
+// The question a reply ends on, split from the rest so the turn view can show both its start and the
+// question (D57): the final paragraph, or the last sentence when there's no paragraph break or the
+// paragraph is long. A whole reply: body + question is the reply. A reply hindsight cut: the same taken
+// from the stored tail (the message's last characters); with no boundary in it, from its first whole word.
+// null when there is nothing to show.
+const LONG_PARAGRAPH = 400;
+function lastPart(text) {
+  const cut = text.lastIndexOf('\n\n');
+  let part = cut === -1 ? text : text.slice(cut + 2);
+  let bounded = cut !== -1;
+  if (cut === -1 || part.length > LONG_PARAGRAPH) {
+    const ends = [...part.slice(0, -1).matchAll(/[.!?]\s+/g)];
+    if (ends.length) { part = part.slice(ends.at(-1).index + ends.at(-1)[0].length); bounded = true; }
+  }
+  return { part, bounded };
+}
+export function closingQuestion(reply, truncated, tail) {
+  if (truncated) {
+    if (!tail) return null;
+    const { part, bounded } = lastPart(tail);
+    return { body: reply, question: bounded ? part : `…${part.replace(/^\S*\s+/, '')}`, whole: false };
+  }
+  if (!reply) return null;
+  const { part } = lastPart(reply);
+  return { body: reply.slice(0, reply.length - part.length), question: part, whole: true };
+}
+
 // A quiet family: one session on its own with at most one turn. Hidden by default, since the view's
 // value is in forks, rewinds and longer sessions; a one-turn fork stays, as part of its family.
 export const isQuiet = (family) => family.members.length === 1 && family.root.turnCount <= 1;
