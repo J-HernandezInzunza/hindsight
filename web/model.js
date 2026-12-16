@@ -434,6 +434,35 @@ export function turnScale(keys, room, { perTurn = 28, minGap = 24 } = {}) {
   };
 }
 
+// The side minimap's scale, shared by its drawing and its click and drag: it fills the strip's height,
+// leaving STRIP_PAD at each end for the start and end pills. y on the strip = STRIP_PAD + at(u).
+export const STRIP_PAD = 22;
+export const stripScale = (keys, height) => turnScale(keys, height - STRIP_PAD * 2, { perTurn: Infinity, minGap: 24 });
+
+// The inverse of a turnScale: the turn (fractional) drawn at y, clamped to the first and last key. at()
+// never decreases, so bisection finds it.
+export function turnAtY(at, keys, y) {
+  let lo = Math.min(...keys);
+  let hi = Math.max(...keys);
+  if (y <= at(lo)) return lo;
+  if (y >= at(hi)) return hi;
+  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (at(mid) < y) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+
+// Where to scroll the turn list for a fractional turn u: between the tops of the rows around it, so a
+// drag on the minimap scrolls smoothly instead of row by row. rows: turn -> row top. Turns with no row
+// (folded or another session's) take the nearest listed ones. null when there are no rows.
+export function scrollForTurn(rows, u) {
+  const ts = [...rows.keys()].sort((a, b) => a - b);
+  if (!ts.length) return null;
+  if (u <= ts[0]) return rows.get(ts[0]);
+  const i = ts.findIndex((t) => t > u);
+  if (i === -1) return rows.get(ts[ts.length - 1]);
+  const [a, b] = [ts[i - 1], ts[i]];
+  return rows.get(a) + ((u - a) / (b - a)) * (rows.get(b) - rows.get(a));
+}
+
 // A quiet family: one session on its own with at most one turn. Hidden by default, since the view's
 // value is in forks, rewinds and longer sessions; a one-turn fork stays, as part of its family.
 export const isQuiet = (family) => family.members.length === 1 && family.root.turnCount <= 1;

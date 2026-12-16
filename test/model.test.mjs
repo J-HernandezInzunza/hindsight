@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, splitInfo, story } from '../web/model.js';
+import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, EH, LW, GX, P, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, splitInfo, story } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -396,6 +396,33 @@ test('turnScale: a short stretch between events keeps a minimum gap; long ones c
   const at = turnScale([0.5, 1.5, 301.5], 400, { perTurn: 28, minGap: 24 });
   assert.ok(at(1.5) - at(0.5) >= 24, `first gap ${at(1.5) - at(0.5)}`);
   assert.ok(Math.abs(at(301.5) - 400) < 0.5, `ends at ${at(301.5)}`);
+});
+
+test('stripScale: the side minimap fills its height, start at the top pad, end at the bottom pad', () => {
+  const keys = [0.5, 2.5, 11.5]; // a few turns: no longer capped at 44px a turn
+  const at = stripScale(keys, 700);
+  assert.equal(STRIP_PAD + at(0.5), STRIP_PAD);
+  assert.ok(Math.abs(STRIP_PAD + at(11.5) - (700 - STRIP_PAD)) < 0.5, `ends at ${STRIP_PAD + at(11.5)}`);
+});
+
+test('turnAtY: the turn (fractional) at a y on the minimap, the inverse of turnScale, clamped to the keys', () => {
+  const keys = [0.5, 1.5, 301.5];
+  const at = turnScale(keys, 400, { perTurn: 28, minGap: 24 });
+  for (const u of [0.5, 1, 1.5, 2.25, 150, 301.5]) {
+    assert.ok(Math.abs(turnAtY(at, keys, at(u)) - u) < 0.01, `u ${u} -> ${turnAtY(at, keys, at(u))}`);
+  }
+  assert.equal(turnAtY(at, keys, -50), 0.5);
+  assert.equal(turnAtY(at, keys, 10_000), 301.5);
+});
+
+test('scrollForTurn: a fractional turn scrolls between its row and the next; missing rows use the nearest', () => {
+  const rows = new Map([[1, 0], [2, 100], [3, 400], [6, 700]]); // turn -> row top in the list
+  assert.equal(scrollForTurn(rows, 1), 0);
+  assert.equal(scrollForTurn(rows, 2.5), 250); // half way from row 2 to row 3
+  assert.equal(scrollForTurn(rows, 3.5), 400 + 0.5 * 300 / 3); // rows 4 and 5 aren't listed: 3 to 6 shares the gap
+  assert.equal(scrollForTurn(rows, 0.5), 0); // before the first row
+  assert.equal(scrollForTurn(rows, 9), 700); // past the last
+  assert.equal(scrollForTurn(new Map(), 3), null);
 });
 
 test('turnScale: when even minimum gaps don\'t fit, gaps share the room', () => {

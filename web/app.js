@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, splitInfo, story } from './model.js';
+import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, splitInfo, story } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -351,12 +351,15 @@ function timeline(fam) {
 
 // ---------- zoom ----------
 
-// Claude's final reply in the turn, in a bubble clamped to two lines (click to expand). Own turns only:
-// inherited rows carry no reply field. Coral when the session was left on this turn's question.
+// Your prompt and Claude's final reply in the turn, as bubbles cut at a few lines; settleBubbles shows a
+// "See more" button on the ones that overflow. Inherited rows carry no reply field, so they show only the
+// prompt. The reply is coral when the session was left on this turn's question.
+const bubble = (cls, who, text) => `<div class="bubble ${cls}"><div class="bt"><span class="who">${who}</span>${text}</div><button class="more" data-more aria-expanded="false" hidden>See more ▾</button></div>`;
+const promptBubble = (t) => bubble('you', 'You', `${esc(t.prompt)}${t.truncated ? '…' : ''}`);
 function replyBubble(t, ask) {
   if (t.reply === undefined) return '';
-  if (t.reply === null) return '<div class="reply none">No reply text</div>';
-  return `<div class="reply${ask ? ' ask' : ''}" data-reply role="button" tabindex="0" aria-expanded="false" title="Click to expand or collapse"><span class="who">Claude${ask ? ' asked' : ''}</span>${esc(t.reply)}${t.reply.length >= 600 ? '…' : ''}</div>`;
+  if (t.reply === null) return '<div class="bubble reply none">No reply text</div>';
+  return bubble(`reply${ask ? ' ask' : ''}`, `Claude${ask ? ' asked' : ''}`, `${esc(t.reply)}${t.reply.length >= 600 ? '…' : ''}`);
 }
 
 function turnRow(t, cls, maxTok, sid, ask = false) {
@@ -370,7 +373,7 @@ function turnRow(t, cls, maxTok, sid, ask = false) {
   const tok = t.outputTokens ?? 0;
   return `<div class="turn ${cls}" id="t-${t.turn}" data-turn="${t.turn}" data-s="${esc(sid)}"><span class="tn">${t.turn}</span><div class="tb">
     <div class="tt"><span>${esc(fmtT(t.ts))}</span>${tok ? `<span class="tokbar" style="--w:${(tok / maxTok).toFixed(2)}"></span><span>${kTokens(tok)} tokens</span>` : ''}${t.toolCalls ? `<span>${plural(t.toolCalls, 'tool call')}</span>` : ''}</div>
-    <p>${esc(t.prompt)}${t.truncated ? '…' : ''}</p>${replyBubble(t, ask)}${ch ? `<div class="chips">${ch}</div>` : ''}</div></div>`;
+    ${promptBubble(t)}${replyBubble(t, ask)}${ch ? `<div class="chips">${ch}</div>` : ''}</div></div>`;
 }
 
 function chainOf(s) {
@@ -720,7 +723,7 @@ async function render() {
   const lin = document.querySelector('.lin');
   const keep = lin && render.fam === fam.root.id ? [lin.scrollTop, lin.scrollLeft] : null;
   $('view').innerHTML = state.zoom ? zoomView(fam) : timeline(fam);
-  watchReplies();
+  watchBubbles();
   drawMinimap();
   render.fam = fam.root.id;
   const lin2 = document.querySelector('.lin');
@@ -872,37 +875,32 @@ function preview(sel) {
 
 // ---------- events ----------
 
-// A bubble whose reply fits in two lines has nothing to expand, so it isn't a button. Re-checked when
-// the list's width changes (window, map strip), since a reply that fits wide may not fit narrow.
-const replyWatch = new ResizeObserver(() => settleReplies());
-function watchReplies() {
-  replyWatch.disconnect();
+// A bubble whose text fits in its lines has nothing more to show, so it has no "See more". Re-checked
+// when the list's width changes (window, map strip), since text that fits wide may not fit narrow.
+const bubbleWatch = new ResizeObserver(() => settleBubbles());
+function watchBubbles() {
+  bubbleWatch.disconnect();
   const list = document.querySelector('.zlist');
-  if (list) replyWatch.observe(list); // its first callback settles the new list
+  if (list) bubbleWatch.observe(list); // its first callback settles the new list
 }
-function settleReplies() {
-  for (const r of document.querySelectorAll('.zlist .reply[data-reply]')) {
-    if (r.classList.contains('open')) continue;
-    const fits = r.scrollHeight <= r.clientHeight + 1;
-    r.classList.toggle('fits', fits);
-    if (fits) ['role', 'tabindex', 'aria-expanded', 'title'].forEach((a) => r.removeAttribute(a));
-    else Object.entries({ role: 'button', tabindex: '0', 'aria-expanded': 'false', title: 'Click to expand or collapse' }).forEach(([a, v]) => r.setAttribute(a, v));
+function settleBubbles() {
+  for (const b of document.querySelectorAll('.zlist .bubble:not(.open)')) {
+    const bt = b.querySelector('.bt');
+    const more = b.querySelector('[data-more]');
+    if (!bt || !more) continue;
+    more.hidden = bt.scrollHeight <= bt.clientHeight + 1;
+    b.classList.toggle('has-more', !more.hidden);
   }
 }
-
-// A reply bubble expands in place; selecting text in it doesn't toggle it.
-function toggleReply(r) {
-  const open = r.classList.toggle('open');
-  r.setAttribute('aria-expanded', String(open));
-  if (!open) settleReplies(); // it may fit now, if the list widened while it was open
-}
+// The whole bubble toggles, or its button; selecting text in the bubble doesn't.
 document.addEventListener('click', (e) => {
-  const r = e.target.closest('[data-reply]:not(.fits)');
-  if (r && !String(window.getSelection())) toggleReply(r);
-});
-document.addEventListener('keydown', (e) => {
-  const r = e.target.closest?.('[data-reply]:not(.fits)');
-  if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleReply(r); }
+  const b = e.target.closest('.zlist .bubble.has-more');
+  if (!b || (!e.target.closest('[data-more]') && String(window.getSelection()))) return;
+  const more = b.querySelector('[data-more]');
+  const open = b.classList.toggle('open');
+  more.textContent = open ? 'See less ▴' : 'See more ▾';
+  more.setAttribute('aria-expanded', String(open));
+  if (!open) settleBubbles(); // it may fit now, if the list widened while it was open
 });
 
 document.addEventListener('click', (e) => {
@@ -1132,8 +1130,8 @@ function drawMinimap() {
     H = cv.clientHeight;
     const gap = n > 1 ? Math.min(40, (W - 32) / (n - 1)) : 0;
     const x0 = n > 1 ? 16 : W / 2;
-    const at = turnScale(mm.keys, H - PAD * 2, { perTurn: 44, minGap: 24 });
-    pt = (lane, u) => [x0 + lane * gap, PAD + at(u)];
+    const at = stripScale(mm.keys, H);
+    pt = (lane, u) => [x0 + lane * gap, STRIP_PAD + at(u)];
   } else {
     W = Math.max(240, box.clientWidth - 18);
     const row = Math.max(12, Math.min(24, 110 / n));
@@ -1277,7 +1275,7 @@ function mapLegend() {
     [ico('<circle class="mrw" cx="11" cy="8" r="3.5"/>'), '↺ Rewound here'],
     [ico('<rect class="mcp" x="8" y="5" width="6" height="6" rx="1"/>'), '▤ Compacted here'],
   ];
-  return `<div class="mlegend" role="note">${rows.map(([i, t]) => `<div>${i}<span>${t}</span></div>`).join('')}<p>Click a line to open that session.</p></div>`;
+  return `<div class="mlegend" role="note">${rows.map(([i, t]) => `<div>${i}<span>${t}</span></div>`).join('')}<p>Click a line to open that session. Click or drag anywhere else to move through the turns.</p></div>`;
 }
 
 let mapFrame = 0;
@@ -1300,20 +1298,44 @@ document.addEventListener('mouseout', (e) => {
   if (!e.relatedTarget && state.mapHover) { state.mapHover = null; redrawMap(); }
 });
 
-// A click on the strip off any lane scrolls the list to that turn, when the list shows it.
-document.addEventListener('click', (e) => {
-  const cv = e.target.closest?.('.vmap .mcv');
-  if (!cv || e.target.closest('[data-zoom]')) return;
-  // Invert the map's scale: the turn whose centre is nearest the click.
+// The strip moves the turn list: the point clicked, or dragged over, comes near the top of the list,
+// smoothly between rows (scrollForTurn). A click on a lane opens that session instead. A drag (past 4px)
+// can start anywhere, lanes included, and never counts as a click, so it doesn't open a session.
+function scrubTo(cv, clientY) {
   const r = cv.getBoundingClientRect();
   const keys = JSON.parse(cv.dataset.keys);
-  const at = turnScale(keys, r.height - 36, { perTurn: 44, minGap: 24 });
-  const y = e.clientY - r.top - 18;
-  let t = 1;
-  for (let i = 1; i <= Math.ceil(keys[keys.length - 1]); i++) if (Math.abs(at(i) - y) < Math.abs(at(t) - y)) t = i;
-  const row = document.getElementById(`t-${t}`);
-  if (row) turnsEl().scrollTop = Math.max(0, row.offsetTop - 60);
+  const list = turnsEl();
+  const rows = new Map([...list.querySelectorAll('.turn[data-turn]')].map((row) => [Number(row.dataset.turn), row.offsetTop]));
+  const top = scrollForTurn(rows, turnAtY(stripScale(keys, r.height), keys, clientY - r.top - STRIP_PAD));
+  if (top !== null) list.scrollTop = Math.max(0, top - 60);
+}
+document.addEventListener('click', (e) => {
+  const cv = e.target.closest?.('.vmap .mcv');
+  if (cv && !e.target.closest('[data-zoom]')) scrubTo(cv, e.clientY);
 });
+let mapScrub = null;
+document.addEventListener('pointerdown', (e) => {
+  const cv = e.target.closest?.('.vmap .mcv');
+  if (cv && e.button === 0) mapScrub = { cv, y: e.clientY, moved: false };
+});
+document.addEventListener('pointermove', (e) => {
+  if (!mapScrub) return;
+  if (!mapScrub.moved && Math.abs(e.clientY - mapScrub.y) < 4) return;
+  if (!mapScrub.moved) {
+    mapScrub.moved = true;
+    mapScrub.cv.setPointerCapture?.(e.pointerId);
+    mapScrub.cv.classList.add('scrubbing');
+  }
+  scrubTo(mapScrub.cv, e.clientY);
+});
+const endScrub = () => {
+  if (!mapScrub) return;
+  mapScrub.cv.classList.remove('scrubbing');
+  if (mapScrub.moved) { swallowClick = true; setTimeout(() => { swallowClick = false; }, 0); }
+  mapScrub = null;
+};
+document.addEventListener('pointerup', endScrub);
+document.addEventListener('pointercancel', endScrub);
 
 // Drag the strip's left edge to resize it.
 let mapDrag = null;

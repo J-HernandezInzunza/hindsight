@@ -11,9 +11,19 @@ and versions follow [Semantic Versioning](https://semver.org/).
   and how many tool calls each turn made. A reply that ends the session on a question is tinted coral.
 - Session detail JSON: each turn carries `reply` and `toolCalls` (additive; the contract stays at
   version 1).
+- Drag on the turn view's minimap to scroll through the turns; the list follows the pointer smoothly.
+- Your prompts in the turn view sit in a "You" bubble, matching Claude's, cut at 10 lines, so long
+  prompts no longer fill the screen. A cut bubble shows the rest when you click it or its "See more".
+- Each turn in the turn view is a card holding your prompt, Claude's reply and what changed; hovering a
+  turn deepens its card, and hovering a bubble outlines it in the speaker's colour.
+
+### Fixed
+
+- Clicking the turn view's minimap below the last turn now scrolls to the end instead of doing nothing.
 
 ### Changed
 
+- The turn view's minimap fills the height of its strip instead of stopping partway down.
 - Zooming in and out of a session is calmer: a plain sheet with a soft shadow grows from the session's
   column instead of a coral frame, a little quicker, and it fades as it lands on the way back.
 
