@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, queryTerms, splitMatches, groupHits, sessionMatches, matchCount } from './model.js';
+import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, queryTerms, splitMatches, groupHits, sessionMatches, matchCount } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -846,23 +846,28 @@ function turnPanel(s, d, t) {
   return `<div class="tnav"><button class="link" data-turn-off>← Whole session</button><span>${step(prev, -1)}${step(next, 1)}</span></div>
     <div class="kicker">${esc(clip(label(s), 60))} · turn ${t.turn} of ${d.turns[d.turns.length - 1].turn}</div><h2>Turn ${t.turn}</h2>
     <div class="kicker">${facts}</div><p class="full mute tprompt">${esc(clip(t.prompt, 240))}</p>
-    ${rp}${tools}${files}${turnContext(t, prev, Math.max(...d.turns.flatMap((x) => x.contextByCall)))}`;
+    ${rp}${tools}${files}${turnContext(d, t, Math.max(...d.turns.flatMap((x) => x.contextByCall)))}`;
 }
 
 // Context, per call, for one turn: a bar per call to Claude, its height how full the context was against
 // the session's fullest call (top), so a turn's bars compare with the session's; the fullest is dark.
-// The turn started from where the one before ended.
-function turnContext(t, prev, top) {
+// The turn starts where the one before ended, or after a compaction between them (contextAround), which
+// the section names; so does one inside the turn or right after it.
+function turnContext(d, t, top) {
   const c = t.contextByCall;
   if (!c.length) return '';
   const W = 300, H = 34, w = W / c.length, gap = c.length > 20 ? 1 : 1.5;
   // Each call's column takes the pointer, whole height, and names the call and its size (user review: the
   // explaining goes in hovers, not under the heading).
   const bars = c.map((v, i) => `<g><title>Call ${i + 1} of ${c.length}: ${kTokens(v)} in context${v === top ? ', the session\'s fullest' : ''}</title><rect class="slice" x="${(i * w).toFixed(2)}" y="0" width="${w.toFixed(2)}" height="${H}"/><rect class="${v === top ? 'peak' : 'b'}" x="${(i * w + gap / 2).toFixed(2)}" y="${(H - (v / top) * H).toFixed(2)}" width="${Math.max(0.6, w - gap).toFixed(2)}" height="${((v / top) * H).toFixed(2)}" rx="1"/></g>`).join('');
-  const start = prev?.context ?? c[0];
-  return fold('tctx', `<span title="A bar per call to Claude: how full the context was, against the session's fullest call (${kTokens(top)})">Context, per call</span>`, `${kTokens(start)} → ${kTokens(t.context ?? c[c.length - 1])}`, `<svg class="cstrip tcstrip" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Context per call: ${c.length} calls, ended at ${kTokens(c[c.length - 1])}, against the session's fullest, ${kTokens(top)}">${bars}</svg>
+  const at = contextAround(d, t);
+  const start = at.start;
+  const cp = (x, when) => `<div class="cpnote">▤ Compacted ${when} (${esc(x.trigger ?? 'unknown')})${x.preTokens != null ? `: ${kTokens(x.preTokens)} → ${kTokens(x.postTokens ?? 0)} tokens` : ''}</div>`;
+  const from = at.from === 'compaction' ? ' after the compaction' : at.from === 'prev' ? ` (end of turn ${d.turns[d.turns.indexOf(t) - 1].turn})` : '';
+  return fold('tctx', `<span title="A bar per call to Claude: how full the context was, against the session's fullest call (${kTokens(top)})">Context, per call</span>`, `${kTokens(start)} → ${kTokens(t.context ?? c[c.length - 1])}`, `${at.before ? cp(at.before, 'before this turn') : ''}<svg class="cstrip tcstrip" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Context per call: ${c.length} calls, ended at ${kTokens(c[c.length - 1])}, against the session's fullest, ${kTokens(top)}">${bars}</svg>
     <div class="clbl"><span>${plural(c.length, 'call')}</span><span>At the end <b>${kTokens(c[c.length - 1])}</b></span></div>
-    <div class="cfrom">Started at <b>${kTokens(start)}</b>${prev ? ` (end of turn ${prev.turn})` : ''} → ended at <b>${kTokens(c[c.length - 1])}</b> · ${signed(shownChange(start, c[c.length - 1]))}</div>`);
+    <div class="cfrom">Started at <b>${kTokens(start)}</b>${from} → ended at <b>${kTokens(c[c.length - 1])}</b> · ${signed(shownChange(start, c[c.length - 1]))}</div>
+    ${at.during ? cp(at.during, 'during this turn') : ''}${at.after ? cp(at.after, `after this turn, before turn ${t.turn + 1}`) : ''}`);
 }
 
 function endPanel(s, d) {

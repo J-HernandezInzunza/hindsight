@@ -231,6 +231,27 @@ export function sinceSplit(fork, parent, parentDetail) {
   };
 }
 
+// Where one turn's context starts, and the compactions around it. A compaction "follows" a turn (afterTurn)
+// in the transcript; it came after the turn's last call when that call was at least its before size, else
+// it cut into the turn (an automatic one, mid-turn). One after the turn before starts this turn at its
+// after size. from: 'compaction', 'prev' (where the turn before ended), or 'first' (this turn's first call).
+export function contextAround(detail, t) {
+  const i = detail.turns.indexOf(t);
+  const prev = detail.turns[i - 1];
+  const following = (turn) => (turn ? detail.compactions.filter((c) => c.afterTurn === turn.turn).at(-1) ?? null : null);
+  const inside = (turn, c) => c !== null && turn.context != null && c.preTokens != null && turn.context < c.preTokens;
+  const p = following(prev);
+  const before = p && !inside(prev, p) ? p : null;
+  const own = following(t);
+  return {
+    start: before ? before.postTokens ?? t.contextByCall[0] : prev ? prev.context ?? t.contextByCall[0] : t.contextByCall[0],
+    from: before ? 'compaction' : prev ? 'prev' : 'first',
+    before,
+    during: own && inside(t, own) ? own : null,
+    after: own && !inside(t, own) ? own : null,
+  };
+}
+
 // The Context section's strip (D61, D64). A long session gets a bar per turn (how full the context was at
 // its last call); a short one (SHORT_SESSION turns or fewer) a bar per call, one sequence (the hover readout
 // names each bar's turn). Each bar carries the size before it (prev: the last known), for the readout. The fullest is marked; compactions are positions between bars (after the n-th); start

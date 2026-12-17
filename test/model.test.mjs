@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, OVERPAN, layout, EH, LW, GX, P, FORK_R, PILL_H, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit } from '../web/model.js';
+import { families, lanes, segments, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, OVERPAN, layout, EH, LW, GX, P, FORK_R, PILL_H, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -956,4 +956,21 @@ test('sinceSplit: the parent\'s way after the split and the fork\'s, side by sid
     parent: { turns: 4, commits: 3, pushes: 1, question: false, reply: 'Added and pushed.' },
     fork: { turns: 2, commits: 0, pushes: 0, files: 1, question: true, reply: fork.last.reply },
   });
+});
+
+test('contextAround: a compaction between two turns starts the next one at its after size, and follows the first', () => {
+  const d = load('demo-storefront').details['demo-checkout'];
+  const [t5, t6] = [d.turns[4], d.turns[5]];
+  const c = d.compactions[0];
+  assert.deepEqual(contextAround(d, t6), { start: 14200, from: 'compaction', before: c, during: null, after: null });
+  assert.deepEqual(contextAround(d, t5), { start: d.turns[3].context, from: 'prev', before: null, during: null, after: c });
+  assert.deepEqual(contextAround(d, d.turns[0]), { start: d.turns[0].contextByCall[0], from: 'first', before: null, during: null, after: null });
+});
+
+test('contextAround: a compaction inside a turn (its last call is smaller than the before size) stays in that turn', () => {
+  const turn = (n, calls) => ({ turn: n, contextByCall: calls, context: calls.at(-1) });
+  const c = { afterTurn: 2, trigger: 'auto', preTokens: 160000, postTokens: 9000 };
+  const d = { turns: [turn(1, [100000]), turn(2, [150000, 158000, 12000, 20000]), turn(3, [24000])], compactions: [c] };
+  assert.deepEqual(contextAround(d, d.turns[1]), { start: 100000, from: 'prev', before: null, during: c, after: null });
+  assert.deepEqual(contextAround(d, d.turns[2]), { start: 20000, from: 'prev', before: null, during: null, after: null });
 });
