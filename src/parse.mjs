@@ -67,6 +67,8 @@ export function readTranscript(text) {
       // Write's result records whether it created the file or wrote over one (create / update).
       created: o.type === 'user' && o.toolUseResult?.type === 'create' && typeof o.toolUseResult.filePath === 'string' ? o.toolUseResult.filePath : null,
       compaction: o.type === 'system' && o.subtype === 'compact_boundary' ? compactionFacts(o) : null,
+      errors: o.type === 'user' ? errorResults(o) : [],
+      stops: o.type === 'user' ? interruptions(o) : 0,
     });
   });
 
@@ -101,6 +103,7 @@ function assistantFacts(o) {
     // How full the context was for this call: everything it read in.
     context: m.usage ? (m.usage.input_tokens || 0) + (m.usage.cache_read_input_tokens || 0) + (m.usage.cache_creation_input_tokens || 0) : null,
     text: null, texts: [], edits: [], commits: 0, pushes: 0, toolCalls: 0, // text: the last block; texts: all, for search
+    calls: [], reads: [], // calls: { id, name, command } in order, so a failed result can find its call
   };
   for (const b of Array.isArray(m.content) ? m.content : []) {
     if (!b || typeof b !== 'object') continue;
@@ -108,6 +111,9 @@ function assistantFacts(o) {
     if (b.type !== 'tool_use') continue;
     facts.toolCalls++;
     const input = b.input || {};
+    const name = typeof b.name === 'string' ? b.name : '?';
+    facts.calls.push({ id: b.id, name, command: name === 'Bash' && typeof input.command === 'string' ? input.command : null });
+    if (name === 'Read' && typeof input.file_path === 'string') facts.reads.push(input.file_path);
     if (EDIT_TOOLS.has(b.name) && typeof input.file_path === 'string') facts.edits.push(input.file_path);
     if (b.name === 'Bash' && typeof input.command === 'string') {
       if (/\bgit\s+commit\b/.test(input.command)) facts.commits++;
@@ -115,6 +121,32 @@ function assistantFacts(o) {
     }
   }
   return facts;
+}
+
+// Tool results that came back as errors, each with why: `is_error` covers Claude's own failures, calls you
+// declined at the prompt, and calls a hook, auto mode or a permission rule blocked; fixed prefixes tell
+// them apart (D95).
+const DECLINED = ["The user doesn't want to proceed"];
+const BLOCKED = ['PreToolUse', 'Permission for this action', 'Permission to use'];
+function errorResults(o) {
+  const content = o.message && o.message.content;
+  if (!Array.isArray(content)) return [];
+  const out = [];
+  for (const b of content) {
+    if (!b || b.type !== 'tool_result' || b.is_error !== true) continue;
+    const c = b.content;
+    const text = (typeof c === 'string' ? c : Array.isArray(c) ? c.find((x) => x && x.type === 'text')?.text ?? '' : '').trimStart();
+    const why = DECLINED.some((p) => text.startsWith(p)) ? 'declined' : BLOCKED.some((p) => text.startsWith(p)) ? 'blocked' : 'error';
+    out.push({ id: b.tool_use_id, why });
+  }
+  return out;
+}
+
+// "[Request interrupted by user]", or "…for tool use": you stopped Claude.
+function interruptions(o) {
+  const content = o.message && o.message.content;
+  const texts = typeof content === 'string' ? [content] : Array.isArray(content) ? content.filter((b) => b && b.type === 'text').map((b) => b.text) : [];
+  return texts.filter((t) => typeof t === 'string' && t.trimStart().startsWith('[Request interrupted')).length;
 }
 
 function compactionFacts(o) {
@@ -175,7 +207,7 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
     if (l.branch) branch = l.branch;
     if (!own) continue;
     if (l.prompt !== null) {
-      turns.push({ local: countAt.get(l.uuid), ts: l.ts, text: l.prompt, line: l.line, replyLine: null, outputTokens: 0, commits: 0, pushes: 0, files: [], created: [], branchChange: null, reply: null, said: [], context: null, contextByCall: [], toolCalls: 0 });
+      turns.push({ local: countAt.get(l.uuid), ts: l.ts, text: l.prompt, line: l.line, replyLine: null, outputTokens: 0, commits: 0, pushes: 0, files: [], created: [], branchChange: null, reply: null, said: [], context: null, contextByCall: [], toolCalls: 0, tools: {}, calls: new Map(), failed: [], stopped: 0, read: [] });
     }
     const turn = turns.at(-1);
     if (!turn) continue;
@@ -183,6 +215,11 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
     if (l.created) {
       const f = relativeTo(l.created, l.cwd);
       if (!turn.created.includes(f)) turn.created.push(f);
+    }
+    turn.stopped += l.stops;
+    for (const e of l.errors) {
+      const call = turn.calls.get(e.id);
+      if (call) turn.failed.push({ at: call.at, tool: call.name, command: call.command === null ? null : call.command.split('\n')[0].slice(0, 200), why: e.why });
     }
     const a = l.assistant;
     if (!a) continue;
@@ -197,6 +234,11 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
     }
     turn.commits += a.commits;
     turn.pushes += a.pushes;
+    for (const c of a.calls) {
+      turn.tools[c.name] = (turn.tools[c.name] ?? 0) + 1;
+      turn.calls.set(c.id, { ...c, at: turn.calls.size + 1 });
+    }
+    for (const f of a.reads.map((f) => relativeTo(f, l.cwd))) if (!turn.read.includes(f)) turn.read.push(f);
     turn.toolCalls += a.toolCalls;
     if (a.context) turn.context = a.context; // the turn's last call
     for (const f of a.edits.map((f) => relativeTo(f, l.cwd))) if (!turn.files.includes(f)) turn.files.push(f);

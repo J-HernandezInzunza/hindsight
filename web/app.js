@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, branchChain, splitInfo, story, queryTerms, splitMatches, groupHits, sessionMatches, matchCount } from './model.js';
+import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, queryTerms, splitMatches, groupHits, sessionMatches, matchCount } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -50,6 +50,7 @@ const state = {
   details: new Map(), // session id -> detail (or a pending promise)
   sel: null, // { id, at }: at a card's first turn, 'end' for its outcome card, 'whole' for the whole session
   zoom: null, // { id, cmp }
+  turn: null, // { id, turn }: the turn picked in the turn view, whose panel shows (D94)
   ancOpen: false,
   openProjects: new Set(),
   q: '', // rail search
@@ -244,9 +245,13 @@ function renderRail() {
     const open = active || state.openProjects.has(key);
     html.push(`<details data-p="${esc(key)}" ${open ? 'open' : ''}><summary title="${esc(p?.cwd ?? key)}"><span class="lbl">${markMatch(projectName(key), q)}</span><span class="meta">${n}</span></summary>${rows.join('')}</details>`);
   }
-  // Typed text also searches every turn, so no name matching isn't news: say nothing, rather than
-  // seem to say the search found nothing.
-  $('raillist').innerHTML = html.join('') || (q ? '' : `<p class="meta" style="padding:12px">${!active ? 'No sessions.' : 'No sessions match.'}</p>`);
+  // Typed text also searches every turn: with no session in the list, say whether the turns had it, once the
+  // search is back (nothing while it's on its way, rather than seem to say it found nothing).
+  const empty = !q ? (!active ? 'No sessions.' : 'No sessions match.')
+    : state.found?.q?.trim().toLowerCase() !== q ? '' // the search for this text isn't back yet
+      : state.found.total ? `No session's title or first prompt has it. ${plural(state.found.total, 'turn')} ${state.found.total === 1 ? 'does' : 'do'}: see the results.`
+        : 'Nothing matches: no title, prompt, reply or file has it.';
+  $('raillist').innerHTML = html.join('') || (empty ? `<p class="meta" style="padding:12px">${empty}</p>` : '');
   renderFilters(active, hits.size);
   keepRailAnchor(anchor);
 }
@@ -264,15 +269,16 @@ function renderFilters(active, nHits) {
     : '';
 }
 
-// The turns a search found (with a way back to them), then how many sessions the name and filters leave,
-// with Clear on the last line. "0 of N sessions by name" is left out: the search looks past names.
+// The turns a search found (with a way back to them), then how many sessions the list keeps (it filters by
+// title or first prompt, and the filters), with Clear on the last line. "0 of N sessions" is left out: the
+// list says it instead.
 function countLines(nHits) {
   const clear = '<button class="link" data-fclear>Clear</button>';
   const text = state.q.trim();
   // The turns line stays while the results show (without its link), so the rail doesn't jump (D89).
   const found = state.found?.total ? `<span>${plural(state.found.total, 'turn')} match</span>` : '';
   const show = state.results ? '' : '<button class="link" data-rshow>Show results</button>';
-  const names = nHits || !text ? `<span>${nHits} of ${plural(state.index.sessions.length, 'session')}${text ? ' by name' : ''}</span>` : '';
+  const names = nHits || !text ? `<span>${nHits} of ${plural(state.index.sessions.length, 'session')}${text ? ' by title or first prompt' : ''}</span>` : '';
   if (names) return `${found ? `<div class="fcount">${found}${show}</div>` : ''}<div class="fcount">${names}${clear}</div>`;
   return found ? `<div class="fcount">${found}<span>${show ? `${show} · ` : ''}${clear}</span></div>` : `<div class="fcount"><span></span>${clear}</div>`;
 }
@@ -295,10 +301,15 @@ function chipList(st) {
   const c = [];
   if (st.rewinds) c.push(['chip rwc', `↺ ${plural(st.rewinds, 'rewind')}`]);
   if (st.compactions) c.push(['chip cpc', `▤ compacted${st.compactions > 1 ? ` ×${st.compactions}` : ''}`]);
+  // Rough patches (D94, D95): beside the rewind and compaction, in trouble's colour with a "!", so they
+  // don't rest on colour alone (Q84).
+  if (st.failed) c.push(['chip rp', `! ${plural(st.failed, 'failed call')}`]);
+  if (st.declined) c.push(['chip rp', `! ${st.declined} declined`]);
+  if (st.blocked) c.push(['chip rp', `! ${st.blocked} blocked`]);
+  if (st.stopped) c.push(['chip rp', `! stopped ${st.stopped}×`]);
   if (st.commits) c.push(['chip c', plural(st.commits, 'commit')]);
   if (st.pushes) c.push(['chip c', plural(st.pushes, 'push', 'pushes')]);
   if (st.files) c.push(['chip', plural(st.files, 'file')]);
-  if (st.branches.length) c.push(['chip mono', branchChain(st.branches), st.branches.join(' → ')]);
   return c;
 }
 
@@ -314,12 +325,9 @@ const fromLine = (s, g) => {
   const first = g.from === d?.turns[0]?.turn;
   return first && s.parent && (s.parent.missing || s.parent.kind === 'continuation') ? splitText(s) : null;
 };
-const firstPrompt = (s) => state.details.get(s.id)?.turns[0]?.prompt ?? '';
 
 // Absolute layout needs each card's height up front: estimate it from what the card shows.
 function cardHeight(s, g, titled) {
-  // The first-prompt card: a label, then the prompt clamped to 4 lines of about 34 characters.
-  if (g.kind === 'first') return 19 + 20 + Math.min(4, Math.max(1, Math.ceil(firstPrompt(s).length / 34))) * 18;
   const name = titled ? mapTitle(s) : null;
   const titleLines = name ? Math.min(2, Math.ceil(name.length / 28)) : 0;
   const rows = chipRows(chipList(g).map(([, text]) => text));
@@ -331,7 +339,6 @@ function cardHeight(s, g, titled) {
 const claudeLast = (s) => (s.last.endsOnQuestion && s.last.assistantTail ? `…${s.last.assistantTail.trimStart()}` : s.last.reply);
 
 function timeline(fam) {
-  const latest = fam.members.reduce((m, s) => ((s.end ?? '') > (m.end ?? '') ? s : m));
   const sel = state.sel;
   const line = sel ? trail(fam, sel) : new Map();
   const whole = (id) => (sel?.at === 'whole' && sel.id === id ? 'on' : '');
@@ -351,11 +358,6 @@ function timeline(fam) {
       const g = it.g;
       const common = `data-sel="${esc(s.id)}" data-from="${g.from}" role="button" tabindex="0" style="${pos(it)};width:${LW}px;height:${it.h}px"`;
       const cls = isSelected(sel, s.id, g.from) ? 'on' : '';
-      if (g.kind === 'first') {
-        const d = state.details.get(s.id);
-        return `<div class="seg first ${cls}" ${common} aria-label="${esc(label(s))}: first prompt" title="Click to read it, double-click to zoom in">
-          <div class="lbl">First prompt <span>${esc(fmtT(d.turns[0].ts))}</span></div><div class="prompt">${esc(clip(firstPrompt(s), 300))}</div></div>`;
-      }
       const from = fromLine(s, g);
       const range = g.from === g.to ? `turn ${g.from}` : `${g.from}–${g.to}`;
       return `<div class="seg ${cls}" ${common} aria-label="${esc(label(s))}: turns ${g.from} to ${g.to}"
@@ -369,7 +371,7 @@ function timeline(fam) {
     return `<div class="seg end ${isSelected(sel, s.id, 'end') ? 'on' : ''}" data-sel="${esc(s.id)}" data-from="end" role="button" tabindex="0"
         aria-label="${esc(label(s))}: outcome" style="${pos(it)};width:${LW}px" title="Click to read it, double-click to zoom in">
         ${it.titled && mapTitle(s) ? `<b>${esc(capped(mapTitle(s)))}</b>` : ''}
-        <div class="k">${s.id === latest.id ? '<span class="tag t-root">latest</span>' : ''}Last active ${esc(fmtT(s.end))}</div>
+        <div class="k">Last active ${esc(fmtT(s.end))}</div>
         ${s.last.prompt ? `<dl class="ex"><dt>You</dt><dd>“${esc(clip(s.last.prompt, 160))}”</dd>${said ? `<dt>Claude</dt><dd class="cl ${ques ? 'qq' : ''}">${esc(clip(said, 200))}</dd>` : ''}</dl>`
           : `<div class="lastp">${s.parent ? 'No turns after forking' : 'No turns'}</div>`}
         <div class="when">${plural(s.turnCount, 'turn')} · ${plural(s.totals.commits, 'commit')} · ${plural(s.totals.files, 'file')}</div></div>`;
@@ -425,7 +427,7 @@ const cutLine = (part) => `<span class="cutline">Cut at 4,000 characters. <butto
 const bubble = (cls, who, html, { cut = false, extra = '' } = {}) => `<div class="bubble ${cls}"><div class="bt"><span class="who">${who}</span>${html}</div>${cut ? cutLine(cut) : ''}${extra}<button class="more" data-more aria-expanded="false" hidden>See more ▾</button></div>`;
 const promptBubble = (t) => bubble('you', 'You', esc(t.prompt), { cut: t.truncated && 'prompt' });
 // ask: { tail } when the session was left on this turn's question (D57). The bubble then carries the
-// whole message: its start, and the question in coral; cut, the question repeats under the start
+// whole message: its start, and the question in the ask colour (violet, Q84); cut, the question repeats under the start
 // (.qend) so both show without expanding.
 function replyBubble(t, ask) {
   if (t.reply === undefined) return '';
@@ -468,7 +470,9 @@ function turnRow(t, cls, maxTok, sid, ask = null) {
     (t.files ?? []).length > 4 ? `<span class="chip">+${t.files.length - 4} files</span>` : '',
   ].join('');
   const tok = t.outputTokens ?? 0;
-  return `<div class="turn ${cls}" id="t-${t.turn}" data-turn="${t.turn}" data-s="${esc(sid)}"><span class="tn">${t.turn}</span><div class="tb">
+  // The picked turn keeps its ring through any re-render of the list (a resize across a breakpoint).
+  const picked = state.turn?.id === sid && state.turn.turn === t.turn ? ' picked' : '';
+  return `<div class="turn ${cls}${picked}" id="t-${t.turn}" data-turn="${t.turn}" data-s="${esc(sid)}"><button class="tn" data-pick-turn aria-label="Show turn ${t.turn} in the panel" title="Show turn ${t.turn} in the panel">${t.turn}</button><div class="tb">
     <div class="tt"><span>${esc(fmtT(t.ts))}</span>${tok ? `<span class="tokbar" style="--w:${(tok / maxTok).toFixed(2)}"></span><span title="Tokens Claude wrote in this turn">${kTokens(tok)} written</span>` : ''}${t.toolCalls ? `<span>${plural(t.toolCalls, 'tool call')}</span>` : ''}${t.context ? `<span class="tctx" title="How full the context was at the end of this turn: everything Claude read at its last call">${kTokens(t.context)} in context</span>` : ''}</div>
     ${promptBubble(t)}${earlierFold(t)}${replyBubble(t, ask)}${ch ? `<div class="chips">${ch}</div>` : ''}</div></div>`;
 }
@@ -654,14 +658,21 @@ function renderDetail() {
   if (!d) { $('detail').innerHTML = `<div class="kicker">${esc(label(s))}</div><p class="meta">Loading…</p>`; return; }
   const fam = famOf(s.id);
   const at = state.zoom ? 'whole' : state.sel.at;
+  const picked = state.zoom && state.turn && state.details.get(state.turn.id)?.turns?.find((t) => t.turn === state.turn.turn);
   let html;
-  if (at === 'whole') html = wholePanel(s, d, fam);
+  if (picked) html = turnPanel(state.byId.get(state.turn.id), state.details.get(state.turn.id), picked);
+  else if (at === 'whole') html = wholePanel(s, d, fam);
   else if (at === 'end') html = endPanel(s, d) + foot(s);
   else {
     const g = segments(s, d, fam).segments.find((x) => x.from === at);
-    html = !g ? wholePanel(s, d, fam) : (g.kind === 'first' ? firstPanel(s, d) : turnsPanel(s, d, fam, g)) + foot(s);
+    html = !g ? wholePanel(s, d, fam) : turnsPanel(s, d, fam, g) + foot(s);
   }
   $('detail').innerHTML = html;
+  for (const row of document.querySelectorAll('.zlist .turn[data-turn]')) {
+    row.classList.toggle('picked', Boolean(picked) && row.dataset.s === state.turn.id && Number(row.dataset.turn) === state.turn.turn);
+  }
+  const cut = document.querySelector('#detail .lo .cut');
+  if (cut && cut.scrollHeight > cut.clientHeight + 1) document.querySelector('#detail [data-lo-more]').hidden = false;
 }
 
 // The panel's Zoom button, with the faster way under it (D46).
@@ -687,22 +698,6 @@ const work = (commits, files) => [commits && plural(commits, 'commit'), files &&
 // An anchor, not a button, so a long name wraps like the text around it.
 const sessLink = (id, text) => (state.byId.has(id) ? `<a href="#" class="slink" data-pick="${esc(id)}">${esc(text ?? label(state.byId.get(id)))}</a>` : esc(short(id)));
 
-// Turns in order: rewound prompts struck in the slot they held, then the kept turn; compactions inline.
-function turnRows(rows) {
-  if (!rows.length) return '<div class="kicker">No turns.</div>';
-  return `<ol class="tlist">${rows.map((r) => {
-    if (r.kind === 'compaction') {
-      const tok = r.preTokens != null ? `: context ${kTokens(r.preTokens)} → ${kTokens(r.postTokens ?? 0)} tokens` : '';
-      return `<li class="cp"><span class="n">▤</span><span class="p">Compacted (${esc(r.trigger ?? 'unknown')})${tok}</span><span></span></li>`;
-    }
-    if (r.kind === 'rewound') {
-      const w = r.commits !== undefined ? work(r.commits, r.files) : '';
-      return `<li class="gone" title="Rewound, sent ${esc(fmtT(r.ts))}"><span class="n">${r.turn}</span><span class="p">${esc(r.prompt)}</span><span class="m">rewound${w ? ` · ${esc(w)}` : ''}</span></li>`;
-    }
-    const m = [r.kept && 'kept', r.commits && plural(r.commits, 'commit'), r.pushes && plural(r.pushes, 'push', 'pushes')].filter(Boolean).join(' · ');
-    return `<li title="${esc(fmtT(r.ts))}"><span class="n">${r.turn}</span><span class="p">${esc(r.prompt)}${r.truncated ? '…' : ''}</span><span class="m ${r.kept ? 'kept' : ''}">${esc(m)}</span></li>`;
-  }).join('')}</ol>`;
-}
 
 // Files changed in some turns (D58, D59): the session's folder's files first, up to cap, the rest behind a
 // "+N more" button; then the files outside the folder, always listed. "new" when one of the turns created
@@ -726,15 +721,6 @@ function fileRows(turns, cap = Infinity) {
     ${outside.length ? `<div class="osub"><b>Outside this folder</b> ${outside.length}</div><ul class="files">${outside.map((r) => row(r, 0)).join('')}</ul>` : ''}`;
 }
 
-function firstPanel(s, d) {
-  const t = d.turns[0];
-  const next = turnList(d, t.turn + 1, t.turn + 3);
-  const more = d.turns.length - 1 - next.filter((r) => r.kind === 'turn').length;
-  return `<div class="kicker">${esc(clip(label(s), 60))} · first prompt</div><h2>How it started</h2>
-    <div class="kicker">${esc(fmtT(t.ts))}</div>
-    <p class="full">${esc(t.prompt)}${t.truncated ? '…' : ''}</p>${zoomBtn('Zoom into its turns →')}
-    ${next.length ? `<h3>Then</h3>${turnRows(next)}${more > 0 ? `<div class="kicker">and ${plural(more, 'more turn')}</div>` : ''}` : ''}`;
-}
 
 function splitBlock(s, fam) {
   const info = splitInfo(fam, (id) => state.details.get(id), s);
@@ -747,13 +733,136 @@ function splitBlock(s, fam) {
     ${info.siblings.length ? `<div class="kicker">Also forked here: ${info.siblings.map((id) => sessLink(id)).join(', ')}</div>` : ''}</div>`;
 }
 
+// A range's Turns (D93, D94): each row a button that opens the turn, its prompt clamped to 2 lines and the
+// start of Claude's reply under it; rewound prompts struck in the slot they held; compactions inline.
+function turnButtons(rows) {
+  if (!rows.length) return '<div class="kicker">No turns.</div>';
+  return `<ol class="tlist rows">${rows.map((r) => {
+    if (r.kind === 'compaction') {
+      const tok = r.preTokens != null ? `: context ${kTokens(r.preTokens)} → ${kTokens(r.postTokens ?? 0)} tokens` : '';
+      return `<li class="cp"><span class="n">▤</span><span class="p">Compacted (${esc(r.trigger ?? 'unknown')})${tok}</span></li>`;
+    }
+    if (r.kind === 'rewound') {
+      const w = r.commits !== undefined ? work(r.commits, r.files) : '';
+      return `<li class="gone"><button class="trow" data-open-turn="${r.turn}" title="Rewound, sent ${esc(fmtT(r.ts))}"><span class="n">${r.turn}</span><span class="p">${esc(r.prompt)}</span><span class="m">rewound${w ? ` · ${esc(w)}` : ''}</span></button></li>`;
+    }
+    const ask = asks(r);
+    const rough = [r.failed.filter((f) => f.why === 'error').length && plural(r.failed.filter((f) => f.why === 'error').length, 'failed call'),
+      r.failed.filter((f) => f.why === 'declined').length && `${r.failed.filter((f) => f.why === 'declined').length} declined`,
+      r.failed.filter((f) => f.why === 'blocked').length && `${r.failed.filter((f) => f.why === 'blocked').length} blocked`,
+      r.stopped && `stopped ${r.stopped}×`].filter(Boolean).map((x) => `<span class="rp">${x}</span>`);
+    const m = [r.kept && 'kept', r.commits && plural(r.commits, 'commit'), r.pushes && plural(r.pushes, 'push', 'pushes'), ...rough].filter(Boolean).join(' · ');
+    const reply = r.reply ? `<span class="r${ask ? ' q' : ''}"><span class="w">${ask ? 'Claude asked' : 'Claude'}</span>${esc(r.reply.replace(/\s+/g, ' '))}</span>` : '';
+    return `<li><button class="trow" data-open-turn="${r.turn}" title="${esc(fmtT(r.ts))}"><span class="n">${r.turn}</span><span class="p">${esc(r.prompt)}</span>${reply}<span class="m ${r.kept ? 'kept' : ''}">${m}</span></button></li>`;
+  }).join('')}</ol>`;
+}
+// Whether a turn's final message ends on a question, as the session's end is judged (endsOnQuestion).
+const asks = (t) => Boolean(t.reply) && !t.replyTruncated && t.reply.trimEnd().endsWith('?');
+
+// Rough patches (D94): what went wrong in a range, each with its turn.
+const WHY = { error: ['failed call', 'failed calls'], declined: ['declined by you', 'declined by you'], blocked: ['blocked', 'blocked'] };
+function roughSection(rows) {
+  const items = roughPatches(rows);
+  if (!items.length) return '';
+  const code = (c) => (c.command ? `<code>${esc(c.command)}</code>` : `<code>${esc(c.tool)}</code>`);
+  const li = (it) => {
+    let body;
+    if (it.kind === 'rewound') {
+      const w = work(it.commits, it.files);
+      body = `<s>${esc(clip(it.prompt, 80))}</s> was <span class="x">rewound</span>${w ? ` (${esc(w)})` : ''}${it.wentWith ? `; went with <q>${esc(clip(it.wentWith, 80))}</q>` : ''}`;
+    } else if (it.kind === 'stopped') body = `You <span class="x">stopped Claude</span>${it.count > 1 ? ` ${it.count}×` : ''}`;
+    else {
+      const [one, many] = WHY[it.kind];
+      const shown = it.calls.slice(0, 3).map(code).join(', ');
+      body = `<span class="x">${it.calls.length} ${it.calls.length === 1 ? one : many}</span>: ${shown}${it.calls.length > 3 ? ` +${it.calls.length - 3} more` : ''}`;
+    }
+    return `<li><span class="n">Turn ${it.turn}</span><span>${body}</span></li>`;
+  };
+  const n = (k) => items.filter((x) => x.kind === k).reduce((t, x) => t + (x.calls?.length ?? x.count ?? 1), 0);
+  const summary = [n('rewound') && plural(n('rewound'), 'rewind'), n('error') && plural(n('error'), 'failed call'), n('declined') && `${n('declined')} declined`,
+    n('blocked') && `${n('blocked')} blocked`, n('stopped') && `stopped ${n('stopped')}×`].filter(Boolean).join(' · ');
+  return fold('rough', `Rough patches (${items.length})`, summary, `<ol class="rplist">${items.map(li).join('')}</ol>`);
+}
+
+// Where a range left off (D93): Claude's final message at its last turn, after the list, cut at 6 lines.
+function leftOff(t, q) {
+  return `<div class="lo"><h3>Where it left off · turn ${t.turn}</h3>${t.reply
+    ? `<span class="who${q ? ' q' : ''}">Claude ${q ? 'asked back' : 'replied'}</span><p class="full ${q ? 'ask' : 'mute'} cut">${esc(t.reply)}${t.replyTruncated ? '…' : ''}</p><button class="link lmore" data-lo-more hidden>Show the whole reply</button>`
+    : '<span class="kicker">Claude wrote no reply text.</span>'}</div>`;
+}
+
+// Since the split (D94): the parent's way and this fork's, side by side.
+function sinceBlock(s) {
+  const parent = state.byId.get(s.parent.id);
+  const pd = state.details.get(parent.id);
+  if (!pd || pd instanceof Promise) return '';
+  const x = sinceSplit(s, parent, pd);
+  const facts = (v) => [plural(v.turns, 'turn'), v.commits ? plural(v.commits, 'commit') : 'no commits', v.pushes && 'pushed', v.files !== undefined && v.files && plural(v.files, 'file')].filter(Boolean).join(' · ');
+  const end = (v) => (v.question ? '<span class="end q">Left on a question</span>' : v.reply ? `<span class="end">Ended: <q>${esc(clip(v.reply, 80))}</q></span>` : '');
+  return `<h3>Since the split</h3><div class="since">
+    <div><span class="h">The parent</span><span>${facts(x.parent)}</span>${end(x.parent)}${sessLink(parent.id)}</div>
+    <div class="this"><span class="h">This fork</span><span>${facts(x.fork)}</span>${end(x.fork)}</div></div>`;
+}
+
 function turnsPanel(s, d, fam, g) {
   const ts = d.turns.filter((t) => t.turn >= g.from && t.turn <= g.to);
   const forkStart = s.parent?.kind === 'fork' && !s.parent.missing && g.from === d.turns[0].turn;
+  const rows = turnList(d, g.from, g.to);
+  const out = ts.reduce((n, t) => n + t.outputTokens, 0);
+  const calls = ts.reduce((n, t) => n + t.toolCalls, 0);
+  const last = ts[ts.length - 1];
+  const q = last === d.turns[d.turns.length - 1] ? s.last.endsOnQuestion : asks(last);
+  const marks = [g.rewinds && plural(g.rewinds, 'rewind'), g.compactions && plural(g.compactions, 'compaction'), g.commits && plural(g.commits, 'commit'), g.pushes && plural(g.pushes, 'push', 'pushes')].filter(Boolean).join(' · ');
   return `<div class="kicker">${esc(clip(label(s), 60))}${g.kind && g.kind !== 'on fork' ? ` · ${g.kind}` : ''}</div><h2>${g.from === g.to ? `Turn ${g.from}` : `Turns ${g.from}–${g.to}`}</h2>
-    <div class="kicker">${plural(ts.length, 'turn')} · ${esc(span(g.start, g.end))}</div>${zoomBtn('Zoom into these turns →')}
-    ${forkStart ? splitBlock(s, fam) : ''}
-    <h3>Prompts</h3>${turnRows(turnList(d, g.from, g.to))}${filesSection(ts, Infinity, null)}`;
+    <div class="kicker">${plural(ts.length, 'turn')}${out ? ` · <b class="kb">${kTokens(out)}</b> tokens written` : ''}${calls ? ` · ${plural(calls, 'tool call')}` : ''}</div><div class="kicker">${esc(span(g.start, g.end))}</div>${zoomBtn('Zoom into these turns →')}
+    ${forkStart ? splitBlock(s, fam) + sinceBlock(s) : ''}
+    ${fold('turns', 'Turns', marks, `<div class="fhint">Click a turn to open it</div>${turnButtons(rows)}`)}
+    ${roughSection(rows)}
+    ${leftOff(last, q)}${filesSection(ts, Infinity, null)}`;
+}
+
+// One turn (D94), picked in the turn view: what the list beside it can't show. Its numbers, rough
+// patches, tool calls by tool, files edited and read, context per call; not the conversation again.
+function turnPanel(s, d, t) {
+  const i = d.turns.indexOf(t);
+  const prev = d.turns[i - 1];
+  const next = d.turns[i + 1];
+  const step = (x, dir) => (x ? `<button class="btn sm" data-turn-step="${x.turn}" aria-label="${dir === -1 ? 'Previous' : 'Next'} turn: ${x.turn}">${dir === -1 ? `↑ Turn ${x.turn}` : `Turn ${x.turn} ↓`}</button>` : '');
+  const facts = [esc(fmtT(t.ts)), t.outputTokens && `<b class="kb">${kTokens(t.outputTokens)}</b> tokens written`, t.toolCalls && plural(t.toolCalls, 'tool call'),
+    t.commits && plural(t.commits, 'commit'), t.pushes && plural(t.pushes, 'push', 'pushes')].filter(Boolean).join(' · ');
+  const rough = roughPatches(turnList(d, t.turn, t.turn)).filter((x) => x.kind !== 'rewound');
+  const rp = rough.length ? `<h3>Rough patches</h3><ol class="rplist">${t.failed.map((f) => `<li><span class="n">Call ${f.at}</span><span><span class="x">${{ error: 'Failed', declined: 'You declined it', blocked: 'Blocked' }[f.why]}</span>: <code>${esc(f.command ?? f.tool)}</code></span></li>`).join('')}${t.stopped ? `<li class="whole">You <span class="x">stopped Claude</span> in this turn${t.stopped > 1 ? `, ${t.stopped}×` : ''}</li>` : ''}</ol>` : '';
+  const tr = toolRows(t);
+  const tools = tr.length ? fold('ttools', `Tool calls (${t.toolCalls})`, tr.map((r) => `${r.tool} ${r.n}`).join(' · '), `<ul class="tcalls">${tr.map((r) => {
+    // The bar has the row to itself (user review): its length is the tool's share of the turn's calls, the
+    // part that went wrong first; the numbers are in the tooltip, and read out.
+    const bad = r.error + r.declined + r.blocked;
+    const tip = [`${r.tool}: ${r.n} of ${plural(t.toolCalls, 'call')}`, r.error && `${r.error} failed`, r.declined && `${r.declined} declined`, r.blocked && `${r.blocked} blocked`].filter(Boolean).join(' · ');
+    return `<li title="${esc(tip)}"><code>${esc(r.tool)}</code><span class="barw" role="img" aria-label="${esc(tip)}"><i class="f" style="width:${(100 * bad / t.toolCalls).toFixed(1)}%"></i><i style="width:${(100 * (r.n - bad) / t.toolCalls).toFixed(1)}%"></i></span></li>`;
+  }).join('')}</ul>`) : '';
+  const fileRow = (f, what) => `<li><span class="p" title="${esc(f)}">${esc(f)}</span><span class="n">${what}</span></li>`;
+  const files = t.files.length || t.read.length ? fold('tfiles', 'Files', [t.files.length && `${t.files.length} edited`, t.read.length && `${t.read.length} read`].filter(Boolean).join(' · '),
+    `<ul class="files">${t.files.map((f) => fileRow(f, t.created.includes(f) ? 'new' : 'edited')).join('')}${t.read.map((f) => fileRow(f, 'read')).join('')}</ul>`) : '';
+  return `<div class="tnav"><button class="link" data-turn-off>← Whole session</button><span>${step(prev, -1)}${step(next, 1)}</span></div>
+    <div class="kicker">${esc(clip(label(s), 60))} · turn ${t.turn} of ${d.turns[d.turns.length - 1].turn}</div><h2>Turn ${t.turn}</h2>
+    <div class="kicker">${facts}</div><p class="full mute tprompt">${esc(clip(t.prompt, 240))}</p>
+    ${rp}${tools}${files}${turnContext(t, prev, Math.max(...d.turns.flatMap((x) => x.contextByCall)))}`;
+}
+
+// Context, per call, for one turn: a bar per call to Claude, its height how full the context was against
+// the session's fullest call (top), so a turn's bars compare with the session's; the fullest is dark.
+// The turn started from where the one before ended.
+function turnContext(t, prev, top) {
+  const c = t.contextByCall;
+  if (!c.length) return '';
+  const W = 300, H = 34, w = W / c.length, gap = c.length > 20 ? 1 : 1.5;
+  // Each call's column takes the pointer, whole height, and names the call and its size (user review: the
+  // explaining goes in hovers, not under the heading).
+  const bars = c.map((v, i) => `<g><title>Call ${i + 1} of ${c.length}: ${kTokens(v)} in context${v === top ? ', the session\'s fullest' : ''}</title><rect class="slice" x="${(i * w).toFixed(2)}" y="0" width="${w.toFixed(2)}" height="${H}"/><rect class="${v === top ? 'peak' : 'b'}" x="${(i * w + gap / 2).toFixed(2)}" y="${(H - (v / top) * H).toFixed(2)}" width="${Math.max(0.6, w - gap).toFixed(2)}" height="${((v / top) * H).toFixed(2)}" rx="1"/></g>`).join('');
+  const start = prev?.context ?? c[0];
+  return fold('tctx', `<span title="A bar per call to Claude: how full the context was, against the session's fullest call (${kTokens(top)})">Context, per call</span>`, `${kTokens(start)} → ${kTokens(t.context ?? c[c.length - 1])}`, `<svg class="cstrip tcstrip" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Context per call: ${c.length} calls, ended at ${kTokens(c[c.length - 1])}, against the session's fullest, ${kTokens(top)}">${bars}</svg>
+    <div class="clbl"><span>${plural(c.length, 'call')}</span><span>At the end <b>${kTokens(c[c.length - 1])}</b></span></div>
+    <div class="cfrom">Started at <b>${kTokens(start)}</b>${prev ? ` (end of turn ${prev.turn})` : ''} → ended at <b>${kTokens(c[c.length - 1])}</b> · ${signed(shownChange(start, c[c.length - 1]))}</div>`);
 }
 
 function endPanel(s, d) {
@@ -765,10 +874,9 @@ function endPanel(s, d) {
       <p class="meta">${s.parent ? 'Nothing was sent after forking.' : 'This session has no prompts.'}</p><h3>Pick it up</h3>${cmds(s)}`;
   }
   return `<div class="kicker">${esc(clip(label(s), 60))} · where it stopped</div><h2>${q ? 'Left on a question' : 'Last exchange'}</h2>
-    <div class="kicker">${esc(fmtT(s.end))}</div>
+    <div class="kicker">${esc(fmtT(s.end))}</div>${zoomBtn('Zoom into its turns →')}
     <div class="kicker">You</div><p class="full mute">${esc(last.prompt)}${last.truncated ? '…' : ''}</p>
-    ${reply ? `<div class="kicker">Claude${q ? ' asked back' : ' replied'}</div><p class="full ${q ? 'coral' : ''}">${esc(reply)}${reply.length >= 4000 ? '…' : ''}</p>` : '<div class="kicker">Claude wrote no reply text.</div>'}
-    ${zoomBtn('Zoom into its turns →')}
+    ${reply ? `<div class="kicker">Claude${q ? ' asked back' : ' replied'}</div><p class="full ${q ? 'ask' : ''}">${esc(reply)}${reply.length >= 4000 ? '…' : ''}</p>` : '<div class="kicker">Claude wrote no reply text.</div>'}
     <h3>Pick it up</h3>${cmds(s)}
     <h3>Overall</h3><div class="kicker">${plural(s.turnCount, 'turn')} · ${plural(s.totals.commits, 'commit')} · ${plural(s.totals.pushes, 'push', 'pushes')} · ${plural(s.totals.files, 'file')}</div>`;
 }
@@ -828,7 +936,7 @@ function filesSection(turns, cap, count) {
 }
 
 // Context (D61, D64): how full the context was, as a strip of bars from zero: a bar per turn, or per call
-// for a short session (one even sequence); the fullest darker, compactions as coral ticks. Under it
+// for a short session (one even sequence); the fullest darker, compactions as ink ticks. Under it
 // the fullest and the end, which hovering a bar swaps for that bar's size and its change; then where the
 // session started and how much it added. Open or folded, as last left.
 const strips = new Map(); // session id -> its strip, for the hover readout
@@ -893,6 +1001,46 @@ function flashTurn(turn) {
   tb.classList.add('flash');
   setTimeout(() => tb.classList.remove('flash'), 1400);
 }
+
+// One turn's panel (D94). A row in a range's Turns list opens the turn view at that turn and picks it; in the
+// turn view, clicking a turn (not one of its buttons or links) picks it; ↑ ↓ step; "Whole session" lets go.
+function pickTurn(id, turn, scroll = false) {
+  state.turn = { id, turn };
+  renderDetail();
+  if (!scroll) return;
+  const list = turnsEl();
+  const row = document.querySelector(`.zlist .turn[data-turn="${turn}"][data-s="${CSS.escape(id)}"]`);
+  if (list && row) list.scrollTo({ top: Math.max(0, row.offsetTop - 60), behavior: reducedMotion() ? 'auto' : 'smooth' });
+}
+document.addEventListener('click', (e) => {
+  const open = e.target.closest?.('#detail [data-open-turn]');
+  if (open && state.sel) {
+    const id = state.sel.id;
+    const turn = Number(open.dataset.openTurn);
+    zoomTo(id, turn).then(() => {
+      pickTurn(id, turn);
+      flashTurn(turn);
+      // Keyboard users land on the turn they opened, not on the page.
+      const row = document.querySelector(`.zlist .turn[data-turn="${turn}"][data-s="${CSS.escape(id)}"]`);
+      if (row) { row.tabIndex = -1; row.focus({ preventScroll: true }); }
+    });
+    return;
+  }
+  if (e.target.closest?.('#detail [data-turn-off]')) { state.turn = null; renderDetail(); return; }
+  const step = e.target.closest?.('#detail [data-turn-step]');
+  if (step && state.turn) { pickTurn(state.turn.id, Number(step.dataset.turnStep), true); return; }
+  const more = e.target.closest?.('#detail [data-lo-more]');
+  if (more) {
+    const cut = more.parentElement.querySelector('.full');
+    more.textContent = cut.classList.toggle('cut') ? 'Show the whole reply' : 'Show less';
+    return;
+  }
+  const row = e.target.closest?.('.zlist .turn[data-turn]');
+  if (!row || !state.zoom) return;
+  // The turn's number is a button for it (keyboard too); its other buttons and links do their own job.
+  if (!e.target.closest('[data-pick-turn]') && e.target.closest('a, button, summary, input, [data-more]')) return;
+  pickTurn(row.dataset.s, Number(row.dataset.turn));
+});
 
 document.addEventListener('mouseout', (e) => {
   const svg = e.target.closest?.('.cstrip[data-sid]');
@@ -1047,6 +1195,7 @@ const zoomTo = queued(async (id, at) => {
   await morph(state.zoom ? null : sessionFrame(id), async () => {
     state.sel = { id, at: at ?? (state.sel?.id === id ? state.sel.at : 'whole') };
     state.zoom = { id, cmp: null };
+    state.turn = null;
     state.ancOpen = false;
     await render();
     const list = document.querySelector('.zlist');
@@ -1067,6 +1216,7 @@ const zoomOut = queued(async () => {
   state.hl = null;
   await morph(document.querySelector('.zv'), async () => {
     state.zoom = null;
+    state.turn = null;
     state.sel = { id: z.id, at: 'whole' };
     await render();
     const lin = document.querySelector('.lin');
@@ -1484,7 +1634,7 @@ function renderPreview() {
     const g = rewoundAt(d, r);
     body = `<div class="kicker"><span class="tag t-sure">↺ Rewound</span>You went back and replaced this prompt.</div>
       ${g && g.prompt.length >= 4000 && !splitMatches(g.prompt, terms).some(([, m]) => m) ? pastCut(r, terms) : ''}
-      ${g ? `<h3>You</h3><p class="full coral">${marked(g.prompt, terms)}</p>` : ''}`;
+      ${g ? `<h3>You</h3><p class="full trouble">${marked(g.prompt, terms)}</p>` : ''}`;
   } else {
     const t = d.turns.find((x) => x.turn === r.turn);
     const has = (text) => splitMatches(text ?? '', terms).some(([, m]) => m);

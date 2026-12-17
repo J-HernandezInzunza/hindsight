@@ -58,7 +58,7 @@ export function lanes(family) {
 }
 
 // A session's own turns, split into segments at its forks' split points, with stats per segment.
-// A root (no parent at all) opens with its first turn on its own: the first-prompt card (D35, D36).
+// A root's first turn has no card of its own (D94): its first segment starts at turn 1.
 // splits: for each fork, the index of the segment it leaves after (-1: from the top of the column).
 export function segments(session, detail, family) {
   const turns = detail.turns;
@@ -68,28 +68,20 @@ export function segments(session, detail, family) {
   const first = turns[0].turn;
   const last = turns[turns.length - 1].turn;
   const cuts = [...new Set(forks.map((c) => c.parent.afterTurn))].filter((t) => t >= first && t < last).sort((a, b) => a - b);
-  const withFirst = !session.parent && first < last ? [...new Set([first, ...cuts])].sort((a, b) => a - b) : cuts;
-  const bounds = [first - 1, ...withFirst, last];
+  const bounds = [first - 1, ...cuts, last];
   // By where the segment sits among the forks' cuts.
   const kind = (from, to) => {
-    if (!session.parent && from === first) return 'first';
     const before = cuts.some((c) => c < from);
     const after = cuts.some((c) => c >= to);
     if (!before && !after) return session.parent?.kind === 'fork' ? 'on fork' : '';
     return before && after ? 'between forks' : before ? 'after fork' : 'before fork';
   };
 
-  let branch = session.branches[0] ?? null;
   const segs = [];
   for (let i = 0; i < bounds.length - 1; i++) {
     const from = bounds[i] + 1;
     const to = bounds[i + 1];
     const own = turns.filter((t) => t.turn >= from && t.turn <= to);
-    const branches = branch ? [branch] : [];
-    for (const t of own) {
-      if (t.branchChange && t.branchChange !== branches[branches.length - 1]) branches.push(t.branchChange);
-    }
-    branch = branches[branches.length - 1] ?? branch;
     // A rewind sits where the kept turns resume (afterTurn + 1); a compaction at the turn it followed.
     const at = (t) => Math.min(Math.max(t, first), last);
     const inSeg = (t) => at(t) >= from && at(t) <= to;
@@ -100,7 +92,11 @@ export function segments(session, detail, family) {
       pushes: own.reduce((n, t) => n + t.pushes, 0),
       files: new Set(own.flatMap((t) => t.files)).size,
       outputTokens: own.reduce((n, t) => n + t.outputTokens, 0),
-      branches,
+      // Rough patches (D94, D95): failed calls by why, and the times you stopped Claude.
+      failed: own.reduce((n, t) => n + t.failed.filter((f) => f.why === 'error').length, 0),
+      declined: own.reduce((n, t) => n + t.failed.filter((f) => f.why === 'declined').length, 0),
+      blocked: own.reduce((n, t) => n + t.failed.filter((f) => f.why === 'blocked').length, 0),
+      stopped: own.reduce((n, t) => n + t.stopped, 0),
       rewinds: detail.rewinds.filter((r) => inSeg(r.afterTurn + 1)).length,
       compactions: detail.compactions.filter((c) => inSeg(c.afterTurn)).length,
       start: own[0]?.ts ?? null,
@@ -181,6 +177,58 @@ export function turnList(detail, from, to) {
   rewinds.filter((r) => r.afterTurn + 1 > last && inRange(r.afterTurn + 1)).forEach((r) => rows.push(...gone(r)));
   rows.push(...cps((t) => t > last));
   return rows;
+}
+
+// A range's rough patches (D94), in turn order: each rewind (with the prompt that replaced it), then the
+// turn's failed calls grouped by why (error, declined, blocked), then the times you stopped Claude.
+// rows: turnList's.
+export function roughPatches(rows) {
+  const out = [];
+  rows.forEach((r, i) => {
+    if (r.kind === 'rewound') {
+      if (r.commits === undefined) return; // one entry per rewind: its last discarded prompt carries the counts
+      const kept = rows.slice(i + 1).find((x) => x.kind === 'turn');
+      out.push({ turn: r.turn, kind: 'rewound', prompt: r.prompt, commits: r.commits, files: r.files, wentWith: kept?.prompt ?? null });
+    }
+    if (r.kind !== 'turn') return;
+    for (const why of ['declined', 'blocked', 'error']) {
+      const calls = r.failed.filter((f) => f.why === why).map((f) => ({ tool: f.tool, command: f.command }));
+      if (calls.length) out.push({ turn: r.turn, kind: why, calls });
+    }
+    if (r.stopped) out.push({ turn: r.turn, kind: 'stopped', count: r.stopped });
+  });
+  return out;
+}
+
+// A turn's tool calls by tool, most used first (then by name), with how many came back failed, declined
+// or blocked (D95).
+export function toolRows(turn) {
+  const count = (tool, why) => turn.failed.filter((f) => f.tool === tool && f.why === why).length;
+  return Object.entries(turn.tools)
+    .map(([tool, n]) => ({ tool, n, error: count(tool, 'error'), declined: count(tool, 'declined'), blocked: count(tool, 'blocked') }))
+    .sort((a, b) => b.n - a.n || (a.tool < b.tool ? -1 : 1));
+}
+
+// Since the split (D94): the parent's own turns after the fork left it, and the fork's, with how each ended.
+export function sinceSplit(fork, parent, parentDetail) {
+  const after = parentDetail.turns.filter((t) => t.turn > fork.parent.afterTurn);
+  return {
+    parent: {
+      turns: after.length,
+      commits: after.reduce((n, t) => n + t.commits, 0),
+      pushes: after.reduce((n, t) => n + t.pushes, 0),
+      question: parent.last.endsOnQuestion,
+      reply: parent.last.reply,
+    },
+    fork: {
+      turns: fork.turnCount,
+      commits: fork.totals.commits,
+      pushes: fork.totals.pushes,
+      files: fork.totals.files,
+      question: fork.last.endsOnQuestion,
+      reply: fork.last.reply,
+    },
+  };
 }
 
 // The Context section's strip (D61, D64). A long session gets a bar per turn (how full the context was at
@@ -335,12 +383,12 @@ export function layout(family, detailOf, cardHeight) {
     const x = lx(s);
     const col = { s, x, cx: x + LW / 2, row0, cells: [], splits, segs, cont: continuationOf(family, s.id) };
     cols.push(col);
-    const titleAt = segs.findIndex((g) => g.kind !== 'first');
     if (pilled) { items.push(col.pill = { type: 'pill', s, x: col.cx }); forkRows.add(row0); }
     let row = row0;
     segs.forEach((g, i) => {
-      const h = Math.max(cardHeight(s, g, i === titleAt), 34 + Math.min(g.turns, 40) * 7);
-      const it = { type: 'seg', s, g, first: i === 0, titled: i === titleAt, x, row };
+      // The title goes on the first card, or on the outcome card when there is none.
+      const h = Math.max(cardHeight(s, g, i === 0), 34 + Math.min(g.turns, 40) * 7);
+      const it = { type: 'seg', s, g, first: i === 0, titled: i === 0, x, row };
       items.push(it);
       col.cells.push(it);
       need(row++, h, true);
@@ -353,7 +401,7 @@ export function layout(family, detailOf, cardHeight) {
       need(row++, 26);
       assign(col.cont, row, false);
     } else {
-      const it = { type: 'end', s, empty: !segs.length, titled: titleAt === -1, x, row };
+      const it = { type: 'end', s, empty: !segs.length, titled: !segs.length, x, row };
       items.push(it);
       col.cells.push(it);
       need(row, EH);
@@ -664,12 +712,6 @@ export function chipRows(labels, width = 225) {
   return rows;
 }
 
-// A card's branch chip (D74): the branch, or where the session started and ended ("a → b"), with "…"
-// standing for the branches between when there were more than two. The full chain goes in its tooltip.
-export function branchChain(branches) {
-  if (branches.length <= 2) return branches.join(' → ');
-  return `${branches[0]} → … → ${branches[branches.length - 1]}`;
-}
 
 // The zoom toast's state (D46), kept in the browser: how many times it has shown, and whether you've
 // learned double-click (or Esc, or Back/Forward). hint(stored) reads a stored string defensively.

@@ -69,7 +69,11 @@ There are two payloads, so the first load stays fast: a light **index** of every
       "earlier": [{ "text": "…", "truncated": false }],  // Claude's messages before the final one
       "context": 168000,                // how full the context was at the turn's last call; null if none
       "contextByCall": [151000, 168000], // the same at each of the turn's calls, in order
-      "toolCalls": 7
+      "toolCalls": 7,
+      "tools": { "Bash": 4, "Edit": 2, "Read": 1 },  // the same calls, by tool name
+      "failed": [{ "at": 3, "tool": "Bash", "command": "npm test", "why": "error" }],
+      "stopped": 0,                     // times you interrupted Claude in this turn
+      "read": ["src/api/payments.ts"]   // files Claude read
     }
   ],
   "rewinds": [
@@ -181,6 +185,15 @@ is a 404.
   editing it doesn't count as creating it.
 - A turn's `toolCalls` counts the tool calls Claude made in it. A subagent's own calls don't count, so
   delegating to a subagent counts once.
+- A turn's `tools` counts the same calls by tool name; its counts add up to `toolCalls`.
+- A turn's `failed` lists its tool calls whose result came back as an error, in order. `at` is the call's
+  number among the turn's tool calls, from 1. `command` is a Bash call's first line, capped at 200
+  characters, else `null`. `why` is `declined` when you turned the call down at the permission prompt,
+  `blocked` when a hook, auto mode or a permission rule stopped it, else `error`.
+- A turn's `stopped` counts the times you interrupted Claude in it: an interruption belongs to the turn it
+  cut short.
+- A turn's `read` lists the files Claude read with the Read tool, each once, in order, with the same path
+  rules as `files`.
 - File paths are relative to the working directory of the edit when inside it, else absolute. An edit
   made after moving into a worktree reads the same as one made before. `totals.files` counts distinct
   paths as reported.

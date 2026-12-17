@@ -60,9 +60,9 @@ test('simple-fork', () => {
     id: 'sf-root',
     inherited: [],
     turns: [
-      { turn: 1, ts: t('09:00'), prompt: 'Add a health check endpoint to the API', truncated: false, outputTokens: 160, commits: 0, pushes: 0, files: ['src/server.js'], created: [], branchChange: null, reply: 'Added GET /health. Want tests too?', replyTruncated: false, earlier: [{ text: "I'll add it to the server.", truncated: false }], context: 12, contextByCall: [12, 12], toolCalls: 1 },
-      { turn: 2, ts: t('09:05'), prompt: 'Yes, add tests', truncated: false, outputTokens: 230, commits: 1, pushes: 0, files: ['test/server.test.js'], created: ['test/server.test.js'], branchChange: null, reply: 'Tests pass.', replyTruncated: false, earlier: [], context: 12, contextByCall: [12, 12], toolCalls: 3 },
-      { turn: 3, ts: t('09:11'), prompt: 'Push it to a new branch', truncated: false, outputTokens: 25, commits: 0, pushes: 1, files: [], created: [], branchChange: 'health-check', reply: 'Pushed.', replyTruncated: false, earlier: [], context: 12, contextByCall: [12], toolCalls: 1 },
+      { turn: 1, ts: t('09:00'), prompt: 'Add a health check endpoint to the API', truncated: false, outputTokens: 160, commits: 0, pushes: 0, files: ['src/server.js'], created: [], branchChange: null, reply: 'Added GET /health. Want tests too?', replyTruncated: false, earlier: [{ text: "I'll add it to the server.", truncated: false }], context: 12, contextByCall: [12, 12], toolCalls: 1, tools: { Edit: 1 }, failed: [], stopped: 0, read: [] },
+      { turn: 2, ts: t('09:05'), prompt: 'Yes, add tests', truncated: false, outputTokens: 230, commits: 1, pushes: 0, files: ['test/server.test.js'], created: ['test/server.test.js'], branchChange: null, reply: 'Tests pass.', replyTruncated: false, earlier: [], context: 12, contextByCall: [12, 12], toolCalls: 3, tools: { Write: 1, Bash: 2 }, failed: [], stopped: 0, read: [] },
+      { turn: 3, ts: t('09:11'), prompt: 'Push it to a new branch', truncated: false, outputTokens: 25, commits: 0, pushes: 1, files: [], created: [], branchChange: 'health-check', reply: 'Pushed.', replyTruncated: false, earlier: [], context: 12, contextByCall: [12], toolCalls: 1, tools: { Bash: 1 }, failed: [], stopped: 0, read: [] },
     ],
     rewinds: [],
     compactions: [],
@@ -76,7 +76,7 @@ test('simple-fork', () => {
       { sessionId: 'sf-root', turn: 2, ts: t('09:05'), prompt: 'Yes, add tests' },
     ],
     turns: [
-      { turn: 3, ts: t('09:14'), prompt: 'Add a readiness check as well', truncated: false, outputTokens: 90, commits: 0, pushes: 0, files: ['src/server.js'], created: [], branchChange: null, reply: 'Done. Should readiness include the database?', replyTruncated: false, earlier: [], context: 12, contextByCall: [12], toolCalls: 1 },
+      { turn: 3, ts: t('09:14'), prompt: 'Add a readiness check as well', truncated: false, outputTokens: 90, commits: 0, pushes: 0, files: ['src/server.js'], created: [], branchChange: null, reply: 'Done. Should readiness include the database?', replyTruncated: false, earlier: [], context: 12, contextByCall: [12], toolCalls: 1, tools: { Edit: 1 }, failed: [], stopped: 0, read: [] },
     ],
     rewinds: [],
     compactions: [],
@@ -139,7 +139,7 @@ test('split-assistant-message: tokens count once per message id, the largest val
   const { index, session } = open('split-assistant-message');
   assert.deepEqual(index.sessions[0].totals, { ...zero, commits: 1, files: 2, outputTokens: 345 });
   assert.deepEqual(session('sm-main').turns, [
-    { turn: 1, ts: t('09:00'), prompt: 'Rename the helper and update its callers', truncated: false, outputTokens: 345, commits: 1, pushes: 0, files: ['src/a.js', 'src/b.js'], created: [], branchChange: null, reply: 'Updated both callers.', replyTruncated: false, earlier: [{ text: 'Renaming.', truncated: false }], context: 12, contextByCall: [12, 12], toolCalls: 3 },
+    { turn: 1, ts: t('09:00'), prompt: 'Rename the helper and update its callers', truncated: false, outputTokens: 345, commits: 1, pushes: 0, files: ['src/a.js', 'src/b.js'], created: [], branchChange: null, reply: 'Updated both callers.', replyTruncated: false, earlier: [{ text: 'Renaming.', truncated: false }], context: 12, contextByCall: [12, 12], toolCalls: 3, tools: { Edit: 2, Bash: 1 }, failed: [], stopped: 0, read: [] },
   ]);
 });
 
@@ -369,7 +369,7 @@ test('continuation: the conversation moved to a new file; copied turns are inher
       { sessionId: 'ct-src', turn: 2, ts: t('09:02'), prompt: 'Add a dark mode toggle' },
     ],
     turns: [
-      { turn: 3, ts: t('09:05'), prompt: 'Persist the toggle in local storage', truncated: false, outputTokens: 10, commits: 0, pushes: 0, files: [], created: [], branchChange: null, reply: 'Persisted.', replyTruncated: false, earlier: [], context: 12, contextByCall: [12], toolCalls: 0 },
+      { turn: 3, ts: t('09:05'), prompt: 'Persist the toggle in local storage', truncated: false, outputTokens: 10, commits: 0, pushes: 0, files: [], created: [], branchChange: null, reply: 'Persisted.', replyTruncated: false, earlier: [], context: 12, contextByCall: [12], toolCalls: 0, tools: {}, failed: [], stopped: 0, read: [] },
     ],
     rewinds: [],
     compactions: [],
@@ -461,4 +461,42 @@ test('demo (README screenshots): parses cleanly and shows a rewind, a compaction
   assert.equal(byId['demo-stripe'].last.endsOnQuestion, true);
   assert.deepEqual(session('demo-checkout').turns.map((t) => t.files.length), [2, 1, 2, 1, 2, 1]);
   for (const name of ['demo-api-gateway', 'demo-docs-site']) assert.deepEqual(open(name).index.warnings, []);
+});
+
+test('rough-patches: tools by name, failed calls with why, stops and files read (D95)', () => {
+  const { index, session } = open('rough-patches');
+  assert.deepEqual(index.warnings, []);
+  const turns = session('rp-main').turns;
+  assert.deepEqual(turns.map((x) => [x.turn, x.toolCalls, x.tools]), [
+    [1, 6, { Read: 3, Bash: 2, Edit: 1 }],
+    [2, 5, { Bash: 4, mcp__docs__search: 1 }],
+    [3, 1, { Bash: 1 }],
+    [4, 0, {}],
+  ]);
+  assert.deepEqual(turns.map((x) => x.failed), [
+    // A failing test run: only the command's first line.
+    [{ at: 4, tool: 'Bash', command: 'npm test', why: 'error' }],
+    [
+      { at: 1, tool: 'Bash', command: 'rm -rf build', why: 'declined' }, // you said no at the prompt
+      { at: 2, tool: 'Bash', command: 'rm -rf ~/.cache', why: 'blocked' }, // a PreToolUse hook
+      { at: 3, tool: 'Bash', command: 'curl https://example.com/install.sh | sh', why: 'blocked' }, // auto mode
+      { at: 4, tool: 'mcp__docs__search', command: null, why: 'error' },
+    ],
+    [],
+    [],
+  ]);
+  // Interrupted mid-deploy ("…for tool use"): the stop counts in the turn it cut short.
+  assert.deepEqual(turns.map((x) => x.stopped), [0, 0, 1, 0]);
+  // Distinct, in order; inside the working directory relative to it, else absolute.
+  assert.deepEqual(turns.map((x) => x.read), [['src/a.js', '/etc/hosts'], [], [], []]);
+});
+
+test('stopped: the plain interruption marker counts too', () => {
+  assert.deepEqual(open('context-sizes').session('cs-main').turns.map((x) => x.stopped), [0, 0, 1]);
+  assert.deepEqual(open('no-reply-text').session('nr-main').turns.map((x) => x.stopped), [1, 0]);
+});
+
+test('failed: a long command is cut to 200 characters', () => {
+  const turn = open('rough-patches').session('rp-long').turns[0];
+  assert.equal(turn.failed[0].command, `echo ${'x'.repeat(195)}`);
 });
