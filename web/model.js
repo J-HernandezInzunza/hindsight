@@ -567,13 +567,17 @@ export const RAIL_FILTERS = [
 // is shown too, as part of the fork; hits (and the counts) stay the matches alone.
 export function railFilter(fams, projectName, q, on) {
   const text = q.trim().toLowerCase();
+  // With quotes, search's terms, each in the name or the project (D92); without, the text as typed.
+  const res = text.includes('"') ? queryTerms(text).map(termRegex) : null;
+  const has = res ? (s) => res.every((re) => s.search(re) >= 0) : (s) => s.includes(text);
   const tests = RAIL_FILTERS.filter((f) => on.has(f.key)).map((f) => f.test);
   const hits = new Set();
   for (const f of fams) {
-    const inProject = Boolean(text) && projectName(f.projectKey).toLowerCase().includes(text);
+    const project = projectName(f.projectKey).toLowerCase();
+    const inProject = Boolean(text) && has(project);
     for (const s of f.members) {
       const said = `${label(s)}\n${s.name.firstPrompt ?? ''}`.toLowerCase();
-      if (text && !inProject && !said.includes(text)) continue;
+      if (text && !inProject && !has(res ? `${project}\n${said}` : said)) continue;
       if (tests.every((t) => t(s))) hits.add(s.id);
     }
   }
@@ -734,24 +738,36 @@ export const eventAt = {
 
 // ---------- search (D77, D78) ----------
 
-// A query's terms, lowercased: "quoted phrases" whole, other words one by one; under 2 characters in
-// all, none. The same rule as the server's searchTerms (src/index.mjs), which a test holds them to.
+// A query's terms, lowercased: "quoted phrases" whole and still in their quotes, other words one by one;
+// under 2 characters in all (quotes don't count), none. The same rule as the server's searchTerms
+// (src/index.mjs), which a test holds them to.
 export function queryTerms(q) {
   const one = (s) => s.replace(/\s+/g, ' ').trim();
   const terms = [];
-  const rest = String(q ?? '').replace(/"([^"]*)"/g, (_, p) => { if (one(p)) terms.push(one(p).toLowerCase()); return ' '; });
+  const rest = String(q ?? '').replace(/"([^"]*)"/g, (_, p) => { if (one(p)) terms.push(`"${one(p).toLowerCase()}"`); return ' '; });
   for (const w of rest.replace(/"/g, ' ').split(/\s+/)) if (w) terms.push(w.toLowerCase());
-  return terms.join('').length < 2 ? [] : terms;
+  return terms.join('').replace(/"/g, '').length < 2 ? [] : terms;
 }
 
-// `text` cut into [piece, isMatch] runs: every place a term appears, in any case; overlapping or
-// touching matches join into one run.
+// A term as a pattern in any case (D92): a "quoted" term matches whole words, each of its spaces any run
+// of whitespace; a bare word matches anywhere, inside longer words too. The server's termRegex.
+function termRegex(t) {
+  const lit = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!t.startsWith('"')) return new RegExp(lit(t), 'giu');
+  const p = t.slice(1, -1);
+  const before = /^[\p{L}\p{N}_]/u.test(p) ? '(?<![\\p{L}\\p{N}_])' : '';
+  const after = /[\p{L}\p{N}_]$/u.test(p) ? '(?![\\p{L}\\p{N}_])' : '';
+  return new RegExp(`${before}${p.split(' ').map(lit).join('\\s+')}${after}`, 'giu');
+}
+
+// `text` cut into [piece, isMatch] runs: every place a term matches; overlapping or touching matches
+// join into one run.
 export function splitMatches(text, terms) {
-  const low = text.toLowerCase();
   const hit = new Uint8Array(text.length);
   for (const w of terms) {
     if (!w) continue;
-    for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + 1)) hit.fill(1, i, i + w.length);
+    const re = termRegex(w);
+    for (let m = re.exec(text); m; m = re.exec(text)) { hit.fill(1, m.index, m.index + m[0].length); re.lastIndex = m.index + 1; }
   }
   const out = [];
   for (let i = 0; i < text.length;) {

@@ -184,8 +184,9 @@ const projectName = (key) => {
   return p?.cwd ? p.cwd.split(/[\\/]/).filter(Boolean).pop() : key;
 };
 
-// Escapes text and marks the first case-insensitive match of q in it.
+// Escapes text and marks the first case-insensitive match of q in it; with quotes, every term (D92).
 function markMatch(text, q) {
+  if (q.includes('"')) return marked(text, queryTerms(q));
   const i = q ? text.toLowerCase().indexOf(q) : -1;
   if (i < 0) return esc(text);
   return `${esc(text.slice(0, i))}<mark>${esc(text.slice(i, i + q.length))}</mark>${esc(text.slice(i + q.length))}`;
