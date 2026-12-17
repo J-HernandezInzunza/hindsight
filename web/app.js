@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, queryTerms, splitMatches, groupHits, sessionMatches, matchCount } from './model.js';
+import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, queryTerms, splitMatches, groupHits, sessionMatches, matchCount } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -611,7 +611,14 @@ function compareView(s, fam) {
   let R;
   let badge;
   let base;
-  const foot = (rows, extra) => `${plural(rows.length, 'turn')} · ${plural(rows.reduce((m, r) => m + (r.commits ?? 0), 0), 'commit')}${extra}`;
+  // A column's footer (D98): its turns and commits, its rough patches in trouble's colour, when it was last
+  // active; under it, how that way ended, a question in violet.
+  const foot = (rows, extra) => {
+    const rc = roughCounts(rows);
+    const rough = [rc.failed && plural(rc.failed, 'failed call'), rc.declined && `${rc.declined} declined`, rc.blocked && `${rc.blocked} blocked`, rc.stopped && `stopped ${rc.stopped}×`].filter(Boolean);
+    return [plural(rows.length, 'turn'), plural(rows.reduce((m, r) => m + (r.commits ?? 0), 0), 'commit'), ...rough.map((x) => `<span class="x">${x}</span>`)].join(' · ') + esc(extra);
+  };
+  const ended = (x) => (x.last.endsOnQuestion ? '<div class="end q">Left on a question</div>' : x.last.reply ? `<div class="end">Ended: <q>${esc(clip(x.last.reply, 90))}</q></div>` : '');
   if (cm.kind === 'fork') {
     const c = state.byId.get(cm.id);
     const p = state.byId.get(c.parent.id);
@@ -619,8 +626,8 @@ function compareView(s, fam) {
     const pRows = state.details.get(p.id).turns.filter((t) => t.turn > base);
     const cRows = state.details.get(c.id).turns;
     badge = `<span class="tag t-likely">↻ Likely redo</span><span class="meta">The fork's first prompt matches the parent's turn ${base + 1}.</span>`;
-    L = { h: 'Original', sub: label(p), id: p.id, rows: pRows, foot: foot(pRows, ` · last active ${fmtT(p.end)}`) };
-    R = { h: '↻ Redo fork', sub: label(c), id: c.id, rows: cRows, foot: foot(cRows, ` · last active ${fmtT(c.end)}`) };
+    L = { h: 'Original', sub: label(p), id: p.id, rows: pRows, foot: foot(pRows, ` · last active ${fmtT(p.end)}`) + ended(p) };
+    R = { h: '↻ Redo fork', sub: label(c), id: c.id, rows: cRows, foot: foot(cRows, ` · last active ${fmtT(c.end)}`) + ended(c) };
   } else {
     const d = state.details.get(s.id);
     const r = d.rewinds[cm.i];
@@ -628,23 +635,33 @@ function compareView(s, fam) {
     const gone = r.discarded.map((t, k) => ({ turn: base + k + 1, ts: t.ts, prompt: t.prompt }));
     const kept = d.turns.filter((t) => t.turn > base);
     badge = `<span class="tag t-sure">↺ Confirmed rewind</span><span class="meta">The discarded turns are still in this session's transcript, off its active path.</span>`;
-    L = { h: '↺ Rewound', sub: 'Discarded', rows: gone, foot: `${plural(gone.length, 'turn')} · ${plural(r.commits, 'commit')} · ${plural(r.files, 'file')} · discarded` };
-    R = { h: 'Kept', sub: label(s), id: s.id, rows: kept, foot: foot(kept, ` · last active ${fmtT(s.end)}`) };
+    L = { h: '↺ Rewound', sub: 'Discarded', rows: gone, foot: esc(`${plural(gone.length, 'turn')} · ${plural(r.commits, 'commit')} · ${plural(r.files, 'file')} · discarded`) };
+    R = { h: 'Kept', sub: label(s), id: s.id, rows: kept, foot: foot(kept, ` · last active ${fmtT(s.end)}`) + ended(s) };
   }
   const bare = (w) => nrm(w).replace(/^[("'`]+|[)"'`.,;:!?]+$/g, '');
   const words = (v) => new Set(nrm(v).split(' ').map(bare));
   const Lw = words(L.rows[0]?.prompt);
   const Rw = words(R.rows[0]?.prompt);
   const diff = (t, other) => esc(t).split(/(\s+)/).map((w) => (w.trim() && !other.has(bare(w)) ? `<mark>${w}</mark>` : w)).join('');
-  const cell = (r, k, other) => (r ? `<div class="cc"><div class="tt"><span class="tn2">${base + k + 1}</span>${esc(fmtT(r.ts))}${r.commits ? `<span class="chip c">${plural(r.commits, 'commit')}</span>` : ''}${r.files?.length ? `<span class="chip">${plural(r.files.length, 'file')}</span>` : ''}</div><p>${k === 0 ? diff(r.prompt, other) : esc(r.prompt)}</p></div>` : '<div class="cc none"></div>');
+  // A turn's number opens it in its own session's turn view (rule 33); a discarded turn has none to open. Its
+  // chips are the map's: rough patches, commits, pushes, files (D98).
+  const num = (r, k, id) => (id && r.turn !== undefined
+    ? `<button class="tn2" data-cmp-open="${esc(id)}" data-turn="${r.turn}" title="Open turn ${r.turn} in its turn view" aria-label="Open turn ${r.turn} in its turn view">${r.turn}</button>`
+    : `<span class="tn2">${base + k + 1}</span>`);
+  const rowChips = (r) => (r.failed ? chipList({ rewinds: 0, compactions: 0, ...roughCounts([r]), commits: r.commits, pushes: r.pushes, files: r.files.length }) : [])
+    .map(([cls, text]) => `<span class="${cls}">${esc(text)}</span>`).join('');
+  const cell = (c, k, other) => {
+    const r = c.rows[k];
+    return r ? `<div class="cc"><div class="tt">${num(r, k, c.id)}${esc(fmtT(r.ts))}${rowChips(r)}</div><p>${k === 0 ? diff(r.prompt, other) : esc(r.prompt)}</p></div>` : '<div class="cc none"></div>';
+  };
   const n = Math.max(L.rows.length, R.rows.length);
-  const rows = Array.from({ length: n }, (_, k) => cell(L.rows[k], k, Rw) + cell(R.rows[k], k, Lw)).join('');
-  const head = (c) => `<div class="ch">${c.id ? `<button class="link" data-zoom="${esc(c.id)}">${esc(c.h)}</button>` : esc(c.h)}<small>${esc(c.sub.slice(0, 60))}</small></div>`;
+  const rows = Array.from({ length: n }, (_, k) => cell(L, k, Rw) + cell(R, k, Lw)).join('');
+  const head = (c) => `<div class="ch">${c.id ? `<button class="link" data-zoom="${esc(c.id)}">${esc(c.h)}</button>` : esc(c.h)}<small title="${esc(c.sub)}">${esc(c.sub)}</small></div>`;
   return `<div class="stage"><div class="zv">
     <div class="zhead"><button class="btn pri" data-cmpx>← Back to turns</button><div class="zt"><div class="crumbs">${[...chainOf(s), s].map((c) => esc(clip(label(c), 26))).join(' › ')}</div>
     <h3>Turn ${base + 1}, two ways</h3><div>${badge}</div></div></div>
-    <div class="cmp">${head(L)}${head(R)}${rows}<div class="cf">${esc(L.foot)}</div><div class="cf">${esc(R.foot)}</div></div>
-    <p class="meta" style="padding:0 16px 14px">Highlighted words in the first row are the ones that differ between the two prompts.</p></div></div>`;
+    <div class="cmp">${head(L)}${head(R)}${rows}<div class="cf">${L.foot}</div><div class="cf">${R.foot}</div></div>
+    <p class="meta" style="padding:0 16px 14px">Underlined words in the first row are the ones that differ between the two prompts.</p></div></div>`;
 }
 
 // ---------- detail panel ----------
@@ -1009,6 +1026,15 @@ function flashTurn(turn) {
 
 // One turn's panel (D94). A row in a range's Turns list opens the turn view at that turn and picks it; in the
 // turn view, clicking a turn (not one of its buttons or links) picks it; ↑ ↓ step; "Whole session" lets go.
+// Opens a session's turn view at a turn and picks it; keyboard users land on the turn, not on the page.
+function openTurn(id, turn) {
+  zoomTo(id, turn).then(() => {
+    pickTurn(id, turn);
+    flashTurn(turn);
+    const row = document.querySelector(`.zlist .turn[data-turn="${turn}"][data-s="${CSS.escape(id)}"]`);
+    if (row) { row.tabIndex = -1; row.focus({ preventScroll: true }); }
+  });
+}
 function pickTurn(id, turn, scroll = false) {
   state.turn = { id, turn };
   renderDetail();
@@ -1019,18 +1045,9 @@ function pickTurn(id, turn, scroll = false) {
 }
 document.addEventListener('click', (e) => {
   const open = e.target.closest?.('#detail [data-open-turn]');
-  if (open && state.sel) {
-    const id = state.sel.id;
-    const turn = Number(open.dataset.openTurn);
-    zoomTo(id, turn).then(() => {
-      pickTurn(id, turn);
-      flashTurn(turn);
-      // Keyboard users land on the turn they opened, not on the page.
-      const row = document.querySelector(`.zlist .turn[data-turn="${turn}"][data-s="${CSS.escape(id)}"]`);
-      if (row) { row.tabIndex = -1; row.focus({ preventScroll: true }); }
-    });
-    return;
-  }
+  if (open && state.sel) { openTurn(state.sel.id, Number(open.dataset.openTurn)); return; }
+  const cmp = e.target.closest?.('[data-cmp-open]');
+  if (cmp) { openTurn(cmp.dataset.cmpOpen, Number(cmp.dataset.turn)); return; }
   if (e.target.closest?.('#detail [data-turn-off]')) { state.turn = null; renderDetail(); return; }
   const step = e.target.closest?.('#detail [data-turn-step]');
   if (step && state.turn) { pickTurn(state.turn.id, Number(step.dataset.turnStep), true); return; }
