@@ -34,6 +34,14 @@ test('json --session prints one session', () => {
   assert.deepEqual(detail.turns.map((t) => t.turn), [3]);
 });
 
+test('json --search prints the matching turns', () => {
+  const r = run('json', '--search', 'health check');
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.q, 'health check');
+  assert.deepEqual(out.results.map((x) => [x.sessionId, x.turn]), [['sf-root', 1]]);
+});
+
 test('an unknown session exits 1 with a message', () => {
   const r = run('json', '--session', 'nope');
   assert.equal(r.status, 1);
@@ -42,7 +50,7 @@ test('an unknown session exits 1 with a message', () => {
 });
 
 test('bad usage exits 2 and prints usage', () => {
-  for (const args of [[], ['serve-me'], ['json', '--session'], ['json', '--bogus'], ['serve', '--bogus'], ['serve', '--session'], ['doctor', '--bogus']]) {
+  for (const args of [[], ['serve-me'], ['json', '--session'], ['json', '--search'], ['json', '--session', 'sf-fork', '--search', 'x'], ['json', '--bogus'], ['serve', '--bogus'], ['serve', '--session'], ['doctor', '--bogus']]) {
     const r = run(...args);
     assert.equal(r.status, 2, `args: ${args.join(' ')}`);
     assert.match(r.stderr, /usage: hindsight serve/);

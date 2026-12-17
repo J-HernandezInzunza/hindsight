@@ -7,11 +7,49 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Search every session: type in the rail's search box and hindsight finds the turns where your prompt,
+  Claude's reply or an edited file holds every word you typed (a "quoted phrase" matches as written).
+  The results replace the map, grouped by session, with the words marked; click one to read the turn
+  in the panel, double-click to open it in its session, and Back returns to the results. Esc goes back
+  to the map and keeps your search. Rewound prompts are found too, marked as rewound.
+- Each result shows every place its words appear in the turn, not just the first: up to three on the
+  card, each marked You, Claude or File, with "+N more places" for the rest, and how many matches the
+  turn holds. The panel lists them all; click one to open the turn at that match. Within a session,
+  results read top to bottom. Each session's results sit under a tinted header that folds them, with
+  Collapse all (and Expand all) in the results header, where the turn view has its own. The results
+  header is laid out like the turn view's: "← Back" (or Esc) on the left, your query as the title, and
+  the counts on the right.
+- A turn shows what Claude wrote before its last message, folded under your prompt ("5 earlier messages
+  from Claude"). Opened, each is a small bubble, and a long list scrolls inside the card. During a
+  search the fold says how many matches it holds, and opens by itself when you step to one.
+- "Collapse all" in the turn view's header folds every bubble, full text and list of earlier messages
+  you opened. It shows only while something is open.
+- While you read a turn a result opened, a strip says which of the session's matches it is, steps
+  through them top to bottom, goes back to the results, or ends the search and leaves you where you are.
+  On the map, the rail says how many turns matched, with a link back to the results.
+- Text past the 4,000-character cut: a cut prompt or reply offers "Show the full prompt" (or reply), which
+  loads the rest into a scroll area inside the bubble. Opening a search result loads it on its own for
+  any matching turn with matches past the cut, so every match is counted and you land on yours; the
+  panel says how far in the match is. Texts over 500,000 characters aren't loaded; hindsight says where
+  they are in the transcript instead.
+- `hindsight json --search <query>` and `/api/search` return the same results as JSON (each with its
+  match count and places), and
+  `/api/text/<session>/<turn>` returns a turn's full text (see the data contract).
 - A logo: a lowercase h whose stem is a session and whose arch is a fork leaving it at the coral split
   dot. It's the page's favicon, sits beside the name in the header, and heads the README.
 
 ### Changed
 
+- The rail keeps the row under your pointer in place when it redraws, for example when you clear a
+  search or a project moves up because one of its sessions is active, so your next click lands where you
+  aimed it.
+- Compact headers: the turn view's header is two rows (the way back, the title, Collapse all; then what
+  the session is, and whether it was left on a question), and the results header is one row. The
+  session's turns, dates and last active moved to the top of the panel, which now opens the same way on
+  the map and zoomed in. On narrow windows the minimap in the header is shorter.
+- The map's reading notes (how to read it, and what Redo, Rewind and Compacted mean) moved behind a "?"
+  beside the scale buttons, so the map fills the whole column like the other views. The minimap's
+  legend no longer explains the fork split, which the map makes plain.
 - The header: the logo beside the name, the summary on the line under it, and the config folder on
   the right, on the summary's line. As tall as before on a wide window, and shorter where it used to
   wrap.

@@ -51,6 +51,12 @@ rewinds and compactions. The server stops on its own 15 minutes
 after you close the page, and after 12 hours in any case; run the command again to reopen it.
 Claude Code prints the server's process id if you want to stop it sooner.
 
+Search finds any turn by what you typed, what Claude replied, or a file it edited, across every
+session: type in the rail's search box and the matching turns replace the map, grouped by session, with
+your words marked. Every word has to appear in the same turn; put a phrase in "quotes" to match it as
+written. Click a result to read the turn in the panel, double-click to open it in its session. It runs
+on your machine against your local transcripts, like the rest of hindsight, and spends no tokens.
+
 Click a card to read it in full in the panel beside the map, or click Session start or a fork's pill
 for that session's whole story. Double-click to zoom into the session and read it turn by turn. The
 minimap beside the turns shows where you are in the family: the path back to the start in coral, the
@@ -142,7 +148,7 @@ knowledge of it in one module, and degrades to showing sessions without fork dat
 npm test               # node --test
 npm run fixtures       # rebuild the synthetic fixtures in test/fixtures/
 node src/cli.mjs serve [--no-open] [--session <id>] [--detach]   # start the view and open it
-node src/cli.mjs json [--session <id>]                            # print the data contract
+node src/cli.mjs json [--session <id> | --search <query>]        # print the data contract
 node src/cli.mjs doctor                                           # versions, config dir, counts, read time
 ```
 

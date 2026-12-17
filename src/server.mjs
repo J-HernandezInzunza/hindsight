@@ -1,4 +1,5 @@
-// The local server behind the view: the data contract at /api/index and /api/session/:id, and the
+// The local server behind the view: the data contract at /api/index, /api/session/:id, /api/search and
+// /api/text/:id/:turn, and the
 // page from web/. Binds to 127.0.0.1 only, accepts only loopback Host headers (so a web page can't
 // reach it through DNS rebinding), answers the API only with the token from its URL, and shuts down
 // after a period with no requests. Read-only.
@@ -83,6 +84,13 @@ export function startServer({ configDir, webDir, idleMs = DEFAULT_IDLE_MS, maxLi
     resetIdle();
 
     if (url.pathname === '/api/index') return json(res, 200, extractor.index());
+    if (url.pathname === '/api/search') return json(res, 200, extractor.search(url.searchParams.get('q') ?? ''));
+    const tm = url.pathname.match(/^\/api\/text\/([^/]+)\/(\d+)$/);
+    if (tm) {
+      const id = decodeURIComponent(tm[1]);
+      const out = extractor.text(id, Number(tm[2]), { rewound: url.searchParams.get('rewound') });
+      return out === null ? json(res, 404, { error: `no turn ${tm[2]} in ${id}` }) : json(res, 200, out);
+    }
     if (url.pathname.startsWith('/api/session/')) {
       const id = decodeURIComponent(url.pathname.slice('/api/session/'.length));
       const detail = extractor.session(id);

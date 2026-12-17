@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, branchChain, splitInfo, story } from './model.js';
+import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, branchChain, splitInfo, story, queryTerms, splitMatches, groupHits, sessionMatches, matchCount } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -53,6 +53,10 @@ const state = {
   ancOpen: false,
   openProjects: new Set(),
   q: '', // rail search
+  found: null, // the last search's results ({ q, total, results }), D78
+  results: false, // the results view is showing in the centre
+  hit: -1, // the result previewed in the panel
+  hl: null, // { id, turn, ts, rewound, terms }: the turn a result opened, marked in the turn list
   on: new Set(), // active rail filters
   showQuiet: false, // show single-turn sessions on their own (isQuiet), hidden by default
   scale: 1, // timeline Scale, 0.5 to 1.5
@@ -136,6 +140,7 @@ async function poll() {
     invalidate(state.index, next);
     setIndex(next);
     await render();
+    if (state.found) runSearch({ keepHit: true });
   } catch {
     state.stopped = true;
     const b = $('banner');
@@ -186,7 +191,27 @@ function markMatch(text, q) {
   return `${esc(text.slice(0, i))}<mark>${esc(text.slice(i, i + q.length))}</mark>${esc(text.slice(i + q.length))}`;
 }
 
+// The rail redraws under the pointer (a search cleared, the index refreshed with projects in a new
+// order): the row the pointer is on, or else the selected row, or else the first row in view, stays at
+// the same place on screen, so the next click lands where it was aimed (D91).
+let railPointer = null; // the pointer's last position over the rail
+$('rail').addEventListener('pointermove', (e) => { railPointer = [e.clientX, e.clientY]; });
+$('rail').addEventListener('pointerleave', () => { railPointer = null; });
+const railKey = (el) => (el.dataset.pick ? `[data-pick="${CSS.escape(el.dataset.pick)}"]` : `details[data-p="${CSS.escape(el.parentElement.dataset.p)}"] > summary`);
+function railAnchor() {
+  const rows = '#raillist [data-pick], #raillist summary';
+  const under = railPointer && document.elementFromPoint(...railPointer)?.closest(rows);
+  const below = $('rail').querySelector('.tools').getBoundingClientRect().bottom;
+  const el = under ?? document.querySelector('#raillist .row.on') ?? [...document.querySelectorAll(rows)].find((r) => r.getBoundingClientRect().top >= below);
+  return el ? { key: railKey(el), top: el.getBoundingClientRect().top } : null;
+}
+function keepRailAnchor(a) {
+  const el = a && document.querySelector(`#raillist ${a.key}`);
+  if (el) $('rail').scrollTop += el.getBoundingClientRect().top - a.top;
+}
+
 function renderRail() {
+  const anchor = railAnchor();
   const selFam = state.sel && famOf(state.sel.id);
   if (selFam) state.openProjects.add(selFam.projectKey);
   const q = state.q.trim().toLowerCase();
@@ -218,8 +243,11 @@ function renderRail() {
     const open = active || state.openProjects.has(key);
     html.push(`<details data-p="${esc(key)}" ${open ? 'open' : ''}><summary title="${esc(p?.cwd ?? key)}"><span class="lbl">${markMatch(projectName(key), q)}</span><span class="meta">${n}</span></summary>${rows.join('')}</details>`);
   }
-  $('raillist').innerHTML = html.join('') || `<p class="meta" style="padding:12px">${active ? 'No sessions match.' : 'No sessions.'}</p>`;
+  // Typed text also searches every turn, so no name matching isn't news: say nothing, rather than
+  // seem to say the search found nothing.
+  $('raillist').innerHTML = html.join('') || (q ? '' : `<p class="meta" style="padding:12px">${!active ? 'No sessions.' : 'No sessions match.'}</p>`);
   renderFilters(active, hits.size);
+  keepRailAnchor(anchor);
 }
 
 // The Filter menu (with how many sessions each filter would leave), the active filters as removable
@@ -231,8 +259,21 @@ function renderFilters(active, nHits) {
   const pills = RAIL_FILTERS.filter((f) => state.on.has(f.key))
     .map((f) => `<button class="fpill" data-foff="${f.key}" aria-label="Remove filter ${esc(f.label)}">${esc(f.label)} ✕</button>`).join('');
   $('fstate').innerHTML = active
-    ? `${pills ? `<div class="fpills">${pills}</div>` : ''}<div class="fcount"><span>${nHits} of ${plural(state.index.sessions.length, 'session')}</span><button class="link" data-fclear>Clear</button></div>`
+    ? `${pills ? `<div class="fpills">${pills}</div>` : ''}${countLines(nHits)}`
     : '';
+}
+
+// The turns a search found (with a way back to them), then how many sessions the name and filters leave,
+// with Clear on the last line. "0 of N sessions by name" is left out: the search looks past names.
+function countLines(nHits) {
+  const clear = '<button class="link" data-fclear>Clear</button>';
+  const text = state.q.trim();
+  // The turns line stays while the results show (without its link), so the rail doesn't jump (D89).
+  const found = state.found?.total ? `<span>${plural(state.found.total, 'turn')} match</span>` : '';
+  const show = state.results ? '' : '<button class="link" data-rshow>Show results</button>';
+  const names = nHits || !text ? `<span>${nHits} of ${plural(state.index.sessions.length, 'session')}${text ? ' by name' : ''}</span>` : '';
+  if (names) return `${found ? `<div class="fcount">${found}${show}</div>` : ''}<div class="fcount">${names}${clear}</div>`;
+  return found ? `<div class="fcount">${found}<span>${show ? `${show} · ` : ''}${clear}</span></div>` : `<div class="fcount"><span></span>${clear}</div>`;
 }
 
 function toggleMenu(open) {
@@ -342,22 +383,46 @@ function timeline(fam) {
     <div class="scaler" style="transform:scale(${sc})"><div class="zin-wrap" style="position:relative;width:${W}px;height:${H}px">
     <svg width="${W}" height="${H}" aria-hidden="true">${sortOn(links).join('')}</svg>${cards.join('')}
     <svg width="${W}" height="${H}" style="z-index:1" aria-hidden="true">${dots.join('')}</svg></div></div></div></div>
-    <div class="scalebar" role="group" aria-label="Scale"><button class="btn" data-scale="-1" aria-label="Scale down">−</button><button class="btn" data-scale="0" aria-label="Reset the scale to 100%" title="Reset to 100%">${Math.round(sc * 100)}%</button><button class="btn" data-scale="1" aria-label="Scale up">+</button></div></div>
-    <div class="meta legend"><p>Read top to bottom. Each fork leaves its parent at the coral dot where it split.
+    <div class="scalebar" role="group" aria-label="Scale"><button class="btn" data-scale="-1" aria-label="Scale down">−</button><button class="btn" data-scale="0" aria-label="Reset the scale to 100%" title="Reset to 100%">${Math.round(sc * 100)}%</button><button class="btn" data-scale="1" aria-label="Scale up">+</button><button class="btn" data-linhelp aria-expanded="${Boolean(state.linHelp)}" aria-controls="linhelp" title="How to read the map">?</button></div>
+    <div class="meta legend linhelp" id="linhelp" role="note"${state.linHelp ? '' : ' hidden'}><p>Read top to bottom. Each fork leaves its parent at the coral dot where it split.
     Drag to move around; Ctrl+scroll or pinch to scale.</p>
     <ul><li><b>↻ Redo fork</b>: likely, from matching prompts.</li>
     <li><b>↺ Rewind</b>: confirmed from the transcript.</li>
-    <li><b>▤ Compacted</b>: confirmed from the transcript.</li></ul></div>`;
+    <li><b>▤ Compacted</b>: confirmed from the transcript.</li></ul></div></div>`;
 }
+
+// The map's help sits behind "?" in the scale bar (D89), so the map's box runs the full height, like the
+// results and the turn view.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-linhelp]');
+  if (!b) return;
+  state.linHelp = !state.linHelp;
+  b.setAttribute('aria-expanded', String(state.linHelp));
+  $('linhelp').hidden = !state.linHelp;
+});
+// It's a popover: a click anywhere else (the scale bar aside), Esc, typing a search, or leaving the map
+// closes it. Esc then does nothing else.
+function closeLinHelp() {
+  if (!state.linHelp) return;
+  state.linHelp = false;
+  if ($('linhelp')) $('linhelp').hidden = true;
+  document.querySelector('[data-linhelp]')?.setAttribute('aria-expanded', 'false');
+}
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#linhelp, .scalebar')) closeLinHelp(); }, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.linHelp && $('linhelp') && !$('linhelp').hidden) { closeLinHelp(); e.stopImmediatePropagation(); }
+}, true);
+document.addEventListener('input', (e) => { if (e.target.id === 'q') closeLinHelp(); }, true);
 
 // ---------- zoom ----------
 
 // Your prompt and Claude's final reply in the turn, as bubbles cut at a few lines; settleBubbles shows a
 // "See more" button on the ones that overflow. Text hindsight cut says so on its own line when open
 // (D57). Inherited rows carry no reply field, so they show only the prompt.
-const CUT_LINE = '<span class="cutline">Cut at 4,000 characters; the full text is in the transcript.</span>';
-const bubble = (cls, who, html, { cut = false, extra = '' } = {}) => `<div class="bubble ${cls}"><div class="bt"><span class="who">${who}</span>${html}</div>${cut ? CUT_LINE : ''}${extra}<button class="more" data-more aria-expanded="false" hidden>See more ▾</button></div>`;
-const promptBubble = (t) => bubble('you', 'You', esc(t.prompt), { cut: t.truncated });
+// A cut bubble's last line offers the rest (D79): `cut` is the part, 'prompt' or 'reply'.
+const cutLine = (part) => `<span class="cutline">Cut at 4,000 characters. <button class="link fullbtn" data-full="${part}">Show the full ${part === 'prompt' ? 'prompt' : 'reply'}</button></span>`;
+const bubble = (cls, who, html, { cut = false, extra = '' } = {}) => `<div class="bubble ${cls}"><div class="bt"><span class="who">${who}</span>${html}</div>${cut ? cutLine(cut) : ''}${extra}<button class="more" data-more aria-expanded="false" hidden>See more ▾</button></div>`;
+const promptBubble = (t) => bubble('you', 'You', esc(t.prompt), { cut: t.truncated && 'prompt' });
 // ask: { tail } when the session was left on this turn's question (D57). The bubble then carries the
 // whole message: its start, and the question in coral; cut, the question repeats under the start
 // (.qend) so both show without expanding.
@@ -365,12 +430,33 @@ function replyBubble(t, ask) {
   if (t.reply === undefined) return '';
   if (t.reply === null) return '<div class="bubble reply none">No reply text</div>';
   const q = ask && closingQuestion(t.reply, t.replyTruncated, ask.tail);
-  if (!q) return bubble(`reply${ask ? ' ask' : ''}`, `Claude${ask ? ' asked' : ''}`, esc(t.reply), { cut: t.replyTruncated });
+  if (!q) return bubble(`reply${ask ? ' ask' : ''}`, `Claude${ask ? ' asked' : ''}`, esc(t.reply), { cut: t.replyTruncated && 'reply' });
   const html = q.whole ? `${esc(q.body)}<span class="qq">${esc(q.question)}</span>` : esc(q.body);
   // A reply that is only the question has nothing to repeat it under.
   const extra = q.whole && !q.body.trim() ? '' : `<span class="qend${q.whole ? '' : ' keep'}">${esc(q.question)}</span>`;
-  return bubble('reply ask', 'Claude asked', html, { cut: t.replyTruncated, extra });
+  return bubble('reply ask', 'Claude asked', html, { cut: t.replyTruncated && 'reply', extra });
 }
+
+// Claude's messages before its last in the turn (D85), folded under the prompt: small bubbles on a rail,
+// two lines each with See more, the list scrolling past a set height. During a search the fold shows
+// how many matches it holds, and opens when the strip goes to one.
+function earlierFold(t) {
+  const e = t.earlier ?? [];
+  if (!e.length) return '';
+  return `<button class="efold" data-efold aria-expanded="false"><span class="tw" aria-hidden="true">▸</span>${plural(e.length, 'earlier message')} from Claude<span class="ehits" hidden></span></button>
+    <div class="elist" hidden>${e.map((x) => `<div class="bubble ebub"><div class="bt">${esc(x.text)}</div>${x.truncated ? '<span class="cutline">Cut at 4,000 characters.</span>' : ''}<button class="more" data-more aria-expanded="false" hidden>See more ▾</button></div>`).join('')}</div>`;
+}
+
+function openFold(btn, open = true) {
+  btn.setAttribute('aria-expanded', String(open));
+  btn.nextElementSibling.hidden = !open;
+  if (open) settleBubbles();
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-efold]');
+  if (b) openFold(b, b.getAttribute('aria-expanded') !== 'true');
+});
 
 function turnRow(t, cls, maxTok, sid, ask = null) {
   const ch = [
@@ -383,7 +469,7 @@ function turnRow(t, cls, maxTok, sid, ask = null) {
   const tok = t.outputTokens ?? 0;
   return `<div class="turn ${cls}" id="t-${t.turn}" data-turn="${t.turn}" data-s="${esc(sid)}"><span class="tn">${t.turn}</span><div class="tb">
     <div class="tt"><span>${esc(fmtT(t.ts))}</span>${tok ? `<span class="tokbar" style="--w:${(tok / maxTok).toFixed(2)}"></span><span title="Tokens Claude wrote in this turn">${kTokens(tok)} written</span>` : ''}${t.toolCalls ? `<span>${plural(t.toolCalls, 'tool call')}</span>` : ''}${t.context ? `<span class="tctx" title="How full the context was at the end of this turn: everything Claude read at its last call">${kTokens(t.context)} in context</span>` : ''}</div>
-    ${promptBubble(t)}${replyBubble(t, ask)}${ch ? `<div class="chips">${ch}</div>` : ''}</div></div>`;
+    ${promptBubble(t)}${earlierFold(t)}${replyBubble(t, ask)}${ch ? `<div class="chips">${ch}</div>` : ''}</div></div>`;
 }
 
 function chainOf(s) {
@@ -421,7 +507,7 @@ function zoomView(fam) {
     <span class="k">${k.parent.redo ? '↻ Redo fork' : 'Forked here'}</span> <b>${esc(clip(mapTitle(k), 60))}</b>
     <span class="meta">${k.parent.redo ? `${esc(splitText(k))} · ` : ''}${plural(k.turnCount, 'turn')} · ${esc(k.start ? fmtD(k.start) : '')}</span></button>
     ${k.parent.redo ? cmpBtn(`data-cmpf="${esc(k.id)}"`) : ''}</div></div></div>`;
-  const rwRow = (r, j) => `<div class="mark rw" ${at(s.id, eventAt.rewind(r))}><span class="dot"></span><div class="frow"><div class="rwbox"><span><span class="k">↺ Rewound here</span>
+  const rwRow = (r, j) => `<div class="mark rw" id="rw-${j}" ${at(s.id, eventAt.rewind(r))}><span class="dot"></span><div class="frow"><div class="rwbox"><span><span class="k">↺ Rewound here</span>
     ${plural(r.discarded.length, 'turn')} discarded${r.commits ? ` · ${plural(r.commits, 'commit')}` : ''}${r.files ? ` · ${plural(r.files, 'file')}` : ''}
     ${r.discarded[0] ? `<span class="meta">· “${esc(r.discarded[0].prompt.slice(0, 60))}”</span>` : ''}</span>${r.discarded.length ? cmpBtn(`data-cmpr="${j}"`) : ''}</div></div></div>`;
   const cpRow = (c) => `<div class="mark cp" ${at(s.id, eventAt.compaction(c))}><span class="dot"></span><div class="frow"><div class="cpbox"><span class="k">▤ Compacted here</span>
@@ -483,10 +569,12 @@ function zoomView(fam) {
   // The minimap: a side strip when there's room for it, else a map in the header (drawMinimap).
   const strip = mapMode() === 'strip';
   return `<div class="stage"><div class="zv split">
-    <div class="zhead"><button class="btn pri" data-zout>← Zoom out</button><div class="zt"><div class="crumbs">${crumbs(chain, 'data-zoom')}</div>
-    <h3 title="${esc(label(s))}">${labelHtml(s)}</h3>${zfacts(s, d, fam)}</div>${zstatus(s, d, fam)}
+    <div class="zhead z2"><button class="btn pri" data-zout>← Zoom out</button>
+    <div class="ztl"><span class="crumbs">${chain.length ? crumbs(chain, 'data-zoom') : 'Root session ›'}</span><h3 title="${esc(label(s))}">${labelHtml(s)}</h3></div>
+    <button class="btn sm zcoll" data-collapse hidden>Collapse all</button>
+    <div class="zline">${zfacts(s, d, fam) || '<span></span>'}${headerFacts(s, d, fam).question ? '<span class="askline">? Left on a question</span>' : ''}</div>
     ${strip ? '' : '<div class="mmap hmap" id="mmap" aria-label="Map of this family"></div>'}</div>
-    <div class="zbody"><div class="zlist"><div class="turns">${rows.join('')}</div></div>
+    ${searchStrip(s)}<div class="zbody"><div class="zlist"><div class="turns">${rows.join('')}</div></div>
     ${strip ? `<div class="mmap vmap" id="mmap" style="--bw:${state.mapW}px" aria-label="Map of this family"><div class="grip" role="separator" aria-orientation="vertical" aria-label="Map width (arrow keys)" aria-valuemin="100" aria-valuemax="420" aria-valuenow="${state.mapW}" tabindex="0" title="Drag to resize"></div><div class="mcap"></div><div class="mlegend-slot"></div><div class="mcv"></div></div>` : ''}</div></div></div>`;
 }
 
@@ -509,13 +597,6 @@ function zfacts(s, d, fam) {
   return parts.length ? `<div class="zfacts">${parts.join('<span class="sep" aria-hidden="true">·</span>')}</div>` : '';
 }
 
-function zstatus(s, d, fam) {
-  const f = headerFacts(s, d, fam);
-  const turns = f.turns ? `<b>${plural(f.turns.n, 'turn')}</b> (${f.turns.from === f.turns.to ? f.turns.from : `${f.turns.from}–${f.turns.to}`})` : 'No turns of its own';
-  return `<div class="zstatus">${f.question ? '<span class="askline">? Left on a question</span>' : ''}
-    <span>${turns}${f.span ? ` · ${esc(span(f.span[0], f.span[1]))}` : ''}</span>
-    ${f.lastActive ? `<span>Last active <b>${esc(fmtT(f.lastActive))}</b></span>` : ''}</div>`;
-}
 
 // ---------- compare ----------
 
@@ -839,11 +920,13 @@ function wholePanel(s, d, fam) {
   const proj = projectOf(s.projectKey);
   const dd = (l, v, cls = '') => `<dt>${l}</dt><dd class="${cls}" title="${esc(v)}">${esc(v)}</dd>`;
   const outcome = (c) => [plural(c.turnCount, 'turn'), plural(c.totals.commits, 'commit'), c.last.endsOnQuestion && 'left on a question'].filter(Boolean).join(', ');
-  // Zoomed in, the turn view's header already names the session and its turns and span: no heading.
+  // The same opening on the map and zoomed in (D90): what it is, its turns (with their range) and the
+  // tokens Claude wrote; its span; last active. Zoomed in, the header names it: no heading.
   const zoomed = state.zoom?.id === s.id;
-  // Line 1: what it is, its turns and the tokens Claude wrote; line 2: when (D61).
-  return `${zoomed ? '' : `<div class="kicker">Whole ${what} · ${plural(s.turnCount, 'turn')}${s.totals.outputTokens ? ` · <b class="kb">${kTokens(s.totals.outputTokens)}</b> tokens written` : ''}</div>${s.start ? `<div class="kicker">${esc(span(s.start, s.end))}</div>` : ''}
-    <h2 title="${esc(label(s))}">${labelHtml(s)}</h2>`}
+  const f = headerFacts(s, d, fam);
+  const turns = f.turns ? `${plural(f.turns.n, 'turn')} (${f.turns.from === f.turns.to ? f.turns.from : `${f.turns.from}–${f.turns.to}`})` : 'no turns of its own';
+  return `<div class="kicker">Whole ${what} · ${turns}${s.totals.outputTokens ? ` · <b class="kb">${kTokens(s.totals.outputTokens)}</b> tokens written` : ''}</div>${f.span ? `<div class="kicker">${esc(span(f.span[0], f.span[1]))}</div>` : ''}${f.lastActive ? `<div class="kicker">Last active ${esc(fmtT(f.lastActive))}</div>` : ''}
+    ${zoomed ? '' : `<h2 title="${esc(label(s))}">${labelHtml(s)}</h2>`}
     ${zoomed ? '<div class="zrow"><button class="btn" data-zout>← Zoom out to the timeline</button><span class="keyhint"><kbd>Esc</kbd> or your browser\'s Back</span></div>' : zoomBtn('Zoom into turns →')}
     ${fold('story', 'How it went', storySummary(ev, s), storyList(ev, s))}${contextSection(s, d)}
     ${filesSection(d.turns, 5, s.totals.files)}
@@ -856,8 +939,15 @@ function wholePanel(s, d, fam) {
 // ---------- render ----------
 
 async function render() {
+  if (state.results || state.zoom) state.linHelp = false; // the map's notes don't outlive the map
   renderHeader();
   renderRail();
+  if (state.results && state.found) {
+    $('view').innerHTML = resultsView();
+    renderPreview();
+    return;
+  }
+  if (state.hl && state.zoom?.id !== state.hl.id) state.hl = null;
   const s = state.sel && state.byId.get(state.sel.id);
   if (!s) {
     $('view').innerHTML = `<div class="empty">No Claude Code sessions in ${esc(state.index.configDir)}.</div>`;
@@ -879,6 +969,8 @@ async function render() {
   render.fam = fam.root.id;
   const lin2 = document.querySelector('.lin');
   if (lin2 && keep) [lin2.scrollTop, lin2.scrollLeft] = keep;
+  reopenFull();
+  markTarget();
   if ($('warnings').open) renderWarnings();
 }
 
@@ -886,6 +978,8 @@ async function render() {
 function pick(id) {
   if (!state.byId.has(id)) return;
   state.zoom = null;
+  state.results = false;
+  state.hl = null;
   state.sel = { id, at: 'whole' };
   return render().then(() => remember());
 }
@@ -969,6 +1063,7 @@ const zoomTo = queued(async (id, at) => {
 const zoomOut = queued(async () => {
   if (!state.zoom) return;
   const z = state.zoom;
+  state.hl = null;
   await morph(document.querySelector('.zv'), async () => {
     state.zoom = null;
     state.sel = { id: z.id, at: 'whole' };
@@ -1029,11 +1124,48 @@ function preview(sel) {
 // A bubble whose text fits in its lines has nothing more to show, so it has no "See more". Re-checked
 // when the list's width changes (window, map strip), since text that fits wide may not fit narrow.
 const bubbleWatch = new ResizeObserver(() => settleBubbles());
+// "Collapse all" in the header shows while anything in the list is open: a bubble, a full text, a fold
+// of earlier messages. It folds them all back.
+const openWatch = new MutationObserver(() => showCollapse());
 function watchBubbles() {
   bubbleWatch.disconnect();
+  openWatch.disconnect();
   const list = document.querySelector('.zlist');
   if (list) bubbleWatch.observe(list); // its first callback settles the new list
+  if (list) openWatch.observe(list, { subtree: true, attributes: true, attributeFilter: ['class', 'aria-expanded'] });
+  showCollapse();
 }
+const opened = () => document.querySelectorAll('.zlist .bubble.open, .zlist .efold[aria-expanded="true"]');
+function showCollapse() {
+  const b = document.querySelector('[data-collapse]');
+  if (b) b.hidden = !opened().length;
+}
+function collapseAll() {
+  for (const k of [...fullOpen.keys()]) {
+    const [sid, turn, part] = k.split(':');
+    const row = document.querySelector(`.zlist .turn[data-turn="${turn}"][data-s="${CSS.escape(sid)}"]`);
+    if (row) hideFull(row, part); else fullOpen.delete(k);
+  }
+  for (const b of document.querySelectorAll('.zlist .bubble.open')) {
+    b.classList.remove('open');
+    const more = b.querySelector('[data-more]');
+    if (more) { more.textContent = 'See more ▾'; more.setAttribute('aria-expanded', 'false'); }
+  }
+  for (const f of document.querySelectorAll('.zlist .efold[aria-expanded="true"]')) openFold(f, false);
+  settleBubbles();
+  // A match folded away is no longer the strip's: it counts them again, and › starts from the top.
+  if (curMark) {
+    const bt = curMark.closest('.bt');
+    if (!curMark.isConnected || curMark.closest('.elist[hidden]') || !curMark.getClientRects().length || (bt && curMark.getBoundingClientRect().top >= bt.getBoundingClientRect().bottom)) {
+      curMark.classList.remove('cur');
+      curMark = null;
+    }
+  }
+  updateStrip();
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-collapse]')) collapseAll();
+});
 function settleBubbles() {
   for (const b of document.querySelectorAll('.zlist .bubble:not(.open)')) {
     const bt = b.querySelector('.bt');
@@ -1065,7 +1197,7 @@ document.addEventListener('click', (e) => {
 // The whole bubble toggles, or its button; selecting text in the bubble doesn't.
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.zlist .bubble.has-more');
-  if (!b || (!e.target.closest('[data-more]') && String(window.getSelection()))) return;
+  if (!b || e.target.closest('.ftext, .fcap, .fload, .ferr') || (!e.target.closest('[data-more]') && String(window.getSelection()))) return;
   const more = b.querySelector('[data-more]');
   const open = b.classList.toggle('open');
   more.textContent = open ? 'See less ▴' : 'See more ▾';
@@ -1089,7 +1221,7 @@ document.addEventListener('click', (e) => {
   if (ds.quiet !== undefined) { state.showQuiet = !state.showQuiet; renderHeader(); renderRail(); return; }
   if (t.id === 'fbtn') { toggleMenu($('fmenu').hidden); return; }
   if (ds.foff) { state.on.delete(ds.foff); renderRail(); $('fbtn').focus(); return; }
-  if (ds.fclear !== undefined) { state.q = ''; $('q').value = ''; state.on.clear(); renderRail(); $('q').focus(); return; }
+  if (ds.fclear !== undefined) { state.q = ''; $('q').value = ''; state.on.clear(); renderRail(); runSearch(); $('q').focus(); return; }
   if (t.id === 'warnbtn') { renderWarnings(); $('warnings').showModal(); return; }
   if (ds.wclose !== undefined) { $('warnings').close(); return; }
   if (ds.pick && $('warnings').open) $('warnings').close();
@@ -1138,7 +1270,7 @@ document.addEventListener('toggle', (e) => {
 }, true);
 
 document.addEventListener('input', (e) => {
-  if (e.target.id === 'q') { state.q = e.target.value; renderRail(); }
+  if (e.target.id === 'q') { state.q = e.target.value; renderRail(); scheduleSearch(); }
 });
 
 document.addEventListener('change', (e) => {
@@ -1153,6 +1285,10 @@ document.addEventListener('change', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('fmenu').hidden) { toggleMenu(false); $('fbtn').focus(); return; }
   if (e.key === 'Escape' && state.mapHelp) { state.mapHelp = false; drawMinimap(); return; }
+  // Esc leaves the results and keeps the query, in the box too (a search box would clear itself).
+  if (e.key === 'Escape' && state.results) { e.preventDefault(); hideResults(); return; }
+  if (e.key === 'Escape' && e.target.id === 'q') { e.preventDefault(); clearTimeout(searchTimer); return; }
+  if (e.key === 'Enter' && e.target.id === 'q') { clearTimeout(searchTimer); runSearch(); return; }
   // The map's resize handle: arrow keys widen or narrow the strip.
   if (e.target.closest?.('.vmap .grip') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault();
@@ -1160,6 +1296,10 @@ document.addEventListener('keydown', (e) => {
     $('mmap').style.setProperty('--bw', `${state.mapW}px`);
     e.target.setAttribute('aria-valuenow', state.mapW);
     redrawMap();
+    return;
+  }
+  if (e.key === 'Escape' && state.zoom && !state.zoom.cmp && state.hl && state.found && !e.target.matches?.('input, textarea')) {
+    history.back(); // the entry the result was opened from comes back as the results
     return;
   }
   if (e.key === 'Escape' && state.zoom && !e.target.matches?.('input, textarea')) {
@@ -1181,6 +1321,533 @@ for (const [type, on] of [['mouseover', true], ['focusin', true], ['mouseout', f
     preview(!on ? null : el.dataset.whole ? { id: el.dataset.whole, at: 'whole' } : { id: el.dataset.sel, at: atOf(el) });
   });
 }
+
+// ---------- search (D77, D78) ----------
+
+// Typing filters the rail by name at once; after a pause the server searches every turn, and the
+// results take the centre. A click previews a result in the panel; Open or a double-click zooms into it.
+const SEARCH_WAIT = 250;
+let searchTimer = null;
+let searchSeq = 0;
+const scheduleSearch = () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, SEARCH_WAIT); };
+
+async function runSearch({ keepHit = false } = {}) {
+  const q = state.q.trim();
+  const seq = ++searchSeq;
+  if (!queryTerms(q).length) {
+    const showing = state.results;
+    state.found = null;
+    state.results = false;
+    if (showing) render();
+    return;
+  }
+  let found;
+  try { found = await getJSON(`/api/search?q=${encodeURIComponent(q)}`); } catch { return; }
+  if (seq !== searchSeq) return; // a newer query went out meanwhile
+  // Otherwise the first result shown: the top of the first session's hits.
+  const first = groupHits(found.results).find((g) => state.byId.has(g.sessionId))?.hits[0].i ?? -1;
+  const hit = keepHit && state.hit < found.results.length ? state.hit : first;
+  // A refresh (the index changed) updates the results only where they are showing.
+  if (keepHit && !state.results) { state.found = found; state.hit = hit; return; }
+  state.found = found;
+  state.hit = hit;
+  openCards.clear();
+  shutGroups.clear();
+  state.results = true;
+  const top = keepHit ? document.querySelector('.rbody')?.scrollTop ?? 0 : 0;
+  await render();
+  const rv = document.querySelector('.rbody');
+  if (rv) rv.scrollTop = top;
+}
+
+function hideResults() {
+  clearTimeout(searchTimer); // a search still waiting, or on its way, mustn't bring them back
+  searchSeq++;
+  state.results = false;
+  history.replaceState({ ...history.state, results: false }, '');
+  render();
+}
+
+// The query as typed, in quotes unless it already has some ("a phrase" would read ""a phrase"").
+const qHtml = (q) => (q.includes('"') ? `<b>${esc(q)}</b>` : `<q>${esc(q)}</q>`);
+// Text with every term marked, escaped.
+const marked = (text, terms) => splitMatches(text, terms).map(([p, m]) => (m ? `<mark>${esc(p)}</mark>` : esc(p))).join('');
+const WHO = { prompt: 'You', reply: 'Claude', file: 'File' };
+
+// A result's card (D84): up to CARD_PLACES of the turn's places, each with who said it, then "+N more
+// places" to show the rest in the card. The toggle sits beside the card's button, not inside it.
+const CARD_PLACES = 3;
+const openCards = new Set(); // results whose card shows every place it has
+const shutGroups = new Set(); // sessions whose results are folded under their header
+// The matches after a result's last place (places stop at 10).
+const pastPlaces = (r) => r.count - r.places.reduce((a, p) => a + p.matches, 0);
+
+function hitRow(r, i, terms) {
+  const s = state.byId.get(r.sessionId);
+  const all = openCards.has(i);
+  const shown = all ? r.places : r.places.slice(0, CARD_PLACES);
+  const after = pastPlaces(r);
+  const said = `Turn ${r.turn} of ${label(s)}${r.rewound ? ', rewound' : ''}, ${fmtT(r.ts)}, ${plural(r.count, 'match', 'matches')}: ${r.places.map((p) => `${WHO[p.where]}: ${p.snippet}`).join('; ')}`;
+  const toggle = r.places.length > CARD_PLACES ? (all ? 'Show fewer' : `+${plural(r.places.length - CARD_PLACES, 'more place')} in this turn`) : '';
+  return `<div class="hitw${i === state.hit ? ' on' : ''}"><button class="hit${r.rewound ? ' gone' : ''}" data-hit="${i}" aria-label="${esc(said)}" title="Click to read it in the panel; double-click, or Enter again, to open it in its session">
+    <span class="tn">${r.turn}</span>
+    <span class="top"><span class="tm">${esc(fmtT(r.ts))}</span>${r.rewound ? '<span class="rw">↺ rewound</span>' : ''}${r.count > 1 ? `<span>· ${matchCount(r)}</span>` : ''}</span>
+    <span class="places">${shown.map((p) => `<span class="place"><span class="who ${p.where}">${WHO[p.where]}</span><span class="snip${p.where === 'file' ? ' mono' : ''}">${marked(p.snippet, terms)}</span></span>`).join('')}
+    ${after > 0 && (all || r.places.length <= CARD_PLACES) ? `<span class="pmore">+${plural(after, 'more match', 'more matches')} further in the turn</span>` : ''}</span></button>
+    ${toggle ? `<button class="link hmore" data-hmore="${i}" aria-expanded="${all}">${toggle}</button>` : ''}</div>`;
+}
+
+// A session's header folds its results; Collapse all (Expand all once every one is folded) does them all,
+// in the same place as the turn view's Collapse all.
+function shutGroup(g, shut) {
+  const id = g.querySelector('[data-rgrp]').dataset.rgrp;
+  if (shut) shutGroups.add(id); else shutGroups.delete(id);
+  g.classList.toggle('shut', shut);
+  g.querySelector('[data-rgrp]').setAttribute('aria-expanded', String(!shut));
+}
+function syncCollapse() {
+  const b = document.querySelector('[data-rcoll]');
+  if (b) b.textContent = [...document.querySelectorAll('.rv .rgrp')].every((g) => g.classList.contains('shut')) ? 'Expand all' : 'Collapse all';
+}
+document.addEventListener('click', (e) => {
+  const h = e.target.closest('[data-rgrp]');
+  if (h) { const g = h.closest('.rgrp'); shutGroup(g, !g.classList.contains('shut')); syncCollapse(); return; }
+  if (!e.target.closest('[data-rcoll]')) return;
+  const groups = [...document.querySelectorAll('.rv .rgrp')];
+  const shut = groups.some((g) => !g.classList.contains('shut'));
+  for (const g of groups) shutGroup(g, shut);
+  syncCollapse();
+});
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-hmore]');
+  if (!t) return;
+  const i = Number(t.dataset.hmore);
+  if (openCards.has(i)) openCards.delete(i); else openCards.add(i);
+  const w = t.closest('.hitw');
+  w.outerHTML = hitRow(state.found.results[i], i, queryTerms(state.found.q));
+  document.querySelector(`[data-hmore="${i}"]`)?.focus();
+});
+
+function resultsView() {
+  const f = state.found;
+  const terms = queryTerms(f.q);
+  const groups = groupHits(f.results).filter((g) => state.byId.has(g.sessionId));
+  const cut = f.total > f.results.length;
+  const body = groups.map((g) => {
+    const s = state.byId.get(g.sessionId);
+    const shut = shutGroups.has(g.sessionId);
+    return `<div class="rgrp${shut ? ' shut' : ''}"><button class="rgh" data-rgrp="${esc(g.sessionId)}" aria-expanded="${!shut}"><span class="tw" aria-hidden="true">▸</span><span class="lbl" title="${esc(label(s))}">${labelHtml(s)}</span><span class="meta">${esc(projectName(s.projectKey))} · ${plural(g.hits.length, 'turn')}</span></button>
+      ${g.hits.map(({ r, i }) => hitRow(r, i, terms)).join('')}</div>`;
+  }).join('');
+  const allShut = groups.length && groups.every((g) => shutGroups.has(g.sessionId));
+  // One row (D90): the way back, "Search ›" the query, the counts, Collapse all. Only the list under it
+  // scrolls, so a scrollbar doesn't narrow it.
+  const counts = !f.total ? 'No turns match' : `<b>${plural(f.total, 'turn')}</b> ${cut ? `· ${n(f.results.length)} shown` : `in ${plural(groups.length, 'session')}`}`;
+  return `<div class="stage"><div class="rv"><div class="zhead z1 rhead"><button class="btn pri" data-rback aria-keyshortcuts="Escape" aria-label="Back to the ${state.zoom ? 'turns' : 'map'}" title="Back to the ${state.zoom ? 'turns' : 'map'} (Esc)">← Back <kbd>Esc</kbd></button>
+    <div class="ztl"><span class="crumbs">Search ›</span><h3>${qHtml(f.q)}</h3></div>
+    <span class="rstat">${counts}</span><button class="btn sm zcoll" data-rcoll${groups.length > 1 ? '' : ' hidden'}>${allShut ? 'Expand all' : 'Collapse all'}</button></div>
+    <div class="rbody">${cut ? `<p class="rnote">Showing ${n(f.results.length)} of ${n(f.total)} turns. Add a word to narrow it.</p>` : ''}
+    ${f.total ? '' : '<p class="rnote">Every word has to appear in the same turn; put a phrase in "quotes" to match it exactly.</p>'}
+    ${body}</div></div></div>`;
+}
+
+// The rewind and the discarded prompt a rewound result points at.
+function rewoundAt(d, r) {
+  for (const [j, rw] of (d?.rewinds ?? []).entries()) {
+    const k = rw.discarded.findIndex((x, n) => rw.afterTurn + 1 + n === r.turn && x.ts === r.ts);
+    if (k >= 0) return { j, prompt: rw.discarded[k].prompt };
+  }
+  return null;
+}
+
+function renderPreview() {
+  const r = state.found.results[state.hit];
+  const s = r && state.byId.get(r.sessionId);
+  if (!s) { $('detail').innerHTML = `<p class="meta">${state.found.total ? 'Click a result to read it here.' : 'Results show here when a turn matches.'}</p>`; return; }
+  const terms = queryTerms(state.found.q);
+  const top = `<div class="kicker">Turn ${r.turn} · ${esc(fmtT(r.ts))} · ${esc(projectName(s.projectKey))}</div><h2 title="${esc(label(s))}">${labelHtml(s)}</h2>
+    <div class="zrow"><button class="btn pri" data-open="${state.hit}">Open this turn →</button><span class="keyhint">or double-click the result</span></div>${placeList(r, terms)}`;
+  const d = state.details.get(s.id);
+  if (!d) {
+    $('detail').innerHTML = `${top}<p class="meta">Loading…</p>`;
+    const want = state.hit;
+    getJSON(`/api/session/${encodeURIComponent(s.id)}`).then((x) => {
+      state.details.set(s.id, x);
+      if (state.results && state.hit === want) renderPreview();
+    }, () => {});
+    return;
+  }
+  let body;
+  if (r.rewound) {
+    const g = rewoundAt(d, r);
+    body = `<div class="kicker"><span class="tag t-sure">↺ Rewound</span>You went back and replaced this prompt.</div>
+      ${g && g.prompt.length >= 4000 && !splitMatches(g.prompt, terms).some(([, m]) => m) ? pastCut(r, terms) : ''}
+      ${g ? `<h3>You</h3><p class="full coral">${marked(g.prompt, terms)}</p>` : ''}`;
+  } else {
+    const t = d.turns.find((x) => x.turn === r.turn);
+    const has = (text) => splitMatches(text ?? '', terms).some(([, m]) => m);
+    // Only the turn's last reply is in the detail, cut at 4,000; a match elsewhere shows as the snippet.
+    const earlier = t && r.where.includes('reply') && !has(t.reply);
+    const past = t && r.where[0] === 'prompt' && t.truncated && !has(t.prompt);
+    body = !t ? '<p class="meta">This turn is no longer in the session.</p>'
+      : `${past ? pastCut(r, terms) : ''}<h3>You</h3><p class="full${past ? ' start' : ''}">${marked(t.prompt, terms)}</p>
+        ${past ? '<p class="kicker">The start of the prompt; the panel shows the first 4,000 characters.</p>' : ''}
+        ${earlier ? `<h3>Claude, further in the turn</h3><p class="full mute">${marked(r.snippet, terms)}</p>` : ''}
+        ${t.reply ? `<h3>Claude${earlier ? ', at the end' : ''}</h3><p class="full mute">${marked(t.reply, terms)}</p>` : ''}
+        ${t.files.length ? `<h3>Files</h3><ul class="hfiles">${t.files.map((p) => `<li title="${esc(p)}">${marked(p, terms)}</li>`).join('')}</ul>` : ''}`;
+  }
+  $('detail').innerHTML = top + body;
+}
+
+// The panel's list of every place in the turn (D84); clicking one opens the turn at it.
+function placeList(r, terms) {
+  if (r.count < 2) return '';
+  const after = pastPlaces(r);
+  const note = (p) => (p.where === 'file' ? '<span class="meta"> · an edited file</span>' : '');
+  return `<h3>This turn: ${matchCount(r)}</h3><ol class="plist">${r.places.map((p, k) => `<li><button data-place="${k}" title="Open the turn here"><span class="n">${k + 1}</span><span class="who ${p.where}">${WHO[p.where]}</span><span><span class="${p.where === 'file' ? 'mono' : ''}">${marked(p.snippet, terms)}</span>${note(p)}</span></button></li>`).join('')}</ol>
+    ${after > 0 ? `<p class="kicker">${plural(after, 'more match', 'more matches')} further in. Open the turn and step through them with ‹ ›.</p>` : ''}`;
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('#detail [data-place]');
+  if (t) openHit(state.hit, Number(t.dataset.place));
+});
+
+function openHit(i, place = 0) {
+  const r = state.found?.results[i];
+  if (!r || !state.byId.has(r.sessionId)) return;
+  // Back from the turn returns to these results, where they were.
+  history.replaceState({ ...history.state, results: true, hit: i, rscroll: document.querySelector('.rbody')?.scrollTop ?? 0 }, '');
+  state.results = false;
+  state.hit = i;
+  state.hl = hlOf(r);
+  zoomTo(r.sessionId, r.turn).then(() => markTarget(true, place));
+}
+
+// Marks the words in every turn of this session that matched, like the browser's find (D82), and
+// rings the turn a result opened. scroll: go to that turn's first match (and load its full text when
+// the match is past the cut).
+let curMark = null; // the match the strip is on
+function rowOf(r) {
+  if (!r.rewound) return document.getElementById(`t-${r.turn}`);
+  const g = rewoundAt(state.details.get(r.sessionId), r);
+  return g && document.getElementById(`rw-${g.j}`);
+}
+
+function markTarget(scroll = false, place = 0) {
+  const h = state.hl;
+  if (!h || state.zoom?.id !== h.id || state.zoom.cmp || !state.found) return;
+  for (const { r, i } of sessionMatches(state.found.results, h.id)) {
+    const row = rowOf(r);
+    if (!row || row.classList.contains('marked')) continue;
+    row.classList.add('marked');
+    row.dataset.hit = i;
+    for (const el of row.querySelectorAll('.bt, .rwbox, .chip')) markIn(el, h.terms);
+    for (const f of row.querySelectorAll('.efold')) {
+      const k = f.nextElementSibling.querySelectorAll('mark').length;
+      const tag = f.querySelector('.ehits');
+      tag.hidden = !k;
+      tag.textContent = plural(k, 'match', 'matches');
+    }
+  }
+  const row = rowOf(h);
+  if (!row) return;
+  ringRow(row);
+  if (!scroll) { curMark = null; updateStrip(); return; }
+  requestAnimationFrame(() => {
+    row.tabIndex = -1;
+    row.focus({ preventScroll: true });
+    goToPlace(row, state.found.results[state.hit], place);
+    autoFull(h);
+  });
+}
+
+// A matching turn whose prompt or reply is cut, with matches the page doesn't show yet (fewer marks than
+// the result counted), loads its full text on its own, so the strip counts what the results counted
+// (D87). At most KEEP_TEXTS turns, the one the result opened first; goToPlace has started its own load
+// already when the place it went to is past the cut.
+function autoFull(h) {
+  const opened = rowOf(h);
+  const rows = sessionMatches(state.found.results, h.id).filter(({ r }) => !r.rewound).map(({ r }) => ({ r, row: rowOf(r) })).filter((x) => x.row);
+  rows.sort((a, b) => Number(b.row === opened) - Number(a.row === opened));
+  let turns = 0;
+  for (const { r, row } of rows) {
+    if (turns >= KEEP_TEXTS) break;
+    if (row.querySelectorAll('mark').length >= r.count) continue;
+    const cut = ['prompt', 'reply'].filter((p) => bubbleOf(row, p)?.querySelector('[data-full]'));
+    if (!cut.length) continue;
+    turns++;
+    for (const p of cut) showFull(row, p, h.terms);
+  }
+}
+
+// Puts the strip on a result's place (D84): its first match is the nth in its bubble, counting the
+// matches of the places before it in the same text. Past the 4,000-character cut, the full text loads
+// first (D79). A file, which the turn shows only as a chip, goes to the turn.
+function goToPlace(row, r, k) {
+  const p = r?.places[k];
+  if (!p?.shown) { goToMark(null, row); return; }
+  let nth = r.places.slice(0, k).filter((x) => x.where === p.where && x.shown).reduce((a, x) => a + x.matches, 0);
+  // Claude's matches run through its earlier messages first, then its last (D85).
+  const early = p.where === 'reply' && !r.rewound ? [...row.querySelectorAll(':scope > .tb > .elist mark')] : [];
+  if (nth < early.length) { goToMark(early[nth], row); return; }
+  nth -= early.length;
+  const box = r.rewound ? row.querySelector('.rwbox') : bubbleOf(row, p.where);
+  if (!box) { goToMark(null, row); return; }
+  const full = box.querySelectorAll('.fbody mark');
+  if (full.length) { goToMark(full[nth] ?? full[0], row); return; }
+  const cut = box.querySelectorAll(r.rewound ? 'mark' : '.bt mark');
+  if (nth < cut.length) { goToMark(cut[nth], row); return; }
+  goToMark(cut[0] ?? null, row);
+  if (!r.rewound && row.querySelector(`[data-full="${p.where}"]`)) showFull(row, p.where, state.hl.terms, { go: nth });
+}
+
+const ringRow = (row) => {
+  document.querySelectorAll('.zlist .found').forEach((x) => x.classList.remove('found'));
+  (row.querySelector('.tb, .rwbox') ?? row).classList.add('found');
+};
+// The matches on the page, in reading order; a bubble showing its full text counts that, not its cut.
+// Marks in a closed fold of earlier messages count too: the strip opens it to go to one (D85).
+const marksOf = (root = document.querySelector('.zlist')) => (root ? [...root.querySelectorAll(root.classList?.contains('zlist') ? '.marked mark' : 'mark')].filter((m) => m.getClientRects().length || m.closest('.elist[hidden]')) : []);
+
+// Puts the strip on a match: opens its bubble if the match is folded away, rings its turn, and scrolls it
+// a third of the way down the list (in a full-text scroller, to its middle first). Centring the turn
+// instead hid matches in turns taller than the list, under the strip (D81).
+function goToMark(m, row = m?.closest('.marked')) {
+  const list = document.querySelector('.zlist');
+  if (!list) return;
+  list.querySelectorAll('mark.cur').forEach((x) => x.classList.remove('cur'));
+  curMark = m;
+  if (row) {
+    ringRow(row);
+    const r = state.found?.results[Number(row.dataset.hit)];
+    if (r) { state.hit = Number(row.dataset.hit); state.hl = hlOf(r); }
+  }
+  if (m) {
+    m.classList.add('cur');
+    const fold = m.closest('.elist');
+    if (fold?.hidden) openFold(fold.previousElementSibling);
+    const b = m.closest('.bubble');
+    const bt = m.closest('.bt');
+    if (b && bt && !b.classList.contains('open') && m.getBoundingClientRect().bottom > bt.getBoundingClientRect().bottom) {
+      b.classList.add('open', 'has-more');
+      const more = b.querySelector('[data-more]');
+      if (more) { more.hidden = false; more.textContent = 'See less ▴'; more.setAttribute('aria-expanded', 'true'); }
+    }
+    const body = m.closest('.fbody, .elist');
+    if (body) body.scrollTop += m.getBoundingClientRect().top - body.getBoundingClientRect().top - body.clientHeight / 2;
+  }
+  const target = m ?? row?.querySelector('.tb, .rwbox') ?? row;
+  if (target) {
+    const lr = list.getBoundingClientRect();
+    list.scrollTo({ top: list.scrollTop + target.getBoundingClientRect().top - lr.top - lr.height / 3, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  }
+  updateStrip();
+}
+
+// Wraps every term in el's text in <mark>, node by node (the text is already on the page, escaped).
+function markIn(el, terms) {
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walk.nextNode()) nodes.push(walk.currentNode);
+  for (const n of nodes) {
+    const parts = splitMatches(n.data, terms);
+    if (!parts.some(([, m]) => m)) continue;
+    const frag = document.createDocumentFragment();
+    for (const [p, m] of parts) {
+      if (!m) { frag.append(p); continue; }
+      const mk = document.createElement('mark');
+      mk.textContent = p;
+      frag.append(mk);
+    }
+    n.replaceWith(frag);
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-hit],[data-open],[data-rback]');
+  if (!t) return;
+  if (t.dataset.rback !== undefined) { hideResults(); return; }
+  if (t.dataset.open !== undefined) { openHit(Number(t.dataset.open)); return; }
+  // Enter (or a second click) on the result already in the panel opens it.
+  if (e.detail === 0 && Number(t.dataset.hit) === state.hit) { openHit(state.hit); return; }
+  state.hit = Number(t.dataset.hit);
+  document.querySelectorAll('.rv .hitw').forEach((w) => w.classList.toggle('on', w === t.closest('.hitw')));
+  renderPreview();
+  // When the panel sits under the results (narrow windows), bring the preview into view.
+  const panel = $('detail');
+  if (panel.getBoundingClientRect().top >= innerHeight) panel.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+});
+
+// The panel's note for a prompt match past the 4,000 characters it holds (D79): the match first, then
+// how far in it is and how long the prompt is.
+const n = (v) => v.toLocaleString('en-US');
+function pastCut(r, terms) {
+  const tooLong = r.length > TEXT_CAP;
+  return `<h3>Further in your prompt</h3><p class="full">${marked(r.snippet, terms)}</p>
+    <p class="kicker">Found <b>${n(r.at)} characters</b> into your prompt, past the first 4,000 shown here. The prompt is ${n(r.length)} characters${tooLong ? ', too long to load here; it\'s in the transcript' : ''}.</p>`;
+}
+
+const hlOf = (r) => ({ id: r.sessionId, turn: r.turn, ts: r.ts, rewound: r.rewound, where: r.where, terms: queryTerms(state.found.q) });
+
+// ---------- full text past the cut (D79) ----------
+
+// Loaded on demand from /api/text, the last few kept. A bubble showing it scrolls inside (360px), so a
+// long paste doesn't stretch the turn list; the loading line shows at least LOAD_FLOOR ms, so it never
+// flashes.
+const TEXT_CAP = 500_000;
+const LOAD_FLOOR = 500;
+const KEEP_TEXTS = 5;
+const texts = new Map(); // `${sid}:${turn}` -> /api/text reply, most recent last
+const fullOpen = new Map(); // `${sid}:${turn}:${part}` -> terms to mark, for bubbles showing their full text
+
+async function fetchText(sid, turn) {
+  const k = `${sid}:${turn}`;
+  if (texts.has(k)) { const v = texts.get(k); texts.delete(k); texts.set(k, v); return v; }
+  const v = await getJSON(`/api/text/${encodeURIComponent(sid)}/${turn}`);
+  texts.set(k, v);
+  while (texts.size > KEEP_TEXTS) texts.delete(texts.keys().next().value);
+  return v;
+}
+
+const bubbleOf = (row, part) => row.querySelector(`:scope > .tb > .bubble.${part === 'prompt' ? 'you' : 'reply'}`);
+const kChars = (len) => `${len >= 1000 ? `${Math.round(len / 1000)}k` : len} characters`;
+
+async function showFull(row, part, terms = [], { go = false } = {}) {
+  const b = bubbleOf(row, part);
+  if (!b || b.querySelector('.ftext, .fload')) return;
+  const sid = row.dataset.s;
+  const turn = Number(row.dataset.turn);
+  const name = part === 'prompt' ? 'prompt' : 'reply';
+  b.classList.add('open');
+  b.querySelector('.cutline')?.remove();
+  const load = document.createElement('div');
+  load.className = 'fload';
+  load.setAttribute('role', 'status');
+  load.innerHTML = `<span class="fbar" aria-hidden="true"></span>Loading the full ${name}${terms.length ? ` to show where “${esc(state.found?.q ?? '')}” is` : ''}…`;
+  b.querySelector('.bt').after(load);
+  updateStrip();
+  const floor = new Promise((r) => setTimeout(r, LOAD_FLOOR));
+  let v;
+  try { [v] = await Promise.all([fetchText(sid, turn), floor]); } catch {
+    await floor;
+    load.className = 'ferr';
+    load.innerHTML = `Couldn't load the full ${name}. <button class="btn sm" data-fretry="${part}">Try again</button>`;
+    return;
+  }
+  load.remove();
+  fullOpen.set(`${sid}:${turn}:${part}`, terms);
+  // The strip's match may be in the cut text the full text replaces: keep it, on the same match there.
+  const was = curMark && b.contains(curMark) ? [...b.querySelectorAll('.bt mark')].indexOf(curMark) : -1;
+  fillFull(b, v, part, terms);
+  // The full text has the match the result pointed past the cut at (go: its index): go there. Otherwise
+  // the count grew.
+  if (go !== false) { const ms = b.querySelectorAll('.fbody mark'); goToMark(ms[go] ?? ms[0] ?? curMark, row); }
+  else if (was >= 0) goToMark(b.querySelectorAll('.fbody mark')[was] ?? null, row);
+  else updateStrip();
+}
+
+// Puts the loaded text in the bubble: the whole of it in a scroller, scrolled to the first match; over
+// the cap, where it is in the transcript instead.
+function fillFull(b, v, part, terms) {
+  const p = v[part];
+  const name = part === 'prompt' ? 'prompt' : 'reply';
+  b.classList.add('open');
+  if (!p || p.text === null) {
+    b.querySelector('.bt').insertAdjacentHTML('afterend', `<div class="fcap"><p>This ${name} is ${n(p?.length ?? 0)} characters, too long to show here. It's in the transcript, line ${n(p?.line ?? 0)}:</p>
+      ${cmdRow(v.file)}<p class="meta">The transcript is raw JSON, one record per line.</p></div>`);
+    return;
+  }
+  b.classList.add('full-open'); // the scroller replaces the cut text
+  b.querySelector('.bt').insertAdjacentHTML('afterend', `<div class="ftext"><div class="fhead"><span class="who">${part === 'prompt' ? 'You' : 'Claude'}</span><span>Full ${name} · ${kChars(p.length)}</span><button class="btn sm" data-fless="${part}">Show less</button></div>
+    <div class="fbody" tabindex="0">${terms.length ? marked(p.text, terms) : esc(p.text)}</div></div>`);
+}
+
+function hideFull(row, part) {
+  const b = bubbleOf(row, part);
+  if (!b) return;
+  fullOpen.delete(`${row.dataset.s}:${row.dataset.turn}:${part}`);
+  b.querySelectorAll('.ftext, .fcap, .ferr').forEach((x) => x.remove());
+  b.classList.remove('full-open');
+  b.querySelector('.bt').insertAdjacentHTML('afterend', cutLine(part));
+  if (curMark && !curMark.isConnected) curMark = null;
+  updateStrip();
+}
+
+// A re-render rebuilds the turn list: bubbles that were showing their full text show it again (cached).
+function reopenFull() {
+  for (const [k, terms] of fullOpen) {
+    const [sid, turn, part] = k.split(':');
+    const row = document.querySelector(`.zlist .turn[data-turn="${turn}"][data-s="${CSS.escape(sid)}"]`);
+    const v = texts.get(`${sid}:${turn}`);
+    const b = row && bubbleOf(row, part);
+    if (!b || !v) continue;
+    b.querySelector('.cutline')?.remove();
+    fillFull(b, v, part, terms);
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-full],[data-fless],[data-fretry]');
+  if (!t) return;
+  e.stopPropagation(); // not a click on the bubble, which would fold it
+  const row = t.closest('.turn');
+  if (t.dataset.fless) { hideFull(row, t.dataset.fless); return; }
+  if (t.dataset.fretry) { t.closest('.ferr').remove(); showFull(row, t.dataset.fretry); return; }
+  // During a search, the turn it opened marks the words in the full text too.
+  showFull(row, t.dataset.full, state.hl?.id === row.dataset.s ? state.hl.terms : []);
+}, true);
+
+// ---------- search mode (D80) ----------
+
+// Over a turn a result opened: which of the matches on the page it's on, ‹ › to step them top to bottom
+// across this session's turns (D82), back to the results, or Done to leave the search and stay here.
+// The count fills in once the words are marked (updateStrip).
+function searchStrip(s) {
+  const h = state.hl;
+  if (!h || h.id !== s.id || !state.found) return '';
+  return `<div class="sstrip" role="group" aria-label="Search"><span><button class="link scount" data-reveal title="Scroll back to it">Matches</button> in this session for ${qHtml(state.found.q)}</span>
+    <button class="btn sm" data-step="-1" aria-label="Previous match">‹</button><button class="btn sm" data-step="1" aria-label="Next match">›</button>
+    <span class="grow"></span><button class="btn sm" data-rback2>Back to results</button><button class="btn sm" data-sdone>✕ Done</button></div>`;
+}
+
+function updateStrip() {
+  const strip = document.querySelector('.sstrip');
+  if (!strip) return;
+  const all = marksOf();
+  const k = curMark ? all.indexOf(curMark) : -1;
+  const loading = document.querySelector('.zlist .marked .fload');
+  strip.querySelector('.scount').textContent = !all.length ? (loading ? 'Loading the match…' : 'No matches shown') : k < 0 ? plural(all.length, 'match', 'matches') : `Match ${k + 1} of ${all.length}`;
+  strip.querySelector('[data-step="-1"]').disabled = k <= 0;
+  strip.querySelector('[data-step="1"]').disabled = !all.length || k === all.length - 1;
+}
+
+function stepMatch(dir) {
+  const all = marksOf();
+  const k = all.indexOf(curMark);
+  const next = all[k < 0 ? (dir > 0 ? 0 : all.length - 1) : k + dir];
+  if (next) goToMark(next);
+}
+
+function endSearch() {
+  state.hl = null;
+  state.found = null;
+  state.results = false;
+  state.q = '';
+  $('q').value = '';
+  render();
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-step],[data-rback2],[data-sdone],[data-rshow],[data-reveal]');
+  if (!t) return;
+  if (t.dataset.reveal !== undefined) goToMark(curMark ?? marksOf()[0] ?? null);
+  else if (t.dataset.step) stepMatch(Number(t.dataset.step));
+  else if (t.dataset.rback2 !== undefined) history.back();
+  else if (t.dataset.sdone !== undefined) endSearch();
+  else { state.results = true; render(); }
+});
 
 // ---------- canvas: pan and Scale ----------
 
@@ -1307,7 +1974,7 @@ function drawMinimap() {
     pt = (lane, u) => [x0 + lane * gap, STRIP_PAD + at(u)];
   } else {
     W = Math.max(240, box.clientWidth - 18);
-    const row = Math.max(12, Math.min(24, 110 / n));
+    const row = Math.max(8, Math.min(14, 64 / n)); // compact in the header (D90)
     H = 20 + (n - 1) * row;
     // Fills the width: no per-turn cap across.
     const at = turnScale(mm.keys, W - PAD * 2, { perTurn: Infinity, minGap: 24 });
@@ -1451,7 +2118,6 @@ function mapLegend() {
     [ico('<g class="mpill start"><rect class="pb" x="4" y="3" width="14" height="10" rx="4"/><path class="pg" d="M8.5 6.5L13.5 6.5L11 10Z"/></g>'), 'Session start'],
     [ico('<g class="mpill end"><rect class="pb" x="4" y="3" width="14" height="10" rx="4"/><rect class="pg" x="9.25" y="6.25" width="3.5" height="3.5"/></g>'), 'End of a session'],
     [ico('<g class="mpill end ask"><rect class="pb" x="4" y="3" width="14" height="10" rx="4"/><text class="pq" x="11" y="8">?</text></g>'), 'Ended on Claude\'s question'],
-    [ico('<path class="mconn" d="M3 8H19"/><circle class="mdot" cx="3" cy="8" r="3.5"/>'), 'A fork splits off'],
     [ico('<rect class="mseam" x="5" y="5" width="12" height="6" rx="3"/>'), 'Continued in a new session'],
     [ico('<circle class="mrw" cx="11" cy="8" r="3.5"/>'), '↺ Rewound here'],
     [ico('<rect class="mcp" x="8" y="5" width="6" height="6" rx="1"/>'), '▤ Compacted here'],
@@ -1658,12 +2324,18 @@ window.addEventListener('popstate', async (e) => {
   state.sel = { id: snap.id, at: snap.at ?? 'whole' };
   state.zoom = snap.zoom && state.byId.has(snap.zoom.id) ? { ...snap.zoom } : null;
   state.ancOpen = Boolean(snap.anc);
+  // An entry a result was opened from comes back as the results (D78).
+  state.results = Boolean(snap.results && state.found);
+  if (state.results && Number.isInteger(snap.hit)) state.hit = snap.hit;
   await render();
+  if (state.results) { const rv = document.querySelector('.rbody'); if (rv) rv.scrollTop = snap.rscroll ?? 0; return; }
   const v = viewEl();
   if (v && snap.scroll) { v.scrollTop = snap.scroll.top; v.scrollLeft = snap.scroll.left; }
 });
 
 document.addEventListener('dblclick', (e) => {
+  const hit = e.target.closest?.('.rv [data-hit]');
+  if (hit) { openHit(Number(hit.dataset.hit)); return; }
   // A card opens the turns at its own; a pill (Session start, a fork's, a continuation's) at the top.
   const card = e.target.closest?.('.lin .seg, .lin [data-whole]');
   if (card && !state.zoom) learnHint();

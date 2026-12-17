@@ -60,9 +60,9 @@ test('simple-fork', () => {
     id: 'sf-root',
     inherited: [],
     turns: [
-      { turn: 1, ts: t('09:00'), prompt: 'Add a health check endpoint to the API', truncated: false, outputTokens: 160, commits: 0, pushes: 0, files: ['src/server.js'], created: [], branchChange: null, reply: 'Added GET /health. Want tests too?', replyTruncated: false, context: 12, contextByCall: [12, 12], toolCalls: 1 },
-      { turn: 2, ts: t('09:05'), prompt: 'Yes, add tests', truncated: false, outputTokens: 230, commits: 1, pushes: 0, files: ['test/server.test.js'], created: ['test/server.test.js'], branchChange: null, reply: 'Tests pass.', replyTruncated: false, context: 12, contextByCall: [12, 12], toolCalls: 3 },
-      { turn: 3, ts: t('09:11'), prompt: 'Push it to a new branch', truncated: false, outputTokens: 25, commits: 0, pushes: 1, files: [], created: [], branchChange: 'health-check', reply: 'Pushed.', replyTruncated: false, context: 12, contextByCall: [12], toolCalls: 1 },
+      { turn: 1, ts: t('09:00'), prompt: 'Add a health check endpoint to the API', truncated: false, outputTokens: 160, commits: 0, pushes: 0, files: ['src/server.js'], created: [], branchChange: null, reply: 'Added GET /health. Want tests too?', replyTruncated: false, earlier: [{ text: "I'll add it to the server.", truncated: false }], context: 12, contextByCall: [12, 12], toolCalls: 1 },
+      { turn: 2, ts: t('09:05'), prompt: 'Yes, add tests', truncated: false, outputTokens: 230, commits: 1, pushes: 0, files: ['test/server.test.js'], created: ['test/server.test.js'], branchChange: null, reply: 'Tests pass.', replyTruncated: false, earlier: [], context: 12, contextByCall: [12, 12], toolCalls: 3 },
+      { turn: 3, ts: t('09:11'), prompt: 'Push it to a new branch', truncated: false, outputTokens: 25, commits: 0, pushes: 1, files: [], created: [], branchChange: 'health-check', reply: 'Pushed.', replyTruncated: false, earlier: [], context: 12, contextByCall: [12], toolCalls: 1 },
     ],
     rewinds: [],
     compactions: [],
@@ -76,7 +76,7 @@ test('simple-fork', () => {
       { sessionId: 'sf-root', turn: 2, ts: t('09:05'), prompt: 'Yes, add tests' },
     ],
     turns: [
-      { turn: 3, ts: t('09:14'), prompt: 'Add a readiness check as well', truncated: false, outputTokens: 90, commits: 0, pushes: 0, files: ['src/server.js'], created: [], branchChange: null, reply: 'Done. Should readiness include the database?', replyTruncated: false, context: 12, contextByCall: [12], toolCalls: 1 },
+      { turn: 3, ts: t('09:14'), prompt: 'Add a readiness check as well', truncated: false, outputTokens: 90, commits: 0, pushes: 0, files: ['src/server.js'], created: [], branchChange: null, reply: 'Done. Should readiness include the database?', replyTruncated: false, earlier: [], context: 12, contextByCall: [12], toolCalls: 1 },
     ],
     rewinds: [],
     compactions: [],
@@ -139,7 +139,7 @@ test('split-assistant-message: tokens count once per message id, the largest val
   const { index, session } = open('split-assistant-message');
   assert.deepEqual(index.sessions[0].totals, { ...zero, commits: 1, files: 2, outputTokens: 345 });
   assert.deepEqual(session('sm-main').turns, [
-    { turn: 1, ts: t('09:00'), prompt: 'Rename the helper and update its callers', truncated: false, outputTokens: 345, commits: 1, pushes: 0, files: ['src/a.js', 'src/b.js'], created: [], branchChange: null, reply: 'Updated both callers.', replyTruncated: false, context: 12, contextByCall: [12, 12], toolCalls: 3 },
+    { turn: 1, ts: t('09:00'), prompt: 'Rename the helper and update its callers', truncated: false, outputTokens: 345, commits: 1, pushes: 0, files: ['src/a.js', 'src/b.js'], created: [], branchChange: null, reply: 'Updated both callers.', replyTruncated: false, earlier: [{ text: 'Renaming.', truncated: false }], context: 12, contextByCall: [12, 12], toolCalls: 3 },
   ]);
 });
 
@@ -369,7 +369,7 @@ test('continuation: the conversation moved to a new file; copied turns are inher
       { sessionId: 'ct-src', turn: 2, ts: t('09:02'), prompt: 'Add a dark mode toggle' },
     ],
     turns: [
-      { turn: 3, ts: t('09:05'), prompt: 'Persist the toggle in local storage', truncated: false, outputTokens: 10, commits: 0, pushes: 0, files: [], created: [], branchChange: null, reply: 'Persisted.', replyTruncated: false, context: 12, contextByCall: [12], toolCalls: 0 },
+      { turn: 3, ts: t('09:05'), prompt: 'Persist the toggle in local storage', truncated: false, outputTokens: 10, commits: 0, pushes: 0, files: [], created: [], branchChange: null, reply: 'Persisted.', replyTruncated: false, earlier: [], context: 12, contextByCall: [12], toolCalls: 0 },
     ],
     rewinds: [],
     compactions: [],

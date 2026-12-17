@@ -49,6 +49,7 @@ export function readTranscript(text) {
     if (typeof o.uuid !== 'string') return;
 
     lines.push({
+      line: i + 1, // in the file, 1-based: where the full text is, for a view that can't show it all
       uuid: o.uuid,
       // A compaction boundary has parentUuid null; the chain continues through logicalParentUuid.
       parent: typeof o.parentUuid === 'string' ? o.parentUuid
@@ -99,11 +100,11 @@ function assistantFacts(o) {
     tokens: m.usage?.output_tokens || 0,
     // How full the context was for this call: everything it read in.
     context: m.usage ? (m.usage.input_tokens || 0) + (m.usage.cache_read_input_tokens || 0) + (m.usage.cache_creation_input_tokens || 0) : null,
-    text: null, edits: [], commits: 0, pushes: 0, toolCalls: 0,
+    text: null, texts: [], edits: [], commits: 0, pushes: 0, toolCalls: 0, // text: the last block; texts: all, for search
   };
   for (const b of Array.isArray(m.content) ? m.content : []) {
     if (!b || typeof b !== 'object') continue;
-    if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) facts.text = b.text.trim();
+    if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) facts.texts.push(facts.text = b.text.trim());
     if (b.type !== 'tool_use') continue;
     facts.toolCalls++;
     const input = b.input || {};
@@ -174,7 +175,7 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
     if (l.branch) branch = l.branch;
     if (!own) continue;
     if (l.prompt !== null) {
-      turns.push({ local: countAt.get(l.uuid), ts: l.ts, text: l.prompt, outputTokens: 0, commits: 0, pushes: 0, files: [], created: [], branchChange: null, reply: null, context: null, contextByCall: [], toolCalls: 0 });
+      turns.push({ local: countAt.get(l.uuid), ts: l.ts, text: l.prompt, line: l.line, replyLine: null, outputTokens: 0, commits: 0, pushes: 0, files: [], created: [], branchChange: null, reply: null, said: [], context: null, contextByCall: [], toolCalls: 0 });
     }
     const turn = turns.at(-1);
     if (!turn) continue;
@@ -199,7 +200,8 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
     turn.toolCalls += a.toolCalls;
     if (a.context) turn.context = a.context; // the turn's last call
     for (const f of a.edits.map((f) => relativeTo(f, l.cwd))) if (!turn.files.includes(f)) turn.files.push(f);
-    if (a.text) lastText = turn.reply = a.text;
+    if (a.text) { lastText = turn.reply = a.text; turn.replyLine = l.line; }
+    turn.said.push(...a.texts); // everything Claude wrote in the turn, for search
   }
 
   // Rewinds: own lines off the active path, grouped by their topmost off-path ancestor. The group
@@ -224,7 +226,7 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
       const facts = g.lines.filter((l) => l.assistant);
       return {
         local: g.join ? countAt.get(g.join) : 0,
-        discarded: g.lines.filter((l) => l.prompt !== null).map((l) => ({ ts: l.ts, text: l.prompt })),
+        discarded: g.lines.filter((l) => l.prompt !== null).map((l) => ({ ts: l.ts, text: l.prompt, line: l.line })),
         commits: facts.reduce((n, l) => n + l.assistant.commits, 0),
         files: new Set(facts.flatMap((l) => l.assistant.edits.map((f) => relativeTo(f, l.cwd)))).size,
       };
