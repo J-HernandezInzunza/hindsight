@@ -210,7 +210,9 @@ is a 404.
 - A turn is searched as its prompt, every text message Claude wrote in it (not only the last), and the
   files it edited. Tool calls and their output aren't searched. A rewound prompt is searched on its own.
 - Case-insensitive. Words match anywhere, inside longer words too ("pay" finds `Payment.tsx`). Every word
-  must be in the same turn, in any order; a `"quoted phrase"` must appear as written.
+  must be in the same turn, in any order. A `"quoted phrase"` must appear as written, as whole words
+  (`"pay"` finds "Apple Pay" but not `Payment.tsx`; `"payment"` finds `Payment.tsx`, since `.` and `/` end
+  a word), with any whitespace between its words, a line break included.
 - Each turn is searched once, in the session that owns it: a fork's inherited turns don't repeat their
   parent's results.
 - A query under 2 characters (quotes and spaces don't count) finds nothing: `total` 0.
