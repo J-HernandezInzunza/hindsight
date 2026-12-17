@@ -6,8 +6,9 @@ command, an editor panel) can be built without touching the parser.
 It is versioned. Additive changes keep the version; anything else bumps it.
 
 There are two payloads, so the first load stays fast: a light **index** of every session, and the
-**session detail** fetched when you zoom into one. `hindsight json` prints the index;
-`hindsight json --session <id>` prints one session's detail.
+**session detail** fetched when you zoom into one. A third, **search**, finds turns by their text.
+`hindsight json` prints the index; `hindsight json --session <id>` prints one session's detail;
+`hindsight json --search <query>` prints search results. A fourth, **full text**, has no CLI form.
 
 ## Index
 
@@ -65,6 +66,7 @@ There are two payloads, so the first load stays fast: a light **index** of every
       "branchChange": "feature-x|null",
       "reply": "…|null",                // Claude's final text message in this turn
       "replyTruncated": false,
+      "earlier": [{ "text": "…", "truncated": false }],  // Claude's messages before the final one
       "context": 168000,                // how full the context was at the turn's last call; null if none
       "contextByCall": [151000, 168000], // the same at each of the turn's calls, in order
       "toolCalls": 7
@@ -86,6 +88,56 @@ There are two payloads, so the first load stays fast: a light **index** of every
     }
   ],
   "lastReply": "…|null"                 // Claude's final text message on the active path
+}
+```
+
+## Search
+
+`/api/search?q=<query>` (or `hindsight json --search <query>`).
+
+```jsonc
+{
+  "q": "webhook retry",                 // the query as given
+  "total": 12,                          // every turn that matched; results stop at 200
+  "results": [                          // newest first; turns found only by a file last
+    {
+      "sessionId": "…",
+      "turn": 7,                        // conversation turn number; for a rewound prompt, the slot it held
+      "ts": "…|null",
+      "rewound": false,                 // a prompt discarded by a rewind
+      "where": ["prompt", "reply", "file"],  // the parts a query word was found in, in this order
+      "snippet": "…",                   // one line, about 160 characters around the first match, … where cut
+      "file": "src/webhooks.ts|null",   // the first edited file a word was found in
+      "at": 12054,                      // where the first match is in the text the snippet came from
+      "length": 152943,                 // that text's full length (the detail cuts prompts at 4,000)
+      "count": 7,                       // every match in the turn: prompt, all of Claude's text, files
+      "places": [                       // the snippets that show them, in reading order; at most 10
+        {
+          "where": "prompt",            // prompt, reply or file
+          "snippet": "…",               // one line, up to about 160 characters, … where cut
+          "matches": 3,                 // the matches in this snippet
+          "shown": true                 // the turn's text in the session shows it (see below)
+        }
+      ]
+    }
+  ]
+}
+```
+
+## Full text
+
+`/api/text/<sessionId>/<turn>` gives a turn's prompt and Claude's final message without the 4,000-character
+cut, for a view that needs what the detail left out. `?rewound=<ts>` picks a rewound prompt instead, by
+its time (its turn number is the slot it held, which a kept turn shares). An unknown session, turn or time
+is a 404.
+
+```jsonc
+{
+  "sessionId": "…",
+  "turn": 7,
+  "file": "/Users/me/.claude/projects/-Users-me-Projects-app/2f11c024-….jsonl",  // the transcript
+  "prompt": { "text": "…|null", "length": 152943, "line": 1284 },  // line: the record's line in file, 1-based
+  "reply": { "text": "…|null", "length": 2210, "line": 1302 }      // null: no text from Claude, or rewound
 }
 ```
 
@@ -147,9 +199,34 @@ There are two payloads, so the first load stays fast: a light **index** of every
 - A turn's `reply` is Claude's final text message in that turn, capped at 4,000 characters with its
   line breaks kept, and `replyTruncated` is true when it was cut; `reply` is `null` when Claude wrote
   no text in the turn (interrupted, or it ended on a tool call).
+- A turn's `earlier` is every text message Claude wrote in the turn before the final one, in order,
+  each capped at 4,000 characters with `truncated` true when cut; `[]` when there were none. Search
+  finds matches in them.
 - `last.assistantTail` is the last 160 characters of Claude's final message, only when
   `endsOnQuestion` is true; otherwise `null`.
 - Text is data. Views render it with `textContent` or escaping, never as HTML.
+
+**Search**
+- A turn is searched as its prompt, every text message Claude wrote in it (not only the last), and the
+  files it edited. Tool calls and their output aren't searched. A rewound prompt is searched on its own.
+- Case-insensitive. Words match anywhere, inside longer words too ("pay" finds `Payment.tsx`). Every word
+  must be in the same turn, in any order; a `"quoted phrase"` must appear as written.
+- Each turn is searched once, in the session that owns it: a fork's inherited turns don't repeat their
+  parent's results.
+- A query under 2 characters (quotes and spaces don't count) finds nothing: `total` 0.
+- The snippet comes from the first part listed in `where`.
+- A match is a run of characters that query words cover; overlapping or touching words make one match.
+- Places don't overlap, and a place's `matches` are exactly the ones its snippet shows. Each of Claude's
+  messages in the turn gives its own places. `shown` is true for the prompt and Claude's messages,
+  which a session's detail has as text (`prompt`, `earlier`, `reply`); false for files.
+  When the places stop at 10, `count` minus their `matches` is how many come after.
+- Order: turns found in a prompt or reply, newest first, then turns found only by a file, newest first.
+
+**Full text**
+- `text` is the whole prompt or final message, line breaks kept. Over 500,000 characters it is `null`:
+  `length` and `line` say how long it is and where to find it in the transcript.
+- A turn number is a conversation number, and only the session's own turns are there: a fork's inherited
+  turns are in the session that owns them.
 
 **Redo**
 - The fork's first prompt is compared with the parent's turn `afterTurn + 1`, both lowercased with

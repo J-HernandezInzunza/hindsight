@@ -80,6 +80,28 @@ test('/api/session/:id returns one session; an unknown id is a 404', async (t) =
   assert.deepEqual(JSON.parse(missing.body), { error: 'no session nope' });
 });
 
+test('/api/search?q= returns the matching turns; no q finds nothing', async (t) => {
+  const s = await start(t);
+  const r = await get(s.url, { path: `/api/search?q=${encodeURIComponent('"health check"')}` });
+  assert.equal(r.status, 200);
+  const body = JSON.parse(r.body);
+  assert.equal(body.q, '"health check"');
+  assert.deepEqual(body.results.map((x) => [x.sessionId, x.turn]), [['sf-root', 1]]);
+  assert.deepEqual(JSON.parse((await get(s.url, { path: '/api/search' })).body), { q: '', total: 0, results: [] });
+  assert.equal((await get(s.url, { path: '/api/search?q=health', token: null })).status, 403);
+});
+
+test("/api/text/:id/:turn returns a turn's full text; unknown is a 404", async (t) => {
+  const s = await start(t);
+  const r = await get(s.url, { path: '/api/text/sf-root/1' });
+  assert.equal(r.status, 200);
+  const body = JSON.parse(r.body);
+  assert.deepEqual([body.sessionId, body.turn, body.prompt.text], ['sf-root', 1, 'Add a health check endpoint to the API']);
+  assert.equal((await get(s.url, { path: '/api/text/sf-root/9' })).status, 404);
+  assert.equal((await get(s.url, { path: '/api/text/nope/1' })).status, 404);
+  assert.equal((await get(s.url, { path: '/api/text/sf-root/x' })).status, 404);
+});
+
 test('API responses are not cached by the browser', async (t) => {
   const s = await start(t);
   const r = await get(s.url, { path: '/api/index' });

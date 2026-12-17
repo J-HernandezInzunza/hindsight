@@ -11,6 +11,9 @@
   --lime: #e6f5c8;
   --coral: light-dark(#d2432e, #ff6f59);
   --sel: light-dark(#e6f5c8, #203a2c);
+  /* Search matches: a highlighter, so they read on any bubble and coral stays the selection's (D81). */
+  --hit: light-dark(#ffe27a, #6b5600);
+  --hit-ring: light-dark(#8a6800, #ffe27a); /* the highlight's own gold, for the current match's ring and the strip's "Match k of n": 4.8:1 on the strip, 4:1 on the fill; dark uses the light fill */
   --node: light-dark(#ffffff, #15231f);
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
@@ -80,6 +83,7 @@ main { padding-block: 16px; }
 
 .btn { font: 600 13px var(--sans); border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 8px 12px; cursor: pointer; min-height: 38px; white-space: nowrap; }
 .btn:hover { border-color: var(--ink); }
+.btn:disabled { opacity: .45; cursor: default; border-color: var(--line); }
 .btn.pri { background: var(--band); border-color: var(--band); color: #fff; }
 :focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
 
@@ -109,10 +113,11 @@ main { padding-block: 16px; }
 .row.dim { opacity: .45; }
 /* A session with no name or branch to go by (D43). */
 .untitled { color: var(--mute); font-style: italic; }
-.rail mark { background: color-mix(in srgb, var(--coral) 25%, transparent); color: inherit; border-radius: 2px; }
+.rail mark { background: var(--hit); color: var(--ink); border-radius: 2px; }
 .rail .tools { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 10px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; border-radius: 10px 10px 0 0; }
 .tools .sbar { display: flex; gap: 6px; align-items: center; }
 .search { flex: 1; width: 100%; font: 14px var(--sans); padding: 8px 10px; min-height: 38px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+.search:focus-visible { outline-color: var(--hit-ring); } /* search's gold, like the current match's ring and the strip's link (D86): 5.2:1 on light, 14:1 on dark */
 .pop { position: relative; }
 .pop .menu { position: absolute; right: 0; top: calc(100% + 4px); width: 230px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); padding: 6px; z-index: 5; }
 .menu label { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; font-size: 13px; cursor: pointer; }
@@ -148,6 +153,9 @@ main { padding-block: 16px; }
 .scalebar { position: absolute; right: 12px; bottom: 12px; z-index: 4; display: flex; gap: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 2px; box-shadow: 0 2px 8px rgb(0 0 0 / .08); }
 .scalebar .btn { min-height: 30px; padding: 4px 10px; border-color: transparent; font-variant-numeric: tabular-nums; }
 .scalebar .btn:hover { border-color: var(--line); }
+.linhelp { position: absolute; right: 12px; bottom: 60px; z-index: 4; max-width: 380px; margin: 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .14); }
+.linhelp[hidden] { display: none; }
+.linhelp ul { margin-top: 6px; }
 .ln { fill: none; stroke: var(--green); stroke-width: 2.5; }
 .ln.on { stroke: var(--coral); }
 .ln.hl:not(.on) { stroke: color-mix(in srgb, var(--coral) 70%, transparent); }
@@ -217,6 +225,75 @@ main { padding-block: 16px; }
 .legend { margin-top: 8px; }
 .legend p, .legend ul { margin: 0; }
 .legend ul { list-style: none; padding: 0; }
+
+/* Search results (D78): they take the centre while a search is on. A row: the turn's number, then who
+   said it and when (and where else the words are), then the snippet with the words marked. */
+#view .rv { flex: 1; min-width: 0; }
+.rv { min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.rv .rhead { position: static; }
+.zhead > .btn.pri { min-width: 112px; } /* "← Back Esc" and "← Zoom out" the same width: the titles start at one x (D89) */
+.rhead q { quotes: '“' '”'; }
+.rbody { flex: 1; min-height: 0; overflow: auto; }
+.btn.pri kbd { background: transparent; color: var(--lime); border-color: color-mix(in srgb, var(--lime) 50%, transparent); margin-left: 4px; }
+.rnote { margin: 0; padding: 8px 16px; font-size: 13px; color: var(--mute); border-bottom: 1px solid var(--line); }
+.rgrp + .rgrp { border-top: 1px solid var(--line); }
+/* A session's header in the results: a tinted band, so it's clear at a glance which turns belong to
+   which session; the whole band folds the session's results. */
+.rgh { display: flex; gap: 8px; align-items: baseline; width: 100%; padding: 8px 16px; border: 0; border-bottom: 1px solid var(--line); text-align: left; font: inherit; color: var(--ink); cursor: pointer;
+  background: light-dark(color-mix(in srgb, var(--green) 8%, var(--bg)), color-mix(in srgb, var(--green) 16%, var(--bg))); }
+.rgh:hover { background: light-dark(color-mix(in srgb, var(--green) 13%, var(--bg)), color-mix(in srgb, var(--green) 22%, var(--bg))); }
+.rgh .tw { flex: 0 0 auto; width: 12px; font-size: 14px; line-height: 1; color: var(--ink); transition: transform .12s ease; transform: rotate(90deg); }
+.rgrp.shut .rgh .tw { transform: none; }
+.rgh .lbl { flex: 1; min-width: 0; font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rgh .meta { font-size: 12px; white-space: nowrap; }
+.rgrp .rgh + .hitw { margin-top: 4px; }
+.rgrp.shut .hitw { display: none; }
+.rgrp.shut .rgh { border-bottom: 0; }
+.rhead .zrow .zcoll { justify-self: end; width: auto; min-height: 28px; font-size: 12.5px; }
+.hit { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 8px; width: 100%; padding: 8px 16px 12px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; line-height: 1.45; text-align: left; cursor: pointer; }
+.hitw:hover { background: var(--panel); }
+.hitw.on { background: var(--sel); }
+.hitw:has(.hmore) .hit { padding-bottom: 4px; }
+.hit .tn { grid-row: span 2; align-self: start; height: 22px; margin-top: 2px; border-radius: 11px; border: 2px solid var(--green); display: grid; place-items: center; font: 600 11px var(--sans); font-variant-numeric: tabular-nums; }
+.hit.gone .tn { border-style: dashed; border-color: var(--coral); color: var(--coral); }
+.hit .top { display: flex; gap: 8px; align-items: baseline; min-width: 0; font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.hit .who { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.hit .who.reply { color: var(--green); }
+.hit .who.file { color: var(--ink); }
+.hit .tm { white-space: nowrap; }
+.hit .rw { color: var(--coral); font-weight: 600; white-space: nowrap; }
+.hit .snip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.hit .snip.mono { font: 12px var(--mono); }
+/* A card's places (D84): who said each, the first snippet on two lines, the rest on one. */
+.hit .places { display: grid; gap: 4px; margin-top: 2px; min-width: 0; }
+.hit .place { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: 8px; min-width: 0; }
+.hit .place .who { padding-top: 2px; color: var(--mute); }
+.hit .place + .place .snip { -webkit-line-clamp: 1; }
+.hit .pmore { padding-left: 64px; font-size: 12px; color: var(--mute); }
+.hitw .hmore { display: block; margin: 0 0 0 120px; padding: 0 0 12px; font-size: 12px; color: var(--green); }
+.plist { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 2px; }
+.plist button { display: grid; grid-template-columns: 24px 56px minmax(0, 1fr); gap: 8px; width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; border-radius: 6px; font: 13px/1.45 var(--sans); color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
+.plist button:hover { background: var(--panel); }
+.plist .n { color: var(--mute); font-variant-numeric: tabular-nums; }
+.plist .who { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); padding-top: 1px; }
+.plist .who.reply { color: var(--green); }
+.plist .mono { font: 12px var(--mono); }
+.hit.gone .snip { text-decoration: line-through; text-decoration-color: var(--coral); color: var(--mute); }
+.rv mark, .detail mark, .zlist mark { background: var(--hit); color: var(--ink); border-radius: 2px; }
+.zlist mark.cur { outline: 2px solid var(--hit-ring); outline-offset: 1px; }
+/* A turn a search opened takes focus from script (tabindex -1, not in the tab order); the coral ring on
+   it already says where you are, and a second coral frame stayed behind when the strip moved on. */
+.zlist .turn[tabindex="-1"]:focus-visible { outline: none; }
+.hfiles { list-style: none; margin: 0; padding: 0; font: 12px var(--mono); }
+.hfiles li { padding: 2px 0; overflow-wrap: anywhere; }
+/* Search mode over a turn a result opened (D80). */
+.sstrip { display: flex; align-items: center; gap: 8px; padding: 4px 16px; min-height: 36px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 13px; }
+.sstrip q { quotes: '“' '”'; font-weight: 600; }
+.sstrip .grow { flex: 1; }
+.sstrip .scount { color: var(--hit-ring); font-weight: 600; text-decoration-color: var(--hit-ring); } /* the same gold as the ring it points at (D86) */
+.detail .full.start { max-height: calc(6 * 1.45em + 20px); overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+/* The turn a result opened: ringed, like the selection on the map. */
+.zlist .found { box-shadow: 0 0 0 2px var(--coral); border-radius: 8px; }
 
 /* Detail panel: follows the selection (D37); the footer sits at the bottom of a card's view. */
 .detail { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
@@ -344,9 +421,23 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .zfacts .sep { color: var(--line); }
 .zfacts .zchips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .zfacts .chip { font-size: 11.5px; padding: 0 6px; }
-.zstatus { flex: 0 0 auto; display: grid; gap: 3px; justify-items: end; text-align: right; font-size: 12.5px; color: var(--mute); font-variant-numeric: tabular-nums; }
-.zstatus b { color: var(--ink); font-weight: 600; }
-.zstatus .askline { color: var(--coral); font-weight: 600; }
+.zhead .zcoll[hidden] { display: block; visibility: hidden; } /* keeps its room: nothing shifts when it shows */
+/* Compact headers (D90). The turn view: two rows, the way back · crumbs › title · Collapse all, then one
+   muted line: what the session is on the left, "? Left on a question" on the right. The results: one
+   row, the way back · Search › the query · the counts · Collapse all. Titles stay on one line, cut with …. */
+.zhead.z2 { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: center; padding: 8px 16px; }
+.zhead.z1 { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; padding: 8px 16px; }
+.zhead.z1 > .btn.pri, .zhead.z2 > .btn.pri { min-height: 32px; padding: 4px 12px; }
+.ztl { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex: 1 1 auto; }
+.ztl .crumbs { display: block; flex: 0 1 auto; max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ztl .crumbs .link { display: inline-block; max-width: calc(100% - 1em); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; } /* a cut crumb ends in …, not mid-letter */
+.zhead .ztl h3 { display: block; margin: 0; font: 700 17px/1.3 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ztl h3 q { quotes: '“' '”'; }
+.zline { grid-column: 2 / 4; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 16px; min-height: 20px; }
+.zline .askline { color: var(--coral); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+.rstat { flex: 0 0 auto; font-size: 12.5px; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rstat b { color: var(--ink); font-weight: 600; }
+.zhead.z2 > .hmap { grid-column: 1 / -1; margin-top: 6px; }
 .zhead h3 { font: 700 19px/1.2 var(--sans); margin: 2px 0 3px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .turns { position: relative; padding: 14px 16px 20px; }
 /* The line runs through every row, centred on the 40px marker column. It starts at the ▶ marker of a
@@ -380,7 +471,9 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
    to show is clickable all over (pointer cursor); the button is its keyboard control. */
 .bubble { --bub: var(--panel); margin: 6px 0 2px; padding: 6px 11px; border-radius: 4px 10px 10px 10px; background: var(--bub);
   box-shadow: 0 0 0 1px var(--line); line-height: 1.45; transition: box-shadow .12s ease; }
-.bubble .bt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(var(--lines, 2) * 1.45em); overflow: hidden; }
+/* The clip edge sits 4px out (2px top and bottom), padding taken back by margin, so the current
+   search match's ring isn't cut at the start or end of a line; the text doesn't move. */
+.bubble .bt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(var(--lines, 2) * 1.45em + 4px); overflow: hidden; padding: 2px 4px; margin: -2px -4px; }
 .bubble.open .bt { max-height: none; }
 .bubble .who { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; margin-right: 6px; }
 .bubble .more { display: block; margin-top: 3px; padding: 0; border: 0; background: none; font: 600 12.5px var(--sans); color: var(--coral); cursor: pointer; }
@@ -398,7 +491,33 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .reply .qend { display: block; margin-top: 4px; padding-top: 4px; border-top: 1px dotted color-mix(in srgb, var(--coral) 45%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
 .reply .qend[hidden], .bubble.open .qend:not(.keep) { display: none; }
 .bubble .cutline { display: none; margin-top: 4px; font-size: 12px; color: var(--mute); font-style: italic; }
+.bubble .cutline .fullbtn { font: 600 12px var(--sans); font-style: normal; color: var(--coral); text-decoration: none; }
+.bubble .cutline .fullbtn:hover { text-decoration: underline; }
+/* The full text past the cut (D79): a scroller inside the bubble, so a long paste keeps the list's rhythm. */
+.bubble.full-open > .bt, .bubble.full-open > .more { display: none; }
+.ftext { margin: 2px 0 4px; }
+.fhead { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 12px; color: var(--mute); }
+.fhead .btn { margin-left: auto; }
+.fbody { max-height: min(360px, 45vh); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 12px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); cursor: text; }
+.fload, .ferr { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; color: var(--mute); }
+.ferr { color: var(--coral); }
+.fbar { width: 48px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--green), transparent) 0 0 / 200% 100%; animation: fbar 1.2s linear infinite; }
+@keyframes fbar { to { background-position: -200% 0; } }
+.fcap { margin: 4px 0; display: grid; gap: 6px; font-size: 13px; }
+.fcap p { margin: 0; }
+.btn.sm { min-height: 28px; padding: 2px 10px; font-size: 12.5px; }
 .bubble.open .cutline { display: block; }
+/* Claude's earlier messages in a turn (D85): a quiet fold under the prompt; opened, small bubbles on a
+   thin rail, the list scrolling past a set height whatever the number of messages. */
+.efold { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 2px 0; border: 0; background: none; font: 600 12px var(--sans); color: var(--mute); cursor: pointer; }
+.efold:hover { color: var(--ink); }
+.efold .tw { display: inline-block; width: 10px; transition: transform .12s ease; }
+.efold[aria-expanded="true"] .tw { transform: rotate(90deg); }
+.efold .ehits { margin-left: 2px; padding: 0 8px; border-radius: 99px; background: var(--hit); color: var(--ink); font-size: 11px; }
+.efold .ehits[hidden] { display: none; }
+.elist { max-height: 250px; overflow: auto; margin: 4px 0 0 4px; padding: 0 4px 0 10px; border-left: 2px solid color-mix(in srgb, var(--green) 30%, transparent); }
+.elist[hidden] { display: none; }
+.ebub { --bub: var(--bg); --lines: 2; font-size: 13px; margin: 4px 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent); }
 .reply.none { --bub: var(--bg); box-shadow: none; outline: 1px dashed var(--line); outline-offset: 0; color: var(--mute); font-style: italic; }
 /* Each turn is a card (D56): your prompt, Claude's reply and what changed read as one unit. Hovering a
    turn deepens its card (the turn the minimap marks); hovering a bubble draws its edge in the speaker's

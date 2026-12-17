@@ -11,13 +11,17 @@ const INDEX_TEXT_CAP = 200;
 const DETAIL_TEXT_CAP = 4000;
 const TURN_REPLY_CAP = 4000; // per turn; covers ~94% of replies whole
 const TAIL_CAP = 160;
+const SEARCH_LIMIT = 200;
+const SNIPPET = 160;
+const PLACES = 10; // the most places a search result lists (D84)
+const TEXT_CAP = 500_000; // the most /api/text sends of one prompt or reply (D79)
 
 const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
 const REDO_MIN_PREFIX = 12;
 const REDO_MIN_JACCARD = 0.6;
 const indexText = (s) => (s == null ? null : oneLine(s).slice(0, INDEX_TEXT_CAP));
 
-export function createExtractor({ configDir, now = () => new Date() }) {
+export function createExtractor({ configDir, now = () => new Date(), textCap = TEXT_CAP }) {
   configDir = path.resolve(configDir);
   const cache = new Map(); // file -> { mtimeMs, size, transcript }
   const stats = { reads: 0, models: 0 };
@@ -86,7 +90,7 @@ export function createExtractor({ configDir, now = () => new Date() }) {
       const src = sourceOf.get(id);
       const continuedFrom = src ? { sessionId: src, uuids: files.get(src).transcript.uuids } : null;
       const a = analyzeSession(s.transcript, { continuedFrom });
-      const me = { id, projectKey: s.projectKey, transcript: s.transcript, a, parent: null, shift: 0 };
+      const me = { id, projectKey: s.projectKey, file: s.file, transcript: s.transcript, a, parent: null, shift: 0 };
       memo.set(id, me);
 
       if (a.lastCopied) {
@@ -222,6 +226,8 @@ export function createExtractor({ configDir, now = () => new Date() }) {
         branchChange: t.branchChange,
         reply: t.reply === null ? null : t.reply.slice(0, TURN_REPLY_CAP),
         replyTruncated: t.reply !== null && t.reply.length > TURN_REPLY_CAP,
+        // What Claude wrote before its last message (D85): search finds it, so the view can show it.
+        earlier: t.said.slice(0, -1).map((x) => ({ text: x.slice(0, TURN_REPLY_CAP), truncated: x.length > TURN_REPLY_CAP })),
         context: t.context,
         contextByCall: t.contextByCall,
         toolCalls: t.toolCalls,
@@ -243,7 +249,73 @@ export function createExtractor({ configDir, now = () => new Date() }) {
     };
   }
 
-  return { index, session, stats };
+  // Full-text search (D77): every own turn's prompt, Claude's text and edited files, and every rewound
+  // prompt, numbered by the slot it held (D39). A turn matches when every term is in it; newest first,
+  // turns found only by a file after the rest.
+  // The lowercased text of each session is kept beside the model and rebuilt with it.
+  let docsFor = null;
+  let docs = [];
+  function searchDocs() {
+    const m = model();
+    if (docsFor === m) return docs;
+    docs = [];
+    for (const s of m.sessions) {
+      for (const t of s.a.turns) {
+        const fields = { prompt: t.text, reply: t.said.join('\n'), files: t.files };
+        docs.push({ sessionId: s.id, turn: t.local + s.shift, ts: t.ts, rewound: false, fields, said: t.said, hay: hayOf(fields) });
+      }
+      for (const r of s.a.rewinds) {
+        r.discarded.forEach((d, i) => {
+          const fields = { prompt: d.text, reply: '', files: [] };
+          docs.push({ sessionId: s.id, turn: r.local + s.shift + 1 + i, ts: d.ts, rewound: true, fields, said: [], hay: hayOf(fields) });
+        });
+      }
+    }
+    docsFor = m;
+    return docs;
+  }
+
+  function search(q, limit = SEARCH_LIMIT) {
+    const terms = searchTerms(q);
+    if (!terms.length) return { q, total: 0, results: [] };
+    const has = (text) => terms.some((w) => text.toLowerCase().includes(w));
+    // Turns found only by a file path come last (D78): a common word floods with folder names.
+    const found = searchDocs().filter((d) => terms.every((w) => d.hay.includes(w)))
+      .map((d) => ({ d, fileOnly: !has(d.fields.prompt) && !has(d.fields.reply) }));
+    found.sort((x, y) => x.fileOnly - y.fileOnly || cmpNullsLast(y.d.ts, x.d.ts) || cmp(x.d.sessionId, y.d.sessionId) || x.d.turn - y.d.turn);
+    return {
+      q,
+      total: found.length,
+      results: found.slice(0, limit).map(({ d }) => {
+        const file = d.fields.files.find(has) ?? null;
+        const where = [has(d.fields.prompt) && 'prompt', has(d.fields.reply) && 'reply', file && 'file'].filter(Boolean);
+        const text = where[0] === 'prompt' ? d.fields.prompt : where[0] === 'reply' ? d.fields.reply : file ?? d.fields.prompt;
+        const low = text.toLowerCase();
+        const at = Math.min(...terms.map((w) => low.indexOf(w)).filter((i) => i >= 0));
+        return { sessionId: d.sessionId, turn: d.turn, ts: d.ts, rewound: d.rewound, where, snippet: snippet(text, terms), file, at, length: text.length, ...placesOf(d, terms) };
+      }),
+    };
+  }
+
+  // A turn's prompt and Claude's final message uncapped (D79), each with its length and its line in the
+  // transcript; over textCap characters, no text. A rewound prompt is picked by its time. null: unknown.
+  function text(id, turn, { rewound = null } = {}) {
+    const s = model().sessions.find((x) => x.id === id);
+    if (!s) return null;
+    const part = (t, line) => ({ text: t.length > textCap ? null : t, length: t.length, line });
+    const out = (prompt, reply) => ({ sessionId: s.id, turn, file: s.file, prompt, reply });
+    if (rewound !== null) {
+      for (const r of s.a.rewinds) {
+        const i = r.discarded.findIndex((d, k) => d.ts === rewound && r.local + s.shift + 1 + k === turn);
+        if (i >= 0) return out(part(r.discarded[i].text, r.discarded[i].line), null);
+      }
+      return null;
+    }
+    const t = s.a.turns.find((x) => x.local + s.shift === turn);
+    return t ? out(part(t.text, t.line), t.reply === null ? null : part(t.reply, t.replyLine)) : null;
+  }
+
+  return { index, session, search, text, stats };
 }
 
 // Is `redo` (a fork's first prompt) a retry of `original` (the parent's turn after the split)?
@@ -261,6 +333,75 @@ export function redoKind(original, redo) {
   const jaccard = shared / (wa.size + wb.size - shared);
   const paths = (ws) => [...ws].filter(isPath).sort().join('\n');
   return jaccard >= REDO_MIN_JACCARD && paths(wa) === paths(wb) ? 'edited' : null;
+}
+
+const hayOf = (f) => [f.prompt, f.reply, ...f.files].join('\n').toLowerCase();
+
+// The query's terms, lowercased: "quoted phrases" whole, other words one by one. Under 2 characters in
+// all, nothing.
+export function searchTerms(q) {
+  const terms = [];
+  const rest = String(q ?? '').replace(/"([^"]*)"/g, (_, p) => { if (oneLine(p)) terms.push(oneLine(p).toLowerCase()); return ' '; });
+  for (const w of rest.replace(/"/g, ' ').split(/\s+/)) if (w) terms.push(w.toLowerCase());
+  return terms.join('').length < 2 ? [] : terms;
+}
+
+// Every match in a turn (D84), counted as the view marks them: a run of characters any term covers.
+// Places are the snippets that show them, in reading order (prompt, each of Claude's messages, files):
+// a place starts up to 60 characters before its first match and takes every match that ends inside it,
+// so the matches a place counts are exactly the ones its snippet shows.
+// shown: the turn view draws that text (the prompt and every message of Claude's, D85; files only as
+// chips, not a text to mark). At most PLACES; count still counts every match.
+function placesOf(d, terms) {
+  const texts = [
+    ['prompt', d.fields.prompt, true],
+    ...d.said.map((x) => ['reply', x, true]),
+    ...d.fields.files.map((f) => ['file', f, false]),
+  ];
+  let count = 0;
+  const places = [];
+  for (const [where, text, shown] of texts) {
+    const spans = matchSpans(text, terms);
+    count += spans.length;
+    let from = 0; // places don't overlap: each starts where the last one stopped
+    for (let k = 0; k < spans.length && places.length < PLACES;) {
+      const start = Math.max(from, spans[k][0] - 60);
+      let end = Math.max(start + SNIPPET, spans[k][1]); // a match longer than a snippet stays whole
+      let matches = 0;
+      while (k < spans.length && spans[k][1] <= end) { k++; matches++; }
+      if (k < spans.length && spans[k][0] < end) end = spans[k][0]; // never half a match
+      from = end;
+      const body = oneLine(text.slice(start, end));
+      places.push({ where, snippet: `${start > 0 ? '…' : ''}${body}${end < text.length ? '…' : ''}`, matches, shown });
+    }
+  }
+  return { count, places };
+}
+
+// [start, end) of each run of characters a term covers, case-insensitive: splitMatches in web/model.js.
+function matchSpans(text, terms) {
+  const low = text.toLowerCase();
+  const hit = new Uint8Array(text.length);
+  for (const w of terms) for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + 1)) hit.fill(1, i, i + w.length);
+  const spans = [];
+  for (let i = 0; i < text.length; i++) {
+    if (!hit[i]) continue;
+    const j = hit.indexOf(0, i);
+    spans.push([i, j < 0 ? text.length : j]);
+    i = j < 0 ? text.length : j;
+  }
+  return spans;
+}
+
+// About SNIPPET characters of `text` on one line, around the first term found, cut with … where cut.
+function snippet(text, terms) {
+  const line = oneLine(text);
+  if (line.length <= SNIPPET) return line;
+  const low = line.toLowerCase();
+  const at = Math.min(...terms.map((w) => low.indexOf(w)).filter((i) => i >= 0), line.length);
+  const start = Math.max(0, Math.min(at - 60, line.length - SNIPPET));
+  const end = Math.min(line.length, start + SNIPPET);
+  return `${start > 0 ? '…' : ''}${line.slice(start, end).trim()}${end < line.length ? '…' : ''}`;
 }
 
 const words = (s) => s.split(' ').map((w) => w.replace(/^[("'`]+|[)"'`.,;:!?]+$/g, '')).filter(Boolean);

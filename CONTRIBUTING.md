@@ -17,7 +17,7 @@ npm test
 | `npm test` | runs every `test/*.test.mjs` with `node --test` |
 | `npm run fixtures` | rebuilds `test/fixtures/` from `scripts/build-fixtures.mjs` |
 | `node src/cli.mjs serve [--no-open] [--session <id>] [--detach]` | starts the view on `127.0.0.1` (a random port) and opens it, on the given session; `--detach` returns once it's up and leaves it running. Stops after 15 minutes with no page open, or 12 hours |
-| `node src/cli.mjs json [--session <id>]` | prints the data contract for your config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`) |
+| `node src/cli.mjs json [--session <id> \| --search <query>]` | prints the data contract for your config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`) |
 | `node src/cli.mjs doctor` | prints versions, the config dir, session count, read time and format warnings (what `/hindsight:doctor` shows) |
 
 To try it on a fixture instead of your own sessions:

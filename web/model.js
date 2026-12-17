@@ -731,3 +731,65 @@ export const eventAt = {
   compaction: (c) => c.afterTurn + 0.5,
   split: (afterTurn) => (afterTurn ?? 0) + 0.5,
 };
+
+// ---------- search (D77, D78) ----------
+
+// A query's terms, lowercased: "quoted phrases" whole, other words one by one; under 2 characters in
+// all, none. The same rule as the server's searchTerms (src/index.mjs), which a test holds them to.
+export function queryTerms(q) {
+  const one = (s) => s.replace(/\s+/g, ' ').trim();
+  const terms = [];
+  const rest = String(q ?? '').replace(/"([^"]*)"/g, (_, p) => { if (one(p)) terms.push(one(p).toLowerCase()); return ' '; });
+  for (const w of rest.replace(/"/g, ' ').split(/\s+/)) if (w) terms.push(w.toLowerCase());
+  return terms.join('').length < 2 ? [] : terms;
+}
+
+// `text` cut into [piece, isMatch] runs: every place a term appears, in any case; overlapping or
+// touching matches join into one run.
+export function splitMatches(text, terms) {
+  const low = text.toLowerCase();
+  const hit = new Uint8Array(text.length);
+  for (const w of terms) {
+    if (!w) continue;
+    for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + 1)) hit.fill(1, i, i + w.length);
+  }
+  const out = [];
+  for (let i = 0; i < text.length;) {
+    let j = i;
+    while (j < text.length && hit[j] === hit[i]) j++;
+    out.push([text.slice(i, j), hit[i] === 1]);
+    i = j;
+  }
+  return out;
+}
+
+// Reading order, top to bottom: by turn, and a rewound prompt (which comes first in the turn list) before
+// the turn that replaced it.
+const byReading = (x, y) => x.r.turn - y.r.turn || Number(Boolean(y.r.rewound)) - Number(Boolean(x.r.rewound)) || (x.r.ts < y.r.ts ? -1 : 1);
+
+// Search results grouped by session, in the order each session first appears, each session's hits in
+// reading order; each hit keeps its index in the results.
+export function groupHits(results) {
+  const groups = new Map();
+  results.forEach((r, i) => {
+    if (!groups.has(r.sessionId)) groups.set(r.sessionId, { sessionId: r.sessionId, hits: [] });
+    groups.get(r.sessionId).hits.push({ r, i });
+  });
+  for (const g of groups.values()) g.hits.sort(byReading);
+  return [...groups.values()];
+}
+
+// One session's search results in reading order. Each keeps its index in the results.
+export function sessionMatches(results, sessionId) {
+  return results.map((r, i) => ({ r, i })).filter((x) => x.r.sessionId === sessionId).sort(byReading);
+}
+
+// A search result's match count for its card and the panel (D84): with the places named when some hold
+// more than one match, so "5 matches" over 4 rows doesn't read as a miscount. When the places stop
+// short of the count (at 10), how many places there are isn't known: only the matches.
+export function matchCount(r) {
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const inPlaces = r.places.reduce((a, p) => a + p.matches, 0);
+  const label = n(r.count, 'match', 'matches');
+  return inPlaces < r.count || r.places.length === r.count ? label : `${label} in ${n(r.places.length, 'place', 'places')}`;
+}
