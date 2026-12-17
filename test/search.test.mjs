@@ -46,6 +46,32 @@ test('search: a quoted phrase matches only as written', () => {
   assert.equal(demo.search('"form payment"').total, 0);
 });
 
+test('search: a quoted word matches whole words only, in any case (D92)', () => {
+  assert.deepEqual(hits(demo.search('"pay"')), [['demo-checkout', 4, false], ['demo-checkout', 4, true]]);
+  assert.deepEqual(hits(demo.search('"PAY"')), hits(demo.search('"pay"')));
+  // "." and "/" end a word, so a quoted word still finds a path; "payments" isn't "payment".
+  const files = demo.search('"payment"').results.map((r) => r.file);
+  assert.ok(files.includes('src/checkout/Payment.tsx'));
+  assert.ok(!files.includes('src/api/payments.ts'));
+  // An edge that isn't a word character has no boundary to check.
+  assert.equal(demo.search('".tsx"').total, demo.search('.tsx').total);
+});
+
+test('search: a quoted phrase matches across a line break or extra spaces (D92)', (tt) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hindsight-phrase-'));
+  tt.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'projects', 'p'), { recursive: true });
+  const rec = (o) => JSON.stringify({ cwd: '/p', sessionId: 's1', timestamp: t('09:00'), isSidechain: false, ...o });
+  fs.writeFileSync(path.join(dir, 'projects', 'p', 's1.jsonl'), [
+    rec({ type: 'user', uuid: 'u1', parentUuid: null, message: { role: 'user', content: 'Check the payment\nform, then the payment   form tests' } }),
+    rec({ type: 'assistant', uuid: 'a1', parentUuid: 'u1', message: { id: 'm1', role: 'assistant', content: [{ type: 'text', text: 'Done.' }] } }),
+  ].join('\n'));
+  const r = createExtractor({ configDir: dir }).search('"Payment Form"');
+  assert.equal(r.total, 1);
+  assert.equal(r.results[0].count, 2);
+  assert.equal(r.results[0].at, 10);
+});
+
 test('search: a file path matches, and says which file', () => {
   const [r] = demo.search('summary.tsx').results;
   assert.deepEqual([r.sessionId, r.turn, r.where, r.file, r.snippet], ['demo-checkout', 6, ['file'], 'src/checkout/Summary.tsx', 'src/checkout/Summary.tsx']);
@@ -175,10 +201,11 @@ import { queryTerms, splitMatches, groupHits, sessionMatches, matchCount } from 
 import { searchTerms } from '../src/index.mjs';
 
 test('queryTerms: the view reads a query exactly as the server does', () => {
-  for (const q of ['', 'a', 'Apple Pay', '  "payment form"  stripe', '"unclosed quote', '""', 'a"b"c', ' " ', 'WEBHOOK   retry']) {
+  for (const q of ['', 'a', 'Apple Pay', '  "payment form"  stripe', '"unclosed quote', '""', 'a"b"c', ' " ', 'WEBHOOK   retry', '"Pay"', '"  a  b "']) {
     assert.deepEqual(queryTerms(q), searchTerms(q), q);
   }
-  assert.deepEqual(queryTerms('Stripe "card form"'), ['card form', 'stripe']);
+  assert.deepEqual(queryTerms('Stripe "card form"'), ['"card form"', 'stripe']);
+  assert.deepEqual(queryTerms('"a"'), [], 'quotes don\'t count toward 2 characters');
 });
 
 test('splitMatches: marks every term in any case, merging overlaps, and keeps the rest as is', () => {
@@ -187,6 +214,14 @@ test('splitMatches: marks every term in any case, merging overlaps, and keeps th
   assert.deepEqual(splitMatches('webhooks', ['web', 'hook']), [['webhook', true], ['s', false]]);
   assert.deepEqual(splitMatches('nothing here', ['zzz']), [['nothing here', false]]);
   assert.deepEqual(splitMatches('', ['a']), []);
+});
+
+test('splitMatches: a quoted term marks whole words, across any whitespace (D92)', () => {
+  assert.deepEqual(splitMatches('Pay for payment, pay.', ['"pay"']),
+    [['Pay', true], [' for payment, ', false], ['pay', true], ['.', false]]);
+  assert.deepEqual(splitMatches('the payment\n  form', ['"payment form"']), [['the ', false], ['payment\n  form', true]]);
+  assert.deepEqual(splitMatches('a.tsx b', ['".tsx"']), [['a', false], ['.tsx', true], [' b', false]]);
+  assert.deepEqual(splitMatches('Payment.tsx', ['"payment"', 'tsx']), [['Payment', true], ['.', false], ['tsx', true]]);
 });
 
 test('groupHits: sessions in the order they first appear, each one\'s hits in reading order, with their index', () => {

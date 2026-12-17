@@ -8,10 +8,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Search every session: type in the rail's search box and hindsight finds the turns where your prompt,
-  Claude's reply or an edited file holds every word you typed (a "quoted phrase" matches as written).
-  The results replace the map, grouped by session, with the words marked; click one to read the turn
-  in the panel, double-click to open it in its session, and Back returns to the results. Esc goes back
-  to the map and keeps your search. Rewound prompts are found too, marked as rewound.
+  Claude's reply or an edited file holds every word you typed. Put a word or phrase in "quotes" to
+  match whole words only: `"pay"` finds "Apple Pay" but not "payment", and a quoted phrase is found
+  across a line break. The results replace the map, grouped by session, with the words marked; click
+  one to read the turn in the panel, double-click to open it in its session, and Back returns to the
+  results. Esc goes back to the map and keeps your search. Rewound prompts are found too, marked as
+  rewound.
 - Each result shows every place its words appear in the turn, not just the first: up to three on the
   card, each marked You, Claude or File, with "+N more places" for the rest, and how many matches the
   turn holds. The panel lists them all; click one to open the turn at that match. Within a session,

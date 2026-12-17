@@ -245,6 +245,13 @@ test('rail filter: no search and no filters keeps every session', () => {
   assert.deepEqual(railHits('', []).hits, ['demo-checkout', 'demo-single-page', 'demo-stripe']);
 });
 
+test('rail filter: a query with quotes matches names by the same terms as search (D92)', () => {
+  assert.deepEqual(railHits('"payment"', []).hits, ['demo-checkout', 'demo-stripe']); // one by its first prompt
+  assert.deepEqual(railHits('"pay"', []).hits, []);
+  assert.deepEqual(railHits('"steps" checkout', []).hits, ['demo-single-page']);
+  assert.deepEqual(railHits('"', []).hits, railHits('', []).hits, 'a lone quote filters nothing yet');
+});
+
 test('rail filter: each filter reads its index field', () => {
   assert.deepEqual(RAIL_FILTERS.map((f) => f.key), ['fork', 'redo', 'rewind', 'compaction', 'question']);
   assert.deepEqual(railHits('', ['fork']).hits, ['demo-single-page', 'demo-stripe']);

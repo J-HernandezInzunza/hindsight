@@ -278,9 +278,10 @@ export function createExtractor({ configDir, now = () => new Date(), textCap = T
   function search(q, limit = SEARCH_LIMIT) {
     const terms = searchTerms(q);
     if (!terms.length) return { q, total: 0, results: [] };
-    const has = (text) => terms.some((w) => text.toLowerCase().includes(w));
+    const res = terms.map(termRegex);
+    const has = (text) => res.some((re) => text.search(re) >= 0);
     // Turns found only by a file path come last (D78): a common word floods with folder names.
-    const found = searchDocs().filter((d) => terms.every((w) => d.hay.includes(w)))
+    const found = searchDocs().filter((d) => res.every((re) => d.hay.search(re) >= 0))
       .map((d) => ({ d, fileOnly: !has(d.fields.prompt) && !has(d.fields.reply) }));
     found.sort((x, y) => x.fileOnly - y.fileOnly || cmpNullsLast(y.d.ts, x.d.ts) || cmp(x.d.sessionId, y.d.sessionId) || x.d.turn - y.d.turn);
     return {
@@ -290,9 +291,8 @@ export function createExtractor({ configDir, now = () => new Date(), textCap = T
         const file = d.fields.files.find(has) ?? null;
         const where = [has(d.fields.prompt) && 'prompt', has(d.fields.reply) && 'reply', file && 'file'].filter(Boolean);
         const text = where[0] === 'prompt' ? d.fields.prompt : where[0] === 'reply' ? d.fields.reply : file ?? d.fields.prompt;
-        const low = text.toLowerCase();
-        const at = Math.min(...terms.map((w) => low.indexOf(w)).filter((i) => i >= 0));
-        return { sessionId: d.sessionId, turn: d.turn, ts: d.ts, rewound: d.rewound, where, snippet: snippet(text, terms), file, at, length: text.length, ...placesOf(d, terms) };
+        const at = Math.min(...res.map((re) => text.search(re)).filter((i) => i >= 0));
+        return { sessionId: d.sessionId, turn: d.turn, ts: d.ts, rewound: d.rewound, where, snippet: snippet(text, res), file, at, length: text.length, ...placesOf(d, res) };
       }),
     };
   }
@@ -337,13 +337,24 @@ export function redoKind(original, redo) {
 
 const hayOf = (f) => [f.prompt, f.reply, ...f.files].join('\n').toLowerCase();
 
-// The query's terms, lowercased: "quoted phrases" whole, other words one by one. Under 2 characters in
-// all, nothing.
+// The query's terms, lowercased: "quoted phrases" whole and still in their quotes, other words one by
+// one. Under 2 characters in all (quotes don't count), nothing.
 export function searchTerms(q) {
   const terms = [];
-  const rest = String(q ?? '').replace(/"([^"]*)"/g, (_, p) => { if (oneLine(p)) terms.push(oneLine(p).toLowerCase()); return ' '; });
+  const rest = String(q ?? '').replace(/"([^"]*)"/g, (_, p) => { if (oneLine(p)) terms.push(`"${oneLine(p).toLowerCase()}"`); return ' '; });
   for (const w of rest.replace(/"/g, ' ').split(/\s+/)) if (w) terms.push(w.toLowerCase());
-  return terms.join('').length < 2 ? [] : terms;
+  return terms.join('').replace(/"/g, '').length < 2 ? [] : terms;
+}
+
+// A term as a pattern in any case (D92): a "quoted" term matches whole words, each of its spaces any run
+// of whitespace; a bare word matches anywhere, inside longer words too. termRegex in web/model.js.
+function termRegex(t) {
+  const lit = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!t.startsWith('"')) return new RegExp(lit(t), 'giu');
+  const p = t.slice(1, -1);
+  const before = /^[\p{L}\p{N}_]/u.test(p) ? '(?<![\\p{L}\\p{N}_])' : '';
+  const after = /[\p{L}\p{N}_]$/u.test(p) ? '(?![\\p{L}\\p{N}_])' : '';
+  return new RegExp(`${before}${p.split(' ').map(lit).join('\\s+')}${after}`, 'giu');
 }
 
 // Every match in a turn (D84), counted as the view marks them: a run of characters any term covers.
@@ -352,7 +363,7 @@ export function searchTerms(q) {
 // so the matches a place counts are exactly the ones its snippet shows.
 // shown: the turn view draws that text (the prompt and every message of Claude's, D85; files only as
 // chips, not a text to mark). At most PLACES; count still counts every match.
-function placesOf(d, terms) {
+function placesOf(d, res) {
   const texts = [
     ['prompt', d.fields.prompt, true],
     ...d.said.map((x) => ['reply', x, true]),
@@ -361,7 +372,7 @@ function placesOf(d, terms) {
   let count = 0;
   const places = [];
   for (const [where, text, shown] of texts) {
-    const spans = matchSpans(text, terms);
+    const spans = matchSpans(text, res);
     count += spans.length;
     let from = 0; // places don't overlap: each starts where the last one stopped
     for (let k = 0; k < spans.length && places.length < PLACES;) {
@@ -378,11 +389,13 @@ function placesOf(d, terms) {
   return { count, places };
 }
 
-// [start, end) of each run of characters a term covers, case-insensitive: splitMatches in web/model.js.
-function matchSpans(text, terms) {
-  const low = text.toLowerCase();
+// [start, end) of each run of characters a term's pattern covers: splitMatches in web/model.js.
+function matchSpans(text, res) {
   const hit = new Uint8Array(text.length);
-  for (const w of terms) for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + 1)) hit.fill(1, i, i + w.length);
+  for (const re of res) {
+    re.lastIndex = 0;
+    for (let m = re.exec(text); m; m = re.exec(text)) { hit.fill(1, m.index, m.index + m[0].length); re.lastIndex = m.index + 1; }
+  }
   const spans = [];
   for (let i = 0; i < text.length; i++) {
     if (!hit[i]) continue;
@@ -394,11 +407,10 @@ function matchSpans(text, terms) {
 }
 
 // About SNIPPET characters of `text` on one line, around the first term found, cut with … where cut.
-function snippet(text, terms) {
+function snippet(text, res) {
   const line = oneLine(text);
   if (line.length <= SNIPPET) return line;
-  const low = line.toLowerCase();
-  const at = Math.min(...terms.map((w) => low.indexOf(w)).filter((i) => i >= 0), line.length);
+  const at = Math.min(...res.map((re) => line.search(re)).filter((i) => i >= 0), line.length);
   const start = Math.max(0, Math.min(at - 60, line.length - SNIPPET));
   const end = Math.min(line.length, start + SNIPPET);
   return `${start > 0 ? '…' : ''}${line.slice(start, end).trim()}${end < line.length ? '…' : ''}`;
