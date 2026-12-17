@@ -596,6 +596,19 @@ export function rescale(scale, next, scroll, at) {
   return { scale: s, left: Math.max(0, x * s - at.x), top: Math.max(0, y * s - at.y) };
 }
 
+// A mouse drag on the timeline, along one axis: the scroll position it asks for, kept inside 0..max,
+// and how far past an edge the content gives way (positive moves it right or down). The give starts at
+// half the pointer's speed and never reaches OVERPAN px, so even a family that fits the view moves a
+// little under the pointer, then settles back when let go.
+export const OVERPAN = 64;
+
+export function dragPan(start, delta, max) {
+  const want = start - delta;
+  const scroll = Math.min(max, Math.max(0, want));
+  const past = scroll - want;
+  return { scroll, over: Math.sign(past) * OVERPAN * Math.abs(past) / (Math.abs(past) + 2 * OVERPAN) };
+}
+
 // Branches that don't name a piece of work.
 const TRUNKS = new Set(['main', 'master', 'trunk', 'develop', 'dev']);
 

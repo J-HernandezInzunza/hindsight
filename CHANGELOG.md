@@ -59,6 +59,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Token counts say what they count: a turn shows how many tokens Claude wrote in it ("33k written"),
   and the Context strip how much Claude read ("96k in context"), so the two no longer look alike. Each
   turn's card shows its context total in its top right.
+- Dragging the map past its edge gives a little, up to 64px, and eases back when you let go, so the
+  map feels movable even when the whole family fits the view.
 - The resume and fork commands use the panel's full width, with a clipboard in each box's top right that
   copies the command in one click (a tick says it worked) instead of a separate Copy button.
 - The session panel's "Forks off it" comes after Files changed and folds like the other sections; folded,

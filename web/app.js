@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, branchChain, splitInfo, story, queryTerms, splitMatches, groupHits, sessionMatches, matchCount } from './model.js';
+import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, LW, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, segments, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, branchChain, splitInfo, story, queryTerms, splitMatches, groupHits, sessionMatches, matchCount } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -1880,11 +1880,20 @@ document.addEventListener('wheel', (e) => {
 
 // Drag with the mouse to pan (touch and trackpads scroll natively). A drag moves the scroll position,
 // so scrollbars and keys keep working; once it has moved, the click it ends with doesn't select.
+// Past an edge the map gives way a little (dragPan, model.js), even when it fits the view, and eases
+// back when let go: --ox and --oy on the sizer, which style.css turns into a shift.
 let pan = null;
 let swallowClick = false;
+const overpan = (sizer, x, y) => {
+  sizer.style.setProperty('--ox', `${x}px`);
+  sizer.style.setProperty('--oy', `${y}px`);
+};
 document.addEventListener('pointerdown', (e) => {
   const lin = e.pointerType === 'mouse' && e.button === 0 && e.target.closest?.('.lin');
-  if (lin) pan = { lin, id: e.pointerId, x: e.clientX, y: e.clientY, left: lin.scrollLeft, top: lin.scrollTop, moved: false };
+  if (lin) {
+    pan = { lin, sizer: lin.querySelector('.sizer'), id: e.pointerId, x: e.clientX, y: e.clientY, left: lin.scrollLeft, top: lin.scrollTop,
+      maxX: lin.scrollWidth - lin.clientWidth, maxY: lin.scrollHeight - lin.clientHeight, moved: false };
+  }
 });
 document.addEventListener('pointermove', (e) => {
   if (!pan || e.pointerId !== pan.id) return;
@@ -1896,13 +1905,17 @@ document.addEventListener('pointermove', (e) => {
     pan.lin.classList.add('panning');
     pan.lin.setPointerCapture(pan.id);
   }
-  pan.lin.scrollLeft = pan.left - dx;
-  pan.lin.scrollTop = pan.top - dy;
+  const x = dragPan(pan.left, dx, pan.maxX);
+  const y = dragPan(pan.top, dy, pan.maxY);
+  pan.lin.scrollLeft = x.scroll;
+  pan.lin.scrollTop = y.scroll;
+  if (pan.sizer) overpan(pan.sizer, x.over, y.over);
 });
 for (const type of ['pointerup', 'pointercancel']) {
   document.addEventListener(type, () => {
     if (pan?.moved) {
       pan.lin.classList.remove('panning');
+      if (pan.sizer) overpan(pan.sizer, 0, 0);
       swallowClick = true;
       setTimeout(() => { swallowClick = false; }, 0);
     }
