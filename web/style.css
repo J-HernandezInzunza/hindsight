@@ -430,6 +430,7 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .zhead.z1 > .btn.pri, .zhead.z2 > .btn.pri { min-height: 32px; padding: 4px 12px; }
 .ztl { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex: 1 1 auto; }
 .ztl .crumbs { display: block; flex: 0 1 auto; max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ztl .crumbs .link { display: inline-block; max-width: calc(100% - 1em); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; } /* a cut crumb ends in …, not mid-letter */
 .zhead .ztl h3 { display: block; margin: 0; font: 700 17px/1.3 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .ztl h3 q { quotes: '“' '”'; }
 .zline { grid-column: 2 / 4; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 16px; min-height: 20px; }
