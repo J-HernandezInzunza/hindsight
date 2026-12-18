@@ -12,9 +12,9 @@
 .vmap .mcap { padding: 6px 10px; border-bottom: 1px solid var(--line); }
 .vmap .grip { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 2; }
 .vmap .grip::after { content: ''; position: absolute; left: 3px; top: 50%; height: 36px; margin-top: -18px; border-left: 3px double var(--mute); opacity: .55; }
-.vmap .grip:hover::after, .vmap .grip:focus-visible::after, .vmap.resizing .grip::after { opacity: 1; border-color: var(--coral); }
+.vmap .grip:hover::after, .vmap .grip:focus-visible::after, .vmap.resizing .grip::after { opacity: 1; border-color: var(--pick); }
 .mhelp { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: var(--mute); font: 600 11px/1 var(--sans); cursor: pointer; padding: 0; }
-.mhelp[aria-expanded="true"] { border-color: var(--coral); color: var(--coral); }
+.mhelp[aria-expanded="true"] { border-color: var(--pick); color: var(--pick); }
 /* The legend sits in the box, between the caption and the map, so it never covers either. */
 /* Capped and scrollable, so on a short window it never crowds out the list or the lanes. */
 .mlegend { display: grid; gap: 4px; padding: 8px 10px; max-height: 40vh; overflow: auto; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 12px; }
@@ -30,7 +30,7 @@
 .mlane.empty { stroke-dasharray: 3 3; }
 .mhit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; pointer-events: stroke; }
 .mhit:not([data-zoom]) { cursor: default; }
-.mhit[data-zoom]:focus-visible { outline: none; stroke: color-mix(in srgb, var(--coral) 35%, transparent); }
+.mhit[data-zoom]:focus-visible { outline: none; stroke: color-mix(in srgb, var(--pick) 35%, transparent); }
 .mhit[data-zoom]:hover { stroke: color-mix(in srgb, var(--green) 22%, transparent); }
 .mconn { fill: none; stroke: color-mix(in srgb, var(--green) 82%, var(--ink)); stroke-width: 3; stroke-linecap: round; }
 .mconn.on { stroke: var(--coral); }
@@ -44,6 +44,8 @@
 .mpill .pg { fill: var(--lime); }
 .mpill.ask .pb { fill: var(--ask); stroke: var(--ask); }
 .mpill .pq { fill: light-dark(#fff, #1d0b07); font: 800 8.5px var(--sans); text-anchor: middle; dominant-baseline: central; }
-.mband { fill: color-mix(in srgb, var(--coral) 8%, transparent); stroke: color-mix(in srgb, var(--coral) 55%, transparent); stroke-width: 1; stroke-dasharray: 3 3; }
+/* The turns on screen (UX review 8): a neutral frame, so it doesn't read as a selection or an error; coral stays the
+   path back to the start. */
+.mband { fill: color-mix(in srgb, var(--ink) 5%, transparent); stroke: color-mix(in srgb, var(--ink) 40%, transparent); stroke-width: 1; stroke-dasharray: 3 3; }
 .mhov path { stroke: var(--green); stroke-width: 1.5; stroke-dasharray: 3 2; }
 .mhov circle { fill: none; stroke: var(--green); stroke-width: 2; stroke-dasharray: 3 2; }

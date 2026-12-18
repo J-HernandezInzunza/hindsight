@@ -6,8 +6,6 @@
 .rail details:first-child { border-top: 0; }
 .rail summary { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; cursor: pointer; font-weight: 600; font-size: 14px; background: var(--panel); list-style: none; min-height: 44px; align-items: center; }
 .rail summary::-webkit-details-marker { display: none; }
-.rail summary::before { content: '▸'; color: var(--mute); }
-.rail details[open] summary::before { content: '▾'; }
 .rail summary .lbl { flex: 1; }
 .row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 5px 12px; font-size: 13px; cursor: pointer; }
 .row:hover { background: var(--panel); }
@@ -29,7 +27,7 @@
 .menu label { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; font-size: 13px; cursor: pointer; }
 .menu label:hover { background: var(--panel); }
 .menu .n { margin-left: auto; color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
-.badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--coral); color: #fff; font-size: 11px; margin-left: 5px; }
+.badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--band); color: var(--lime); font-size: 11px; margin-left: 5px; }
 #fstate { display: grid; gap: 6px; }
 #fstate:empty { display: none; }
 .fpills { display: flex; flex-wrap: wrap; gap: 5px; }

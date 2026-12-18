@@ -119,6 +119,14 @@ export function isSelected(sel, id, from) {
   return sel.at === 'whole' || String(sel.at) === String(from);
 }
 
+// Whether a session's card or pill (from 'whole') or its outcome card ('end') is on the path to the pick (D128): the
+// trail runs through it and it isn't the pick itself. The path is coral; the pick, blue. An outcome card is never on a
+// path (the path ends at it only when it's picked). line: trail()'s.
+export function onPath(line, sel, id, from) {
+  if (!sel || from === 'end') return false;
+  return line.has(id) && !isSelected(sel, id, from);
+}
+
 // A card's turn list for the panel (D37, D39): its turns in order. Each rewind's discarded prompts come
 // first, struck, numbered by the slot each held (afterTurn + 1 + i); the last carries the discarded
 // turns' commits and file edits; then the kept turn with the same number (kept: true). Compactions sit
@@ -309,6 +317,18 @@ export function elapsed(t0, t1) {
   if (min < 60) return `${min} min`;
   const h = Math.round(min / 60);
   return h < 48 ? `${h} h` : `${Math.round(h / 24)} days`;
+}
+
+// A session's span, short enough for the panel's first line: the day, or the days as a range, then the times as a
+// range, tight ("Dec 16 · 3:09–5:30 PM", "Dec 16–17 · 3:09 PM–1:10 AM"). Locale: the user's, by default.
+export function shortSpan(t0, t1, locale) {
+  if (!t0) return '';
+  const a = new Date(t0), b = new Date(t1);
+  const tight = (v) => v.replace(/\s+–\s+/, '–');
+  const day = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
+  const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' });
+  if (a.toDateString() === b.toDateString()) return `${day.format(a)} · ${tight(time.formatRange(a, b))}`;
+  return `${tight(day.formatRange(a, b))} · ${time.format(a)}–${time.format(b)}`;
 }
 
 // A turn's prompt in a session's detail, its own turns or the ones it inherited; null if it has none.

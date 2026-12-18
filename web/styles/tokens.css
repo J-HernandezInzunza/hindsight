@@ -14,10 +14,13 @@
   --green: light-dark(#00463c, #3f9f86);
   --band: #00463c;
   --lime: #e6f5c8;
-  /* One colour, one meaning (Q84, rule 35). Coral: this way, the selection, its trail and where things split
-     (the logo's dot). Trouble: what went wrong (failed, declined, blocked or stopped calls, rewinds, context
+  /* One colour, one meaning (Q84, rule 35, D128). Coral: a path, the line from the start to what you picked through
+     every session on the way, and where paths split (the logo's line and dot). Pick (blue): the thing picked. Trouble: what went wrong (failed, declined, blocked or stopped calls, rewinds, context
      going down, errors). Ask: Claude asked you something. Calls to action are green, like links. */
   --coral: light-dark(#d2432e, #ff6f59);
+  /* Pick (D128): the thing you picked or are pointing at: a selected card's or pill's outline, the picked turn, the
+     turn a search opened, the focus ring. Never a line: the path to it is coral. */
+  --pick: light-dark(#1f5fd1, #78a6ff);
   --trouble: light-dark(#b4235a, #ff7aa8);
   --ask: light-dark(#6a46c2, #b8a2ff);
   --sel: light-dark(#e6f5c8, #203a2c);

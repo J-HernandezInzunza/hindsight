@@ -83,13 +83,13 @@
 /* A fork in brief: the map's card without the session's line through it. */
 .fcard { position: relative; display: grid; gap: 2px; align-content: start; background: var(--bg); border: 1.5px solid var(--line); border-radius: 9px; padding: 7px 10px; font-size: 13px; line-height: 1.35; min-width: 0; }
 /* A fork's pill and card open the same thing: pointing at either lights both, as on the map (D114). */
-.fc:hover > .fcard, .fc:has(:focus-visible) > .fcard { border-color: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 22%, transparent); }
-.fc:hover > .forkpill, .fc:has(:focus-visible) > .forkpill { transform: translateY(-1px) scale(1.05); box-shadow: 0 0 0 3px color-mix(in srgb, var(--coral) 35%, transparent), 0 3px 8px rgb(0 0 0 / .18); }
+.fc:hover > .fcard, .fc:has(:focus-visible) > .fcard { border-color: var(--pick); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 20%, transparent); }
+.fc:hover > .forkpill, .fc:has(:focus-visible) > .forkpill { transform: translateY(-1px) scale(1.05); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 35%, transparent), 0 3px 8px rgb(0 0 0 / .18); }
 @media (prefers-reduced-motion: reduce) { .fc:hover > .forkpill, .fc:has(:focus-visible) > .forkpill { transform: none; } }
 .fcard .fopen { all: unset; display: grid; gap: 2px; min-width: 0; cursor: pointer; }
 .fcard .fopen::after { content: ''; position: absolute; inset: 0; border-radius: 9px; } /* the whole card opens the fork */
 .fcard .fopen:focus-visible { outline: none; }
-.fcard:has(.fopen:focus-visible) { outline: 2px solid var(--coral); outline-offset: 2px; }
+.fcard:has(.fopen:focus-visible) { outline: 2px solid var(--pick); outline-offset: 2px; }
 .fcard .t { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fcard .k { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fcard .sub { color: var(--mute); font-weight: 400; font-size: 12px; }
@@ -104,7 +104,7 @@
 .fpills::before { content: ''; position: absolute; left: -32px; width: 28px; top: 14.5px; border-top: 3px solid var(--coral); }
 .fpills .lead { font-size: 12px; color: var(--mute); margin-right: 2px; }
 .fpills .forkpill { position: static; translate: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
-.fpills .forkpill[aria-expanded="true"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--coral) 35%, transparent); }
+.fpills .forkpill[aria-expanded="true"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 35%, transparent); }
 .fone { margin: 8px 0 0 52px; max-width: 420px; }
 .fcard[hidden] { display: none; }
 /* A continuation ends this session's list too: the line stops at its marker (6 + 11 + 16 / 2). */
@@ -113,8 +113,8 @@
 .tn { position: relative; z-index: 1; height: 26px; border-radius: 13px; background: var(--bg); border: 2.5px solid var(--green); display: grid; place-items: center; font: 600 12px var(--sans); font-variant-numeric: tabular-nums; margin-top: 4px; }
 /* A turn's number is a button that shows the turn in the panel (D94): coral on hover, like the picked turn. */
 button.tn { padding: 0; color: var(--ink); cursor: pointer; transition: border-color .12s ease, color .12s ease; }
-button.tn:hover, .turn.picked button.tn { border-color: var(--coral); color: var(--coral); }
-button.tn:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+button.tn:hover, .turn.picked button.tn { border-color: var(--pick); color: var(--pick); }
+button.tn:focus-visible { outline: 2px solid var(--pick); outline-offset: 2px; }
 .tb { border-radius: 8px; padding: 6px 10px; }
 .tb p { margin: 2px 0 0; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
 .tt { font-size: 12px; color: var(--mute); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
@@ -136,17 +136,14 @@ button.tn:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; 
    search match's ring isn't cut at the start or end of a line; the text doesn't move. */
 .bubble .bt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(var(--lines, 2) * 1.45em + 4px); overflow: hidden; padding: 2px 4px; margin: -2px -4px; }
 .bubble.open .bt { max-height: none; }
-.bubble .who { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; margin-right: 6px; }
-.bubble .more { display: block; margin-top: 3px; padding: 0; border: 0; background: none; font: 600 12.5px var(--sans); color: var(--green); cursor: pointer; }
+.bubble .who { margin-right: 6px; }
+.bubble .more, .sbub .more { display: block; margin-top: 3px; padding: 0; border: 0; background: none; font: 600 12.5px var(--sans); color: var(--green); cursor: pointer; }
 .bubble.has-more { cursor: pointer; }
-.bubble .more[hidden] { display: none; }
-.bubble .more:hover { text-decoration: underline; text-underline-offset: 2px; }
+.bubble .more[hidden], .sbub .more[hidden] { display: none; }
+.bubble .more:hover, .sbub .more:hover { text-decoration: underline; text-underline-offset: 2px; }
 .you { --bub: var(--bg); --lines: 10; font-size: 14.5px; margin-top: 4px; }
-.you .who { color: var(--mute); }
 .reply { --lines: 2; font-size: 13.5px; }
-.reply .who { color: var(--green); }
 .reply.ask { --bub: color-mix(in srgb, var(--ask) 9%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ask) 35%, transparent); }
-.reply.ask .who { color: var(--ask); }
 .reply .qq, .reply .qend { color: var(--ask); }
 /* A reply left on a question (D57): cut, its question repeats under the start, past a dotted break. */
 .reply .qend { display: block; margin-top: 4px; padding-top: 4px; border-top: 1px dotted color-mix(in srgb, var(--ask) 45%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -206,7 +203,7 @@ button.tn:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; 
 .fbtn { position: relative; text-align: left; font: 13px/1.35 var(--sans); color: var(--ink); background: var(--bg); border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; min-height: 40px; }
 /* From the box back to the dot's centre: 12px gap + 20px to the centre of the 40px column. */
 .fbtn::before, .fbox::before { content: ''; position: absolute; right: 100%; top: 16px; width: 32px; border-top: 3px solid var(--coral); }
-.fbtn:hover { border-color: var(--coral); }
+.fbtn:hover { border-color: var(--pick); }
 .fbtn .k { color: var(--coral); font-weight: 600; }
 .fbox { position: relative; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-start; font: 13px/1.35 var(--sans); background: var(--bg); border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 12px; }
 .fbox .k { color: var(--coral); font-weight: 600; }

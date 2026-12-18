@@ -2,9 +2,13 @@
    chips, and the zoom toast. */
 
 .btn { font: 600 13px var(--sans); border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 8px 12px; cursor: pointer; min-height: 38px; white-space: nowrap; }
+.btn { transition: background-color .12s ease, border-color .12s ease; }
 .btn:hover { border-color: var(--ink); }
 .btn:disabled { opacity: .45; cursor: default; border-color: var(--line); }
 .btn.pri { background: var(--band); border-color: var(--band); color: #fff; }
+/* The ink border is lost on the band, so a primary button lightens on hover and darkens while pressed (D137). */
+.btn.pri:hover:not(:disabled) { background: color-mix(in srgb, var(--band) 84%, #fff); border-color: color-mix(in srgb, var(--band) 84%, #fff); }
+.btn.pri:active:not(:disabled) { background: color-mix(in srgb, var(--band) 80%, #000); border-color: color-mix(in srgb, var(--band) 80%, #000); }
 .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 99px; margin-right: 6px; white-space: nowrap; }
 .t-root { background: var(--band); color: var(--lime); }
 .t-likely { background: color-mix(in srgb, var(--coral) 16%, transparent); color: var(--coral); }
@@ -23,6 +27,16 @@
 .link { background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; color: var(--ink); font-size: inherit; }
 .zrow .btn { width: 100%; min-height: 52px; font-size: 14px; } /* room for a second line, so zooming in and out never shifts the panel (D109) */
 .zrow { display: grid; gap: 4px; justify-items: center; }
+/* Who said it (D126): one label wherever a prompt, a reply or a file is quoted (speaker() in app.js builds it). You in
+   grey, Claude in green, Claude asking you something in violet, a file in ink. Places set only its spacing. */
+.who { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
+.who.is-claude { color: var(--green); }
+.who.is-asked { color: var(--ask); }
+.who.is-file { color: var(--ink); }
+/* A disclosure chevron (D125), for anything that folds (the panel's sections, the rail's projects): drawn, not a
+   text triangle, pointing right when folded and down when open, turning between. Put it on a summary's ::before. */
+.fold > summary::before, .rail summary::before { content: ''; flex: none; width: 8px; height: 8px; margin: 0 4px 2px 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; color: var(--mute); }
+.fold[open] > summary::before, .rail details[open] summary::before { transform: rotate(45deg); margin-bottom: 5px; }
 /* An action button (actionBtn, D107, D108): its arrow and key chip are icons, 18px slots centred on the label's line;
    the faster way, when it has one, a quiet second line inside the button. */
 .btn.act { display: inline-grid; justify-items: center; align-content: center; gap: 1px; }

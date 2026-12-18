@@ -18,7 +18,7 @@
 .rgrp.shut .rgh .tw { transform: none; }
 .rgh .lbl { flex: 1; min-width: 0; font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rgh .meta { font-size: 12px; white-space: nowrap; }
-.rgrp .rgh + .hitw { margin-top: 4px; }
+.rgrp .rgh + .hitw .hit { padding-top: 12px; } /* the 4px inside the row, so a picked or hovered first row meets the heading */
 .rgrp.shut .hitw { display: none; }
 .rgrp.shut .rgh { border-bottom: 0; }
 .rhead .zrow .zcoll { justify-self: end; width: auto; min-height: 28px; font-size: 12.5px; }
@@ -29,9 +29,6 @@
 .hit .tn { grid-row: span 2; align-self: start; height: 22px; margin-top: 2px; border-radius: 11px; border: 2px solid var(--green); display: grid; place-items: center; font: 600 11px var(--sans); font-variant-numeric: tabular-nums; }
 .hit.gone .tn { border-style: dashed; border-color: var(--trouble); color: var(--trouble); }
 .hit .top { display: flex; gap: 8px; align-items: baseline; min-width: 0; font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
-.hit .who { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.hit .who.reply { color: var(--green); }
-.hit .who.file { color: var(--ink); }
 .hit .tm { white-space: nowrap; }
 .hit .rw { color: var(--trouble); font-weight: 600; white-space: nowrap; }
 .hit .snip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
@@ -39,7 +36,7 @@
 /* A card's places (D84): who said each, the first snippet on two lines, the rest on one. */
 .hit .places { display: grid; gap: 4px; margin-top: 2px; min-width: 0; }
 .hit .place { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: 8px; min-width: 0; }
-.hit .place .who { padding-top: 2px; color: var(--mute); }
+.hit .place .who { padding-top: 2px; }
 .hit .place + .place .snip { -webkit-line-clamp: 1; }
 .hit .pmore { padding-left: 64px; font-size: 12px; color: var(--mute); }
 .hitw .hmore { display: block; margin: 0 0 0 120px; padding: 0 0 12px; font-size: 12px; color: var(--green); }
@@ -47,8 +44,7 @@
 .plist button { display: grid; grid-template-columns: 24px 56px minmax(0, 1fr); gap: 8px; width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; border-radius: 6px; font: 13px/1.45 var(--sans); color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
 .plist button:hover { background: var(--panel); }
 .plist .n { color: var(--mute); font-variant-numeric: tabular-nums; }
-.plist .who { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); padding-top: 1px; }
-.plist .who.reply { color: var(--green); }
+.plist .who { padding-top: 1px; }
 .plist .mono { font: 12px var(--mono); }
 .hit.gone .snip { text-decoration: line-through; text-decoration-color: var(--trouble); color: var(--mute); }
 .rv mark, .detail mark, .zlist mark { background: var(--hit); color: var(--ink); border-radius: 2px; }
@@ -63,6 +59,5 @@
 .sstrip q { quotes: '“' '”'; font-weight: 600; }
 .sstrip .grow { flex: 1; }
 .sstrip .scount { color: var(--hit-ring); font-weight: 600; text-decoration-color: var(--hit-ring); } /* the same gold as the ring it points at (D86) */
-.detail .full.start { max-height: calc(6 * 1.45em + 20px); overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
 /* The turn a result opened: ringed, like the selection on the map. */
-.zlist .found { box-shadow: 0 0 0 2px var(--coral); border-radius: 8px; }
+.zlist .found { box-shadow: 0 0 0 2px var(--pick); border-radius: 8px; }

@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, MAP, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, withForks, foldTurns, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, elapsed, nextTheme, readTheme, queryTerms, splitMatches, groupHits, sessionMatches, matchCount } from './model.js';
+import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, MAP, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, onPath, turnList, withForks, foldTurns, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, elapsed, nextTheme, readTheme, shortSpan, queryTerms, splitMatches, groupHits, sessionMatches, matchCount } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -10,6 +10,19 @@ const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const short = (id) => id.slice(0, 8);
 const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
+// Who said it (D126): the one label wherever a prompt, a reply or a file is quoted, so they can't drift apart. kind:
+// 'you', 'claude', 'asked' (Claude asked you something) or 'file'; more: text after the name (" · turn 40"). Styled
+// once, as .who in components.css.
+const SPEAKERS = { you: 'You', claude: 'Claude', asked: 'Claude asked', file: 'File' };
+const speaker = (kind, more = '') => `<span class="who is-${kind}">${SPEAKERS[kind]}${more}</span>`; // is-: never another rule's class (.you is the prompt bubble)
+// A message quoted in the panel (D127), the same bubble wherever the panel shows one, like the turn view's: who said
+// it on top (a speaker()), then the text (html). lines: cut it at that many lines, the whole on hover (full), or with
+// more, behind See more (settleExch); 0 shows it all. extra: html under the text. q: Claude asked you something.
+// when, tip: a time on the label's right, and its tooltip.
+const msgBubble = (who, html, { full = '', lines = 0, more = false, extra = '', q = false, when = '', tip = '', cls = '' } = {}) =>
+  `<div class="sbub ${cls}${q ? ' q' : ''}${more ? ' xb' : ''}"><span class="w">${who}${when ? `<span class="lt" title="${esc(tip)}">${esc(when)}</span>` : ''}</span><span class="t${lines ? ' clamp' : ''}"${lines ? ` style="--lines:${lines}"${more ? '' : ` title="${esc(full)}"`}` : ''}>${html}</span>${extra}${more ? '<button class="more" data-xmore aria-expanded="false" hidden>See more ▾</button>' : ''}</div>`;
+// A search place's speaker: where the words were (prompt, reply, file) as a speaker kind.
+const placeSpeaker = (where) => speaker({ prompt: 'you', reply: 'claude', file: 'file' }[where]);
 const fmtD = (ts) => new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const fmtTm = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const fmtT = (ts) => (ts ? `${fmtD(ts)} ${fmtTm(ts)}` : '–');
@@ -343,7 +356,8 @@ const claudeLast = (s) => (s.last.endsOnQuestion && s.last.assistantTail ? `…$
 function timeline(fam) {
   const sel = state.sel;
   const line = sel ? trail(fam, sel) : new Map();
-  const whole = (id) => (sel?.at === 'whole' && sel.id === id ? 'on' : '');
+  // The pick is blue (on); what the trail runs through on the way to it is coral (path, D128).
+  const whole = (id) => (sel?.at === 'whole' && sel.id === id ? 'on' : onPath(line, sel, id, 'whole') ? 'path' : '');
   const { W, H, items, links: paths, dots: splitDots, ticks } = layout(fam, (id) => state.details.get(id), headHeight);
   const pos = (it) => `left:${it.x}px;top:${it.y}px`;
   const cards = items.map((it) => {
@@ -361,7 +375,7 @@ function timeline(fam) {
       const g = it.g;
       const from = fromLine(s);
       const range = g.from === g.to ? `turn ${g.from}` : `${g.from}–${g.to}`;
-      return `<div class="seg card ${it.compact ? 'compact' : ''} ${isSelected(sel, s.id, 'whole') ? 'on' : ''}" data-sel="${esc(s.id)}" data-from="whole" role="button" tabindex="0"
+      return `<div class="seg card ${it.compact ? 'compact' : ''} ${whole(s.id)}" data-sel="${esc(s.id)}" data-from="whole" role="button" tabindex="0"
         style="${pos(it)};width:${MAP.lane.width}px;height:${it.h}px" aria-label="${esc(label(s))}: ${plural(g.turns, 'turn')}, ${g.from === g.to ? `turn ${g.from}` : `turns ${g.from} to ${g.to}`}"
         title="${g.outputTokens ? `≈ ${kTokens(g.outputTokens)} output tokens · ` : ''}Click to read it, double-click to zoom in"><span class="sp" aria-hidden="true"></span>
         <div class="hd" style="height:${it.head - 16}px">${mapTitle(s) ? `<b>${esc(capped(mapTitle(s)))}</b>` : ''}${from ? `<div class="from">${esc(from)}</div>` : ''}
@@ -374,7 +388,7 @@ function timeline(fam) {
         aria-label="${esc(label(s))}: outcome" style="${pos(it)};width:${MAP.lane.width}px" title="Click to read it, double-click to zoom in">
         ${it.titled && mapTitle(s) ? `<b>${esc(capped(mapTitle(s)))}</b>` : ''}
         <div class="k">Last active ${esc(fmtT(s.end))}</div>
-        ${s.last.prompt ? `<dl class="ex"><dt>You</dt><dd>“${esc(clip(s.last.prompt, 160))}”</dd>${said ? `<dt>Claude</dt><dd class="cl ${ques ? 'qq' : ''}">${esc(clip(said, 200))}</dd>` : ''}</dl>`
+        ${s.last.prompt ? `<dl class="ex"><dt>${speaker('you')}</dt><dd>“${esc(clip(s.last.prompt, 160))}”</dd>${said ? `<dt>${speaker('claude')}</dt><dd class="cl ${ques ? 'qq' : ''}">${esc(clip(said, 200))}</dd>` : ''}</dl>`
           : `<div class="lastp">${s.parent ? 'No turns after forking' : 'No turns'}</div>`}
         <div class="when">${plural(s.turnCount, 'turn')} · ${plural(s.totals.commits, 'commit')} · ${plural(s.totals.files, 'file')}</div></div>`;
   });
@@ -431,8 +445,8 @@ document.addEventListener('input', (e) => { if (e.target.id === 'q') closeLinHel
 // (D57). Inherited rows carry no reply field, so they show only the prompt.
 // A cut bubble's last line offers the rest (D79): `cut` is the part, 'prompt' or 'reply'.
 const cutLine = (part) => `<span class="cutline">Cut at 4,000 characters. <button class="link fullbtn" data-full="${part}">Show the full ${part === 'prompt' ? 'prompt' : 'reply'}</button></span>`;
-const bubble = (cls, who, html, { cut = false, extra = '' } = {}) => `<div class="bubble ${cls}"><div class="bt"><span class="who">${who}</span>${html}</div>${cut ? cutLine(cut) : ''}${extra}<button class="more" data-more aria-expanded="false" hidden>See more ▾</button></div>`;
-const promptBubble = (t) => bubble('you', 'You', esc(t.prompt), { cut: t.truncated && 'prompt' });
+const bubble = (cls, who, html, { cut = false, extra = '' } = {}) => `<div class="bubble ${cls}"><div class="bt">${speaker(who)}${html}</div>${cut ? cutLine(cut) : ''}${extra}<button class="more" data-more aria-expanded="false" hidden>See more ▾</button></div>`;
+const promptBubble = (t) => bubble('you', 'you', esc(t.prompt), { cut: t.truncated && 'prompt' });
 // ask: { tail } when the session was left on this turn's question (D57). The bubble then carries the
 // whole message: its start, and the question in the ask colour (violet, Q84); cut, the question repeats under the start
 // (.qend) so both show without expanding.
@@ -440,11 +454,11 @@ function replyBubble(t, ask) {
   if (t.reply === undefined) return '';
   if (t.reply === null) return '<div class="bubble reply none">No reply text</div>';
   const q = ask && closingQuestion(t.reply, t.replyTruncated, ask.tail);
-  if (!q) return bubble(`reply${ask ? ' ask' : ''}`, `Claude${ask ? ' asked' : ''}`, esc(t.reply), { cut: t.replyTruncated && 'reply' });
+  if (!q) return bubble(`reply${ask ? ' ask' : ''}`, ask ? 'asked' : 'claude', esc(t.reply), { cut: t.replyTruncated && 'reply' });
   const html = q.whole ? `${esc(q.body)}<span class="qq">${esc(q.question)}</span>` : esc(q.body);
   // A reply that is only the question has nothing to repeat it under.
   const extra = q.whole && !q.body.trim() ? '' : `<span class="qend${q.whole ? '' : ' keep'}">${esc(q.question)}</span>`;
-  return bubble('reply ask', 'Claude asked', html, { cut: t.replyTruncated && 'reply', extra });
+  return bubble('reply ask', 'asked', html, { cut: t.replyTruncated && 'reply', extra });
 }
 
 // Claude's messages before its last in the turn (D85), folded under the prompt: small bubbles on a rail,
@@ -737,6 +751,7 @@ function renderDetail() {
   else if (at === 'end') html = endPanel(s, d) + foot(s);
   else html = wholePanel(s, d, fam);
   $('detail').innerHTML = html;
+  settleExch();
   for (const row of document.querySelectorAll('.zlist .turn[data-turn]')) {
     row.classList.toggle('picked', Boolean(picked) && row.dataset.s === state.turn.id && Number(row.dataset.turn) === state.turn.turn);
   }
@@ -829,7 +844,7 @@ function turnButtons(rows, shown = null) {
       r.failed.filter((f) => f.why === 'blocked').length && `${r.failed.filter((f) => f.why === 'blocked').length} blocked`,
       r.stopped && `stopped ${r.stopped}×`].filter(Boolean).map((x) => `<span class="rp">${x}</span>`);
     const m = [r.kept && 'kept', r.commits && plural(r.commits, 'commit'), r.pushes && plural(r.pushes, 'push', 'pushes'), ...rough].filter(Boolean).join(' · ');
-    const reply = r.reply ? `<span class="r${ask ? ' q' : ''}"><span class="w">${ask ? 'Claude asked' : 'Claude'}</span>${esc(r.reply.replace(/\s+/g, ' '))}</span>` : '';
+    const reply = r.reply ? `<span class="r${ask ? ' q' : ''}">${speaker(ask ? 'asked' : 'claude')}${esc(r.reply.replace(/\s+/g, ' '))}</span>` : '';
     return `<li${attrs}><button class="trow" data-open-turn="${r.turn}" title="${esc(fmtT(r.ts))}"><span class="n">${r.turn}</span><span class="p">${esc(r.prompt)}</span>${reply}<span class="m ${r.kept ? 'kept' : ''}">${m}</span></button></li>`;
   };
   // A long list folds its middle (foldTurns): each folded run waits behind "+N more" in its place.
@@ -887,7 +902,8 @@ function splitBlock(s, fam) {
   const info = splitInfo(fam, (id) => state.details.get(id), s);
   const x = sinceSplit(s, parent, pd);
   const later = (t) => (info.sharedAt && t ? `+${elapsed(info.sharedAt, t).replace('under a minute', '<1 min')}` : '');
-  const bubble = (who, text, { q = false, when = '', cls = '' } = {}) => `<div class="sbub ${cls}${q ? ' q' : ''}"><span class="w"><span>${who}</span>${when ? `<span class="lt" title="After Claude’s reply at turn ${info.afterTurn}">${esc(when)}</span>` : ''}</span><span class="t" title="${esc(text)}">${esc(text)}</span></div>`;
+  const bubble = (who, text, { q = false, when = '', cls = '' } = {}) =>
+    msgBubble(who, esc(text), { full: text, lines: cls === 'cl' ? 2 : 3, q, when, tip: `After Claude’s reply at turn ${info.afterTurn}`, cls });
   const facts = (v) => [plural(v.turns, 'turn'), v.commits ? plural(v.commits, 'commit') : 'no commits', v.pushes && 'pushed', v.files && plural(v.files, 'file')].filter(Boolean).join(' · ');
   const end = (v) => (v.question ? '<span class="q">Left on a question</span>' : v.reply ? `<span>Ended: <q>${esc(clip(v.reply, 80))}</q></span>` : '');
   const out = (v) => `<div class="out"><span>${facts(v)}</span>${end(v)}</div>`;
@@ -895,17 +911,17 @@ function splitBlock(s, fam) {
   const asked = r && !r.cut && r.text.trimEnd().endsWith('?');
   const thread = info.shared ? `<div class="thread">
       <div class="from">Shared with ${sessLink(parent.id)} up to turn ${info.afterTurn}</div>
-      ${bubble(`You · turn ${info.afterTurn}`, info.shared)}
-      ${r ? bubble(`Claude${asked ? ' asked' : ''}`, `${r.text}${r.cut ? '…' : ''}`, { q: asked, cls: 'cl' }) : ''}
+      ${bubble(speaker('you', ` · turn ${info.afterTurn}`), info.shared)}
+      ${r ? bubble(speaker(asked ? 'asked' : 'claude'), `${r.text}${r.cut ? '…' : ''}`, { q: asked, cls: 'cl' }) : ''}
       ${info.sharedAt ? `<div class="when">${esc(fmtT(info.sharedAt))}</div>` : ''}</div>`
     : `<div class="nothread">Forked from ${sessLink(parent.id)} before its first turn: nothing was shared.</div>`;
   // An unnamed fork is called by its first prompt (D43), which its bubble already shows: then it carries no name.
   const forkName = title(s).kind === 'prompt' ? '' : `<span class="name">${esc(label(s))}</span>`;
   const redo = info.redo ? `<span class="tag t-likely" title="${info.redo === 'same' ? 'The same prompt as the parent’s next' : 'It edits the parent’s next prompt'}">↻ likely redo</span>` : '';
   const parentWay = `<div class="way parent"><div class="hd"><span class="name">${sessLink(parent.id)}</span><span class="role"><span class="r">Parent</span></span></div>
-    ${info.parentNext ? `${bubble('You', info.parentNext, { when: later(info.parentNextAt) })}${out(x.parent)}` : '<div class="none">You didn’t go on after this; it ended here.</div>'}</div>`;
+    ${info.parentNext ? `${bubble(speaker('you'), info.parentNext, { when: later(info.parentNextAt) })}${out(x.parent)}` : '<div class="none">You didn’t go on after this; it ended here.</div>'}</div>`;
   const forkWay = `<div class="way fork"><div class="hd">${forkName}<span class="role"><span class="r">This fork</span>${redo}</span></div>
-    ${info.tried ? bubble('You', info.tried, { when: later(info.forkedAt) }) : '<div class="none">No turns after forking.</div>'}${out(x.fork)}</div>`;
+    ${info.tried ? bubble(speaker('you'), info.tried, { when: later(info.forkedAt) }) : '<div class="none">No turns after forking.</div>'}${out(x.fork)}</div>`;
   const also = info.siblings.map((c) => `<div><i></i><span>Also forked here${c.redo ? ' (↻ likely redo)' : ''}${later(c.at) ? `, ${esc(later(c.at))}` : ''}: ${sessLink(c.id)}</span></div>`).join('');
   return `<h3 class="splith">How it split${info.afterTurn ? ` <span>· after turn ${info.afterTurn}</span>` : ''}</h3><div class="fsplit">${thread}
     <div class="branch">${info.shared ? '<span class="dot"></span>' : ''}<span class="go"></span><span class="off"></span></div>
@@ -914,13 +930,20 @@ function splitBlock(s, fam) {
 
 // One turn (D94), picked in the turn view: what the list beside it can't show. Its numbers, rough
 // patches, tool calls by tool, files edited and read, context per call; not the conversation again.
+// Claude's reply to the turn, as the last exchange shows it (D140): left on a question at the session's end, the
+// question in violet; cut at four lines. Words a search found are marked, as in the list beside it.
+function turnReply(s, d, t, terms) {
+  if (t.reply === undefined) return '';
+  if (!t.reply) return '<div class="kicker">Claude wrote no reply text.</div>';
+  if (t === d.turns[d.turns.length - 1] && s.last.endsOnQuestion && !terms.length) return lastReplyBubble(s, t.reply, true);
+  return msgBubble(speaker('claude'), `${marked(t.reply, terms)}${t.replyTruncated ? '…' : ''}`, { lines: EXCH_LINES.claude, more: true });
+}
+
 function turnPanel(s, d, t) {
-  const i = d.turns.indexOf(t);
-  const prev = d.turns[i - 1];
-  const next = d.turns[i + 1];
-  const step = (x, dir) => (x ? `<button class="btn sm" data-turn-step="${x.turn}" aria-label="${dir === -1 ? 'Previous' : 'Next'} turn: ${x.turn}">${dir === -1 ? `↑ Turn ${x.turn}` : `Turn ${x.turn} ↓`}</button>` : '');
-  const facts = [esc(fmtT(t.ts)), t.outputTokens && `<b class="kb">${kTokens(t.outputTokens)}</b> tokens written`, t.toolCalls && plural(t.toolCalls, 'tool call'),
-    t.commits && plural(t.commits, 'commit'), t.pushes && plural(t.pushes, 'push', 'pushes')].filter(Boolean).join(' · ');
+  const terms = state.hl?.id === s.id ? state.hl.terms : [];
+  const head = `Turn ${t.turn} of ${d.turns[d.turns.length - 1].turn}`, tokens = t.outputTokens && kTokens(t.outputTokens);
+  // What the turn did that no section below shows (tool calls have their own heading, D140).
+  const done = [t.commits && plural(t.commits, 'commit'), t.pushes && plural(t.pushes, 'push', 'pushes')].filter(Boolean).join(' · ');
   const rough = roughPatches(turnList(d, t.turn, t.turn)).filter((x) => x.kind !== 'rewound');
   const rp = rough.length ? `<h3>Rough patches</h3><ol class="rplist">${t.failed.map((f) => `<li><span class="n">Call ${f.at}</span><span><span class="x">${{ error: 'Failed', declined: 'You declined it', blocked: 'Blocked' }[f.why]}</span>: <code>${esc(f.command ?? f.tool)}</code></span></li>`).join('')}${t.stopped ? `<li class="whole">You <span class="x">stopped Claude</span> in this turn${t.stopped > 1 ? `, ${t.stopped}×` : ''}</li>` : ''}</ol>` : '';
   const tr = toolRows(t);
@@ -934,9 +957,15 @@ function turnPanel(s, d, t) {
   const fileRow = (f, what) => `<li><span class="p" title="${esc(f)}">${esc(f)}</span><span class="n">${what}</span></li>`;
   const files = t.files.length || t.read.length ? fold('tfiles', 'Files', [t.files.length && `${t.files.length} edited`, t.read.length && `${t.read.length} read`].filter(Boolean).join(' · '),
     `<ul class="files">${t.files.map((f) => fileRow(f, t.created.includes(f) ? 'new' : 'edited')).join('')}${t.read.map((f) => fileRow(f, 'read')).join('')}</ul>`) : '';
-  return `<div class="tnav"><button class="link" data-turn-off>← Whole session</button><span>${step(prev, -1)}${step(next, 1)}</span></div>
-    <div class="kicker">${esc(clip(label(s), 60))} · turn ${t.turn} of ${d.turns[d.turns.length - 1].turn}</div><h2>Turn ${t.turn}</h2>
-    <div class="kicker">${facts}</div><p class="full mute tprompt">${esc(clip(t.prompt, 240))}</p>
+  // The same opening as every panel, and as the search result it may have come from (D130 to D133): the turn and
+  // the tokens written, its time in the chip; the session's name; the way back to the session's panel where the others
+  // have their button, saying under it when it also ends a search (D139). Turns are stepped in the list, or by the
+  // search strip's ‹ › (which picks them, D135).
+  return `${dhead(tokens ? `${head} · <b class="kb">${tokens}</b> tokens<span class="wr"> written</span>` : head, tokens ? `${head} · ${tokens} tokens written` : head, fmtT(t.ts))}
+    <h2 class="ptitle" title="${esc(label(s))}">${labelHtml(s)}</h2>
+    ${actionBtn({ label: 'Session overview', attrs: 'data-turn-off', arrow: 'back', wide: true, faster: state.found ? 'and ends the search' : null })}
+    <h3>Prompt and reply</h3><div class="exch">${msgBubble(speaker('you'), `${marked(t.prompt, terms)}${t.truncated ? '…' : ''}`, { lines: EXCH_LINES.you, more: true })}
+    ${turnReply(s, d, t, terms)}</div>${done ? `<div class="kicker">${done}</div>` : ''}
     ${rp}${tools}${files}${turnContext(d, t, Math.max(...d.turns.flatMap((x) => x.contextByCall)))}`;
 }
 
@@ -961,18 +990,67 @@ function turnContext(d, t, top) {
     ${at.during ? cp(at.during, 'during this turn') : ''}${at.after ? cp(at.after, `after this turn, before turn ${t.turn + 1}`) : ''}`);
 }
 
+// A panel's first line, the same on every panel (D130, D131): what it is (facts, html; text: the same as text, for
+// its tooltip), and when, in a chip at the right end. One line always: the facts give way with an ellipsis.
+const dhead = (facts, text, when, tip = when) => `<div class="dhead"><div class="kicker" title="${esc(text)}">${facts}</div>${when ? `<span class="dwhen" title="${esc(tip)}">${esc(when)}</span>` : ''}</div>`;
+
+// The last exchange starts short, the reply a little longer than the prompt (D131); See more shows the rest.
+const EXCH_LINES = { you: 2, claude: 4 };
+// A search preview's bubbles: four lines at least, either side (D136).
+const HIT_LINES = 4;
+// Claude's last reply. Left on a question, the question is in the ask colour and, when the reply is cut, repeats
+// under it (.qend), as in the turn view's replyBubble.
+function lastReplyBubble(s, reply, asked) {
+  const cut = reply.length >= 4000;
+  const q = asked && closingQuestion(reply, cut, s.last.assistantTail);
+  if (!q) return msgBubble(speaker(asked ? 'asked' : 'claude'), `${esc(reply)}${cut ? '…' : ''}`, { lines: EXCH_LINES.claude, more: true, q: asked });
+  const html = q.whole ? `${esc(q.body)}<span class="qq">${esc(q.question)}</span>` : `${esc(q.body)}…`;
+  const extra = q.whole && !q.body.trim() ? '' : `<span class="qend${q.whole ? '' : ' keep'}">${esc(q.question)}</span>`;
+  return msgBubble(speaker('asked'), html, { lines: EXCH_LINES.claude, more: true, q: true, extra });
+}
+
+// Shows See more on the panel's bubbles that overflow their lines (saying so when it hides search matches), and a
+// question's repeat only when the reply is cut.
+function settleExch() {
+  for (const b of document.querySelectorAll('#detail .sbub.xb:not(.open)')) {
+    const t = b.querySelector('.t');
+    const over = t.scrollHeight > t.clientHeight + 1;
+    const more = b.querySelector('[data-xmore]');
+    more.hidden = !over;
+    // A search's words past the cut: the button says so, so a match is never hidden without a word (D134).
+    const bottom = t.getBoundingClientRect().bottom - 2;
+    // No count: marks are per word, so they wouldn't agree with the turn's match count above.
+    const marks = [...t.querySelectorAll('mark')], past = (m) => m.getBoundingClientRect().top >= bottom;
+    const hidden = over && marks.some(past);
+    more.textContent = hidden ? 'See more · matches further in ▾' : 'See more ▾';
+    // A search preview's bubble opens by itself when none of its matches shows above the cut, once (closing it keeps
+    // it closed): as a window scrolled to the first match, so the panel's top stays where it is.
+    if (hidden && marks.every(past) && b.classList.contains('hitopen')) {
+      b.classList.remove('hitopen');
+      b.classList.add('open', 'atmatch');
+      more.textContent = 'See less ▴';
+      more.setAttribute('aria-expanded', 'true');
+      t.scrollTop += marks[0].getBoundingClientRect().top - t.getBoundingClientRect().top - t.clientHeight / 3;
+    }
+    b.classList.toggle('has-more', over);
+    const qend = b.querySelector('.qend:not(.keep)');
+    if (qend) qend.hidden = !over;
+  }
+}
+
 function endPanel(s, d) {
   const last = d.turns[d.turns.length - 1];
   const q = s.last.endsOnQuestion;
   const reply = d.lastReply;
   if (!last) {
-    return `<div class="kicker">${esc(clip(label(s), 60))} · where it stopped</div><h2>No turns yet</h2>
-      <p class="meta">${s.parent ? 'Nothing was sent after forking.' : 'This session has no prompts.'}</p><h3>Pick it up</h3>${cmds(s)}`;
+    return `${dhead('Where it stopped', 'Where it stopped')}<h2 class="ptitle" title="${esc(label(s))}">${labelHtml(s)}</h2>
+      <h3>No turns yet</h3><p class="meta">${s.parent ? 'Nothing was sent after forking.' : 'This session has no prompts.'}</p><h3>Pick it up</h3>${cmds(s)}`;
   }
-  return `<div class="kicker">${esc(clip(label(s), 60))} · where it stopped</div><h2>${q ? 'Left on a question' : 'Last exchange'}</h2>
-    <div class="kicker">${esc(fmtT(s.end))}</div>${zoomBtn('Zoom into its turns')}
-    <div class="kicker">You</div><p class="full mute">${esc(last.prompt)}${last.truncated ? '…' : ''}</p>
-    ${reply ? `<div class="kicker">Claude${q ? ' asked back' : ' replied'}</div><p class="full ${q ? 'ask' : ''}">${esc(reply)}${reply.length >= 4000 ? '…' : ''}</p>` : '<div class="kicker">Claude wrote no reply text.</div>'}
+  return `${dhead('Where it stopped', 'Where it stopped', s.end && `Last active ${fmtT(s.end)}`)}<h2 class="ptitle" title="${esc(label(s))}">${labelHtml(s)}</h2>
+    ${zoomBtn('Zoom into its turns')}
+    <h3>${q ? 'Left on a question' : 'Last exchange'}</h3>
+    <div class="exch">${msgBubble(speaker('you'), `${esc(last.prompt)}${last.truncated ? '…' : ''}`, { lines: EXCH_LINES.you, more: true })}
+    ${reply ? lastReplyBubble(s, reply, q) : '<div class="kicker">Claude wrote no reply text.</div>'}</div>
     <h3>Pick it up</h3>${cmds(s)}
     <h3>Overall</h3><div class="kicker">${plural(s.turnCount, 'turn')} · ${plural(s.totals.commits, 'commit')} · ${plural(s.totals.pushes, 'push', 'pushes')} · ${plural(s.totals.files, 'file')}</div>`;
 }
@@ -1053,7 +1131,7 @@ function contextSection(s, d) {
     <div class="clbl">${stripSummary(st)}</div>
     <div class="cfrom">Started at <b>${kTokens(st.start)}</b> in context${s.parent ? ' (from its parent)' : ''} → ended at <b>${kTokens(st.end)}</b> · ${signed(added)}</div>`);
 }
-const stripSummary = (st) => `<span>Fullest <b>${kTokens(st.peak)}</b>${st.compactions.length ? ` · compacted ${st.compactions.length}×` : ''}</span><span>At the end <b>${kTokens(st.end)}</b></span>`;
+const stripSummary = (st) => `<span><i class="sw" aria-hidden="true"></i>Fullest <b>${kTokens(st.peak)}</b>${st.compactions.length ? ` · compacted ${st.compactions.length}×` : ''}</span><span>At the end <b>${kTokens(st.end)}</b></span>`;
 const signed = (n) => (n === 0 ? '±0' : `<span class="${n > 0 ? 'up' : 'down'}">${n > 0 ? '+' : '−'}${kTokens(Math.abs(n))}</span>`);
 
 // The readout: hovering a bar swaps the line under the strip for that bar's size and its change from the
@@ -1099,11 +1177,11 @@ function flashTurn(turn) {
 }
 
 // One turn's panel (D94). A row in a range's Turns list opens the turn view at that turn and picks it; in the
-// turn view, clicking a turn (not one of its buttons or links) picks it; ↑ ↓ step; "Whole session" lets go.
+// turn view, clicking a turn (not one of its buttons or links) picks it, and so do the search strip's ‹ › for the
+// turn they land on; "Session overview" lets go.
 // Opens a session's turn view at a turn and picks it; keyboard users land on the turn, not on the page.
 function openTurn(id, turn) {
-  zoomTo(id, turn).then(() => {
-    pickTurn(id, turn);
+  zoomTo(id, turn, { pick: true }).then(() => {
     flashTurn(turn);
     const row = document.querySelector(`.zlist .turn[data-turn="${turn}"][data-s="${CSS.escape(id)}"]`);
     if (row) { row.tabIndex = -1; row.focus({ preventScroll: true }); }
@@ -1111,7 +1189,7 @@ function openTurn(id, turn) {
 }
 function pickTurn(id, turn, scroll = false) {
   state.turn = { id, turn };
-  renderDetail();
+  panelFade(renderDetail);
   if (!scroll) return;
   const list = turnsEl();
   const row = document.querySelector(`.zlist .turn[data-turn="${turn}"][data-s="${CSS.escape(id)}"]`);
@@ -1122,9 +1200,12 @@ document.addEventListener('click', (e) => {
   if (open && state.sel) { openTurn(state.sel.id, Number(open.dataset.openTurn)); return; }
   const cmp = e.target.closest?.('[data-cmp-open]');
   if (cmp) { openTurn(cmp.dataset.cmpOpen, Number(cmp.dataset.turn)); return; }
-  if (e.target.closest?.('#detail [data-turn-off]')) { state.turn = null; renderDetail(); return; }
-  const step = e.target.closest?.('#detail [data-turn-step]');
-  if (step && state.turn) { pickTurn(state.turn.id, Number(step.dataset.turnStep), true); return; }
+  // Session overview lets go of the turn and, come from a search, ends it too, as the strip's Done does (D135); in a
+  // crossfade, so the panel changes as smoothly as zooming (D137, D138).
+  if (e.target.closest?.('#detail [data-turn-off]')) {
+    panelFade(() => { state.turn = null; return state.found ? endSearch() : renderDetail(); });
+    return;
+  }
   const row = e.target.closest?.('.zlist .turn[data-turn]');
   if (!row || !state.zoom) return;
   // The turn's number is a button for it (keyboard too); its other buttons and links do their own job.
@@ -1159,9 +1240,9 @@ function wholePanel(s, d, fam) {
   const proj = projectOf(s.projectKey);
   const dd = (l, v, cls = '') => `<dt>${l}</dt><dd class="${cls}" title="${esc(v)}">${esc(v)}</dd>`;
   const outcome = (c) => [plural(c.turnCount, 'turn'), plural(c.totals.commits, 'commit'), c.last.endsOnQuestion && 'left on a question'].filter(Boolean).join(', ');
-  // The same opening on the map and zoomed in (D90, D109): what it is, its turns (with their range) and the
-  // tokens Claude wrote; its span; its name. Zooming changes only the button, so nothing below shifts. When it was
-  // last active is on the map's outcome card and in the turn view's header, not here (D115).
+  // The same opening on the map and zoomed in (D90, D109): what it is and the tokens Claude wrote, its span in a chip
+  // on the same line (D130); its name. Its turns are on its card and in the turn view, not here (D131). Zooming changes only the button, so
+  // nothing below shifts. When it was last active is on the map's outcome card and its panel, not here (D115).
   const zoomed = state.zoom?.id === s.id;
   const f = headerFacts(s, d, fam);
   // A fork's split and how both ways went since (D94); its rough patches, and its Turns (with where forks left),
@@ -1173,9 +1254,10 @@ function wholePanel(s, d, fam) {
   const marks = [d.rewinds.length && plural(d.rewinds.length, 'rewind'), d.compactions.length && plural(d.compactions.length, 'compaction'), forks.length && plural(forks.length, 'fork')].filter(Boolean).join(' · ');
   const listed = withForks(rows, forks);
   const turns = zoomed || !d.turns.length ? '' : fold('turns', `Turns (${d.turns.length})`, marks, `<div class="fhint">Click a turn to open it</div>${turnButtons(listed, foldTurns(listed, CAPS.turns))}`);
-  const own = f.turns ? `${plural(f.turns.n, 'turn')} (${f.turns.from === f.turns.to ? f.turns.from : `${f.turns.from}–${f.turns.to}`})` : 'no turns of its own';
-  return `<div class="kicker">Whole ${what} · ${own}${s.totals.outputTokens ? ` · <b class="kb">${kTokens(s.totals.outputTokens)}</b> tokens written` : ''}</div>${f.span ? `<div class="kicker">${esc(span(f.span[0], f.span[1]))}</div>` : ''}
-    <h2 title="${esc(label(s))}">${labelHtml(s)}</h2>
+  const kind = `${what[0].toUpperCase()}${what.slice(1)}`, tokens = s.totals.outputTokens && kTokens(s.totals.outputTokens);
+  const facts = tokens ? `${kind} · <b class="kb">${tokens}</b> tokens<span class="wr"> written</span>` : kind; // .wr: not on a narrow panel
+  return `${dhead(facts, tokens ? `${kind} · ${tokens} tokens written` : kind, f.span && shortSpan(f.span[0], f.span[1]), f.span && span(f.span[0], f.span[1]))}
+    <h2 class="ptitle" title="${esc(label(s))}">${labelHtml(s)}</h2>
     ${zoomed ? actionBtn({ label: 'Zoom out to the timeline', attrs: 'data-zout', arrow: 'back', key: 'Esc', wide: true }) : zoomBtn('Zoom into turns')}
     ${split}${fold('story', 'How it went', storySummary(ev, s), storyList(ev, s))}${roughSection(rows)}${contextSection(s, d)}
     ${filesSection(d.turns, CAPS.files, s.totals.files)}
@@ -1239,8 +1321,16 @@ function pick(id) {
 // frame (stretched) and which the turn view (pinned, unstretched). Without the API, or with reduced
 // motion, the view just changes. update() returns the element to name afterwards.
 async function morph(from, update, dir) {
-  if (!document.startViewTransition || reducedMotion() || !from) {
-    if (from?.classList.contains('zframe')) from.remove();
+  // Nothing on screen to zoom from (the search results, a session with no cards): the panel's crossfade (D138).
+  if (!from) {
+    await panelFade(async () => {
+      const to = await update();
+      if (to?.classList.contains('zframe')) to.remove();
+    });
+    return;
+  }
+  if (!document.startViewTransition || reducedMotion()) {
+    if (from.classList.contains('zframe')) from.remove();
     const to = await update();
     if (to?.classList.contains('zframe')) to.remove();
     return;
@@ -1264,21 +1354,49 @@ async function morph(from, update, dir) {
   await t.updateCallbackDone;
 }
 
+// The panel's crossfade whenever what it shows changes without a zoom (D137, D138): a copy of the old panel over it
+// fades out (.18s); the rest of the page changes at once. Not a view transition: those cover the whole page and take
+// every click while they play, which broke double-click (select, then zoom or open). update may be async.
+async function panelFade(update) {
+  const el = $('detail');
+  const r = el.getBoundingClientRect();
+  if (reducedMotion() || !r.width) { await update(); return; }
+  const ghost = el.cloneNode(true);
+  ghost.removeAttribute('id');
+  ghost.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+  ghost.inert = true;
+  ghost.setAttribute('aria-hidden', 'true');
+  Object.assign(ghost.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: '0', overflow: 'hidden', pointerEvents: 'none', zIndex: '5' });
+  document.body.append(ghost);
+  ghost.scrollTop = el.scrollTop;
+  try { await update(); } finally {
+    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out' }).finished.finally(() => ghost.remove());
+  }
+}
+
 // A frame around a session on the map (its pill, card and outcome card), for morph().
 // null when the session has no cards on screen.
 function sessionFrame(id) {
   const wrap = document.querySelector('.lin .zin-wrap');
   const els = wrap ? [...wrap.querySelectorAll(`.seg[data-sel="${CSS.escape(id)}"], [data-whole="${CSS.escape(id)}"]`)] : [];
   if (!els.length) return null;
-  const pad = 8;
-  const box = els.reduce((b, e) => ({
-    l: Math.min(b.l, e.offsetLeft), t: Math.min(b.t, e.offsetTop),
-    r: Math.max(b.r, e.offsetLeft + e.offsetWidth), b: Math.max(b.b, e.offsetTop + e.offsetHeight),
-  }), { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity });
-  const f = document.createElement('div');
-  f.className = 'zframe';
-  Object.assign(f.style, { left: `${box.l - pad}px`, top: `${box.t - pad}px`, width: `${box.r - box.l + pad * 2}px`, height: `${box.b - box.t + pad * 2}px` });
+  const f = framePieces(wrap, els, 8, 'zframe');
   wrap.append(f);
+  return f;
+}
+
+// A frame around some of the map's elements (a div with class cls, not yet placed), in the map's own px. Measured as
+// drawn on screen, so a pill centred by translate is boxed where it shows, then unscaled by the map's Scale.
+function framePieces(wrap, els, pad, cls) {
+  const w = wrap.getBoundingClientRect();
+  const sc = state.scale;
+  const box = els.reduce((b, e) => {
+    const r = e.getBoundingClientRect();
+    return { l: Math.min(b.l, r.left), t: Math.min(b.t, r.top), r: Math.max(b.r, r.right), b: Math.max(b.b, r.bottom) };
+  }, { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity });
+  const f = document.createElement('div');
+  f.className = cls;
+  Object.assign(f.style, { left: `${(box.l - w.left) / sc - pad}px`, top: `${(box.t - w.top) / sc - pad}px`, width: `${(box.r - box.l) / sc + pad * 2}px`, height: `${(box.b - box.t) / sc + pad * 2}px` });
   return f;
 }
 
@@ -1287,15 +1405,16 @@ let zoomQueue = Promise.resolve();
 const queued = (fn) => (...args) => (zoomQueue = zoomQueue.then(() => fn(...args)).catch(() => {}));
 
 // Zooms into a session's turns. at: where it was asked from ('end' for its outcome card, or a turn), so the list
-// opens there (D29); otherwise at the top.
-const zoomTo = queued(async (id, at) => {
+// opens there (D29); otherwise at the top. pick: at is a turn to pick, picked in the same update, so the panel goes
+// straight to it (D138).
+const zoomTo = queued(async (id, at, { pick = false } = {}) => {
   const s = state.byId.get(id);
   if (!s) return;
   await loadDetails(famOf(id)); // before the transition, so it never waits on the network
   await morph(state.zoom ? null : sessionFrame(id), async () => {
     state.sel = { id, at: at ?? (state.sel?.id === id ? state.sel.at : 'whole') };
     state.zoom = { id, cmp: null };
-    state.turn = null;
+    state.turn = pick ? { id, turn: at } : null;
     state.ancOpen = false;
     await render();
     const list = document.querySelector('.zlist');
@@ -1342,10 +1461,12 @@ function select(id, at) {
   const changed = state.sel?.id !== id;
   state.sel = { id, at };
   remember(!changed);
-  renderHeader();
-  renderRail();
-  renderDetail();
-  markSelection();
+  panelFade(() => {
+    renderHeader();
+    renderRail();
+    renderDetail();
+    markSelection();
+  });
 }
 
 // Outlines show the selection; connectors show its trail (D40). Lit connectors move to the end of
@@ -1353,8 +1474,14 @@ function select(id, at) {
 function markSelection() {
   const sel = state.sel;
   const line = sel ? trail(famOf(sel.id), sel) : new Map();
-  document.querySelectorAll('.lin .seg').forEach((n) => n.classList.toggle('on', isSelected(sel, n.dataset.sel, n.dataset.from)));
-  document.querySelectorAll('.lin [data-whole]').forEach((n) => n.classList.toggle('on', sel?.at === 'whole' && sel.id === n.dataset.whole));
+  document.querySelectorAll('.lin .seg').forEach((n) => {
+    n.classList.toggle('on', isSelected(sel, n.dataset.sel, n.dataset.from));
+    n.classList.toggle('path', onPath(line, sel, n.dataset.sel, n.dataset.from));
+  });
+  document.querySelectorAll('.lin [data-whole]').forEach((n) => {
+    n.classList.toggle('on', sel?.at === 'whole' && sel.id === n.dataset.whole);
+    n.classList.toggle('path', onPath(line, sel, n.dataset.whole, 'whole'));
+  });
   const lit = [];
   document.querySelectorAll('.lin .ln').forEach((n) => {
     const on = inLineage(line, n.dataset.s, atOf(n));
@@ -1369,11 +1496,15 @@ function markSelection() {
 function preview(sel) {
   const fam = sel && famOf(sel.id);
   const line = fam ? trail(fam, sel) : new Map();
-  const whole = (id) => sel?.at === 'whole' && id === sel.id;
   document.querySelectorAll('.lin .ln').forEach((n) => n.classList.toggle('hl', inLineage(line, n.dataset.s, atOf(n))));
-  document.querySelectorAll('.lin .seg').forEach((n) => n.classList.toggle('hl', whole(n.dataset.sel)));
-  // Its pill too: the card and the pill select the same session, so pointing at either lights both (D114).
-  document.querySelectorAll('.lin [data-whole]').forEach((n) => n.classList.toggle('hl', whole(n.dataset.whole)));
+  // What a click would pick, framed as one (D129): a whole session's pill, card and outcome card together, or an
+  // outcome card alone; in the pick's blue, dashed, behind them. Whatever is picked now, the frame says what changes.
+  const wrap = document.querySelector('.lin .zin-wrap');
+  wrap?.querySelector(':scope > .hframe')?.remove();
+  if (!sel || !wrap) return;
+  const q = CSS.escape(sel.id);
+  const els = [...wrap.querySelectorAll(sel.at === 'whole' ? `.seg[data-sel="${q}"], [data-whole="${q}"]` : `.seg.end[data-sel="${q}"]`)];
+  if (els.length) wrap.prepend(framePieces(wrap, els, 6, 'hframe'));
 }
 
 // ---------- events ----------
@@ -1475,6 +1606,19 @@ document.addEventListener('click', (e) => {
   b.previousElementSibling?.querySelectorAll('li[hidden]').forEach((li) => { li.hidden = false; });
   b.remove();
 });
+
+// The panel's bubbles too (D131).
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#detail .sbub.xb.has-more');
+  if (!b || (!e.target.closest('[data-xmore]') && String(window.getSelection()))) return;
+  const more = b.querySelector('[data-xmore]');
+  const open = b.classList.toggle('open');
+  b.classList.remove('atmatch'); // opened again by hand, it opens in full
+  more.textContent = open ? 'See less ▴' : 'See more ▾';
+  more.setAttribute('aria-expanded', String(open));
+  if (!open) settleExch();
+});
+new ResizeObserver(() => settleExch()).observe($('detail'));
 
 // The whole bubble toggles, or its button; selecting text in the bubble doesn't.
 document.addEventListener('click', (e) => {
@@ -1676,7 +1820,7 @@ function hitRow(r, i, terms) {
   return `<div class="hitw${i === state.hit ? ' on' : ''}"><button class="hit${r.rewound ? ' gone' : ''}" data-hit="${i}" aria-label="${esc(said)}" title="Click to read it in the panel; double-click, or Enter again, to open it in its session">
     <span class="tn">${r.turn}</span>
     <span class="top"><span class="tm">${esc(fmtT(r.ts))}</span>${r.rewound ? '<span class="rw">↺ rewound</span>' : ''}${r.count > 1 ? `<span>· ${matchCount(r)}</span>` : ''}</span>
-    <span class="places">${shown.map((p) => `<span class="place"><span class="who ${p.where}">${WHO[p.where]}</span><span class="snip${p.where === 'file' ? ' mono' : ''}">${marked(p.snippet, terms)}</span></span>`).join('')}
+    <span class="places">${shown.map((p) => `<span class="place">${placeSpeaker(p.where)}<span class="snip${p.where === 'file' ? ' mono' : ''}">${marked(p.snippet, terms)}</span></span>`).join('')}
     ${after > 0 && (all || r.places.length <= CARD_PLACES) ? `<span class="pmore">+${plural(after, 'more match', 'more matches')} further in the turn</span>` : ''}</span></button>
     ${toggle ? `<button class="link hmore" data-hmore="${i}" aria-expanded="${all}">${toggle}</button>` : ''}</div>`;
 }
@@ -1752,7 +1896,8 @@ function renderPreview() {
   const s = r && state.byId.get(r.sessionId);
   if (!s) { $('detail').innerHTML = `<p class="meta">${state.found.total ? 'Click a result to read it here.' : 'Results show here when a turn matches.'}</p>`; return; }
   const terms = queryTerms(state.found.q);
-  const top = `<div class="kicker">Turn ${r.turn} · ${esc(fmtT(r.ts))} · ${esc(projectName(s.projectKey))}</div><h2 title="${esc(label(s))}">${labelHtml(s)}</h2>
+  // The same opening as the turn panel the result opens into (D133), so opening it moves nothing above the button.
+  const top = `${dhead(`Turn ${r.turn} · ${esc(projectName(s.projectKey))}`, `Turn ${r.turn} · ${projectName(s.projectKey)}`, fmtT(r.ts))}<h2 class="ptitle" title="${esc(label(s))}">${labelHtml(s)}</h2>
     ${actionBtn({ label: 'Open this turn', kind: 'pri', attrs: `data-open="${state.hit}"`, arrow: 'forward', faster: 'or double-click the result', wide: true })}${placeList(r, terms)}`;
   const d = state.details.get(s.id);
   if (!d) {
@@ -1769,21 +1914,30 @@ function renderPreview() {
     const g = rewoundAt(d, r);
     body = `<div class="kicker"><span class="tag t-sure">↺ Rewound</span>You went back and replaced this prompt.</div>
       ${g && g.prompt.length >= 4000 && !splitMatches(g.prompt, terms).some(([, m]) => m) ? pastCut(r, terms) : ''}
-      ${g ? `<h3>You</h3><p class="full trouble">${marked(g.prompt, terms)}</p>` : ''}`;
+      ${g ? `<h3>Where it matched</h3>${msgBubble(speaker('you'), marked(g.prompt, terms), { lines: HIT_LINES, more: true, cls: 'trouble hitopen' })}` : ''}`;
   } else {
     const t = d.turns.find((x) => x.turn === r.turn);
     const has = (text) => splitMatches(text ?? '', terms).some(([, m]) => m);
     // Only the turn's last reply is in the detail, cut at 4,000; a match elsewhere shows as the snippet.
     const earlier = t && r.where.includes('reply') && !has(t.reply);
     const past = t && r.where[0] === 'prompt' && t.truncated && !has(t.prompt);
+    // Only what holds the match (D136): the prompt, Claude's words further in, its last reply, the files; each bubble
+    // at four lines, opened when the match is past them (settleExch).
+    const hit = (who, text, cut) => msgBubble(who, `${marked(text, terms)}${cut ? '…' : ''}`, { lines: HIT_LINES, more: true, cls: 'hitopen' });
+    const bubbles = !t ? [] : [
+      has(t.prompt) && hit(speaker('you'), t.prompt, t.truncated),
+      earlier && msgBubble(speaker('claude', ', further in the turn'), marked(r.snippet, terms)),
+      has(t.reply) && hit(speaker('claude', earlier ? ', at the end' : ''), t.reply, t.replyTruncated),
+    ].filter(Boolean);
+    const files = t ? t.files.filter(has) : [];
+    // A match the detail can't show in place (a file it doesn't list, say): the result's own snippet.
+    if (t && !past && !bubbles.length && !files.length) bubbles.push(msgBubble(placeSpeaker(r.where[0]), marked(r.snippet, terms)));
     body = !t ? '<p class="meta">This turn is no longer in the session.</p>'
-      : `${past ? pastCut(r, terms) : ''}<h3>You</h3><p class="full${past ? ' start' : ''}">${marked(t.prompt, terms)}</p>
-        ${past ? '<p class="kicker">The start of the prompt; the panel shows the first 4,000 characters.</p>' : ''}
-        ${earlier ? `<h3>Claude, further in the turn</h3><p class="full mute">${marked(r.snippet, terms)}</p>` : ''}
-        ${t.reply ? `<h3>Claude${earlier ? ', at the end' : ''}</h3><p class="full mute">${marked(t.reply, terms)}</p>` : ''}
-        ${t.files.length ? `<h3>Files</h3><ul class="hfiles">${t.files.map((p) => `<li title="${esc(p)}">${marked(p, terms)}</li>`).join('')}</ul>` : ''}`;
+      : `${past ? pastCut(r, terms) : ''}${bubbles.length ? `<h3>Where it matched</h3><div class="exch">${bubbles.join('')}</div>` : ''}
+        ${files.length ? `<h3>Files</h3><ul class="hfiles">${files.map((p) => `<li title="${esc(p)}">${marked(p, terms)}</li>`).join('')}</ul>` : ''}`;
   }
   $('detail').innerHTML = top + body;
+  settleExch();
 }
 
 // The panel's list of every place in the turn (D84); clicking one opens the turn at it.
@@ -1791,7 +1945,7 @@ function placeList(r, terms) {
   if (r.count < 2) return '';
   const after = pastPlaces(r);
   const note = (p) => (p.where === 'file' ? '<span class="meta"> · an edited file</span>' : '');
-  return `<h3>This turn: ${matchCount(r)}</h3><ol class="plist">${r.places.map((p, k) => `<li><button data-place="${k}" title="Open the turn here"><span class="n">${k + 1}</span><span class="who ${p.where}">${WHO[p.where]}</span><span><span class="${p.where === 'file' ? 'mono' : ''}">${marked(p.snippet, terms)}</span>${note(p)}</span></button></li>`).join('')}</ol>
+  return `<h3>This turn: ${matchCount(r)}</h3><ol class="plist">${r.places.map((p, k) => `<li><button data-place="${k}" title="Open the turn here"><span class="n">${k + 1}</span>${placeSpeaker(p.where)}<span><span class="${p.where === 'file' ? 'mono' : ''}">${marked(p.snippet, terms)}</span>${note(p)}</span></button></li>`).join('')}</ol>
     ${after > 0 ? `<p class="kicker">${plural(after, 'more match', 'more matches')} further in. Open the turn and step through them with ‹ ›.</p>` : ''}`;
 }
 
@@ -1808,7 +1962,8 @@ function openHit(i, place = 0) {
   state.results = false;
   state.hit = i;
   state.hl = hlOf(r);
-  zoomTo(r.sessionId, r.turn).then(() => markTarget(true, place));
+  // The panel stays on the turn the preview showed, in the same layout (D133); a rewound prompt isn't a turn to pick.
+  zoomTo(r.sessionId, r.turn, { pick: !r.rewound }).then(() => markTarget(true, place));
 }
 
 // Marks the words in every turn of this session that matched, like the browser's find (D82), and
@@ -1909,6 +2064,9 @@ function goToMark(m, row = m?.closest('.marked')) {
     ringRow(row);
     const r = state.found?.results[Number(row.dataset.hit)];
     if (r) { state.hit = Number(row.dataset.hit); state.hl = hlOf(r); }
+    // The panel follows the strip (D135): the match's turn, picked; a rewound prompt isn't a turn, so the session.
+    const turn = row.matches('.turn[data-turn]') ? { id: row.dataset.s, turn: Number(row.dataset.turn) } : null;
+    if (turn?.id !== state.turn?.id || turn?.turn !== state.turn?.turn) { state.turn = turn; panelFade(renderDetail); }
   }
   if (m) {
     m.classList.add('cur');
@@ -1952,15 +2110,18 @@ function markIn(el, terms) {
 }
 
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-hit],[data-open],[data-rback]');
+  // .rv: a turn in the turn view carries data-hit too (the result it matched), and picks itself (D138).
+  const t = e.target.closest('.rv [data-hit],[data-open],[data-rback]');
   if (!t) return;
   if (t.dataset.rback !== undefined) { hideResults(); return; }
   if (t.dataset.open !== undefined) { openHit(Number(t.dataset.open)); return; }
   // Enter (or a second click) on the result already in the panel opens it.
   if (e.detail === 0 && Number(t.dataset.hit) === state.hit) { openHit(state.hit); return; }
   state.hit = Number(t.dataset.hit);
-  document.querySelectorAll('.rv .hitw').forEach((w) => w.classList.toggle('on', w === t.closest('.hitw')));
-  renderPreview();
+  panelFade(() => {
+    document.querySelectorAll('.rv .hitw').forEach((w) => w.classList.toggle('on', w === t.closest('.hitw')));
+    renderPreview();
+  });
   // When the panel sits under the results (narrow windows), bring the preview into view.
   const panel = $('detail');
   if (panel.getBoundingClientRect().top >= innerHeight) panel.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
@@ -1971,7 +2132,7 @@ document.addEventListener('click', (e) => {
 const n = (v) => v.toLocaleString('en-US');
 function pastCut(r, terms) {
   const tooLong = r.length > TEXT_CAP;
-  return `<h3>Further in your prompt</h3><p class="full">${marked(r.snippet, terms)}</p>
+  return `<h3>Further in your prompt</h3>${msgBubble(speaker('you'), marked(r.snippet, terms))}
     <p class="kicker">Found <b>${n(r.at)} characters</b> into your prompt, past the first 4,000 shown here. The prompt is ${n(r.length)} characters${tooLong ? ', too long to load here; it\'s in the transcript' : ''}.</p>`;
 }
 
@@ -2046,7 +2207,7 @@ function fillFull(b, v, part, terms) {
     return;
   }
   b.classList.add('full-open'); // the scroller replaces the cut text
-  b.querySelector('.bt').insertAdjacentHTML('afterend', `<div class="ftext"><div class="fhead"><span class="who">${part === 'prompt' ? 'You' : 'Claude'}</span><span>Full ${name} · ${kChars(p.length)}</span><button class="btn sm" data-fless="${part}">Show less</button></div>
+  b.querySelector('.bt').insertAdjacentHTML('afterend', `<div class="ftext"><div class="fhead">${speaker(part === 'prompt' ? 'you' : 'claude')}<span>Full ${name} · ${kChars(p.length)}</span><button class="btn sm" data-fless="${part}">Show less</button></div>
     <div class="fbody" tabindex="0">${terms.length ? marked(p.text, terms) : esc(p.text)}</div></div>`);
 }
 
@@ -2122,7 +2283,7 @@ function endSearch() {
   state.results = false;
   state.q = '';
   $('q').value = '';
-  render();
+  return render();
 }
 
 document.addEventListener('click', (e) => {
@@ -2626,10 +2787,13 @@ window.addEventListener('popstate', async (e) => {
   // An entry a result was opened from comes back as the results (D78).
   state.results = Boolean(snap.results && state.found);
   if (state.results && Number.isInteger(snap.hit)) state.hit = snap.hit;
-  await render();
-  if (state.results) { const rv = document.querySelector('.rbody'); if (rv) rv.scrollTop = snap.rscroll ?? 0; return; }
-  const v = viewEl();
-  if (v && snap.scroll) { v.scrollTop = snap.scroll.top; v.scrollLeft = snap.scroll.left; }
+  // In the panel's crossfade (D138): back to the results from a turn a result opened, the panel goes back to its preview.
+  await panelFade(async () => {
+    await render();
+    if (state.results) { const rv = document.querySelector('.rbody'); if (rv) rv.scrollTop = snap.rscroll ?? 0; return; }
+    const v = viewEl();
+    if (v && snap.scroll) { v.scrollTop = snap.scroll.top; v.scrollLeft = snap.scroll.left; }
+  });
 });
 
 document.addEventListener('dblclick', (e) => {
