@@ -630,8 +630,7 @@ function zoomView(fam) {
     <div class="zhead z2">${actionBtn({ label: 'Zoom out', kind: 'pri', attrs: 'data-zout', arrow: 'back', key: 'Esc', tip: 'Zoom out to the timeline' })}
     <nav class="zcrumbs" aria-label="Where this session came from">${crumbs(chain)}</nav><h3 class="ztitle" title="${esc(label(s))}">${labelHtml(s)}</h3>
     <div class="ztop"><button class="btn sm zcoll" data-collapse hidden>Collapse all</button></div>
-    <div class="zline">${zfacts(s, d, fam) || '<span></span>'}</div>
-    <div class="zend">${s.end ? `<span class="lastact">Last active ${esc(fmtT(s.end))}</span>` : ''}${headerFacts(s, d, fam).question ? '<span class="askline">? Left on a question</span>' : ''}</div>
+    <div class="zline">${zfacts(s, d, fam) || '<span></span>'}${s.end ? `<span class="lastact">Last active ${esc(fmtT(s.end))}</span>` : ''}</div>
     ${strip ? '' : '<div class="mmap hmap" id="mmap" aria-label="Map of this family"></div>'}</div>
     ${searchStrip(s)}<div class="zbody"><div class="zlist"><div class="turns">${rows.join('')}</div></div>
     ${strip ? `<div class="mmap vmap" id="mmap" style="--bw:${state.mapW}px" aria-label="Map of this family"><div class="grip" role="separator" aria-orientation="vertical" aria-label="Map width (arrow keys)" aria-valuemin="100" aria-valuemax="420" aria-valuenow="${state.mapW}" tabindex="0" title="Drag to resize"></div><div class="mcap"></div><div class="mlegend-slot"></div><div class="mcv"></div></div>` : ''}</div></div></div>`;
@@ -652,7 +651,10 @@ function zfacts(s, d, fam) {
     f.rewinds ? `<span class="chip rwc">↺ ${plural(f.rewinds, 'rewind')}</span>` : '',
     f.compactions ? `<span class="chip cpc">▤ compacted${f.compactions > 1 ? ` ×${f.compactions}` : ''}</span>` : '',
   ].join('');
-  const parts = [kind, chips && `<span class="zchips">${chips}</span>`, f.branch ? `<span class="mono">${esc(f.branch)}</span>` : ''].filter(Boolean);
+  // What matters most about it at a glance, together on the left: what it is and, when it ended on Claude's question,
+  // that (D116); then what happened in it, and its branch.
+  const asked = f.question ? '<span class="qk ask">? Left on a question</span>' : '';
+  const parts = [kind, asked, chips && `<span class="zchips">${chips}</span>`, f.branch ? `<span class="mono">${esc(f.branch)}</span>` : ''].filter(Boolean);
   return parts.length ? `<div class="zfacts">${parts.join('<span class="sep" aria-hidden="true">·</span>')}</div>` : '';
 }
 
@@ -1722,12 +1724,13 @@ function resultsView() {
   }).join('');
   const allShut = groups.length && groups.every((g) => shutGroups.has(g.sessionId));
   // The turn view's header (D110, D112), so going between them nothing moves: the way back beside "Search" and the
-  // query; top right, the counts and Collapse all, where the turn view has its Collapse all. No facts row: it has
-  // none, so the header is a row shorter (user). Only the list under it scrolls, so a scrollbar doesn't narrow it.
+  // query; top right, the counts and Collapse all, where the turn view has its Collapse all. Its facts row is empty,
+  // and the back button fills the height beside it, as in the turn view (D117). Only the list under it scrolls, so a
+  // scrollbar doesn't narrow it.
   const counts = !f.total ? 'No turns match' : `<b>${plural(f.total, 'turn')}</b> ${cut ? `· ${n(f.results.length)} shown` : `in ${plural(groups.length, 'session')}`}`;
   return `<div class="stage"><div class="rv"><div class="zhead z2 rhead">${actionBtn({ label: 'Back', kind: 'pri', attrs: `data-rback aria-label="Back to the ${state.zoom ? 'turns' : 'map'}"`, arrow: 'back', key: 'Esc', tip: `Back to the ${state.zoom ? 'turns' : 'map'}` })}
     <nav class="zcrumbs" aria-label="Where you are"><span class="cr">Search</span></nav><h3 class="ztitle">${qHtml(f.q)}</h3>
-    <div class="ztop"><span class="rstat">${counts}</span><button class="btn sm zcoll" data-rcoll${groups.length > 1 ? '' : ' hidden'}>${allShut ? 'Expand all' : 'Collapse all'}</button></div></div>
+    <div class="ztop"><span class="rstat">${counts}</span><button class="btn sm zcoll" data-rcoll${groups.length > 1 ? '' : ' hidden'}>${allShut ? 'Expand all' : 'Collapse all'}</button></div><div class="zline"></div></div>
     <div class="rbody">${cut ? `<p class="rnote">Showing ${n(f.results.length)} of ${n(f.total)} turns. Add a word to narrow it.</p>` : ''}
     ${f.total ? '' : '<p class="rnote">Every word has to appear in the same turn; put a phrase in "quotes" to match it exactly.</p>'}
     ${body}</div></div></div>`;
