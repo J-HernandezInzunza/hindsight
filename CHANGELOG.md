@@ -31,6 +31,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   went wrong (failed, declined, blocked or stopped calls, rewinds, context going down) is berry, with a "!"
   on its chips; Claude's questions are violet; "See more" and similar links are green. A fork's marker in
   the turn view no longer looks like an alarm.
+- Compare side by side shows each turn's rough patches and how each way ended (left on a question, or
+  Claude's last words), underlines the words that differ instead of filling them, keeps the column's full
+  name (cut with "…" only when it must be), and a turn's number opens that turn.
 
 ## [0.5.0] - 2026-12-17
 

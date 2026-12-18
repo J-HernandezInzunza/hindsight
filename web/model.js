@@ -92,11 +92,7 @@ export function segments(session, detail, family) {
       pushes: own.reduce((n, t) => n + t.pushes, 0),
       files: new Set(own.flatMap((t) => t.files)).size,
       outputTokens: own.reduce((n, t) => n + t.outputTokens, 0),
-      // Rough patches (D94, D95): failed calls by why, and the times you stopped Claude.
-      failed: own.reduce((n, t) => n + t.failed.filter((f) => f.why === 'error').length, 0),
-      declined: own.reduce((n, t) => n + t.failed.filter((f) => f.why === 'declined').length, 0),
-      blocked: own.reduce((n, t) => n + t.failed.filter((f) => f.why === 'blocked').length, 0),
-      stopped: own.reduce((n, t) => n + t.stopped, 0),
+      ...roughCounts(own), // rough patches (D94, D95)
       rewinds: detail.rewinds.filter((r) => inSeg(r.afterTurn + 1)).length,
       compactions: detail.compactions.filter((c) => inSeg(c.afterTurn)).length,
       start: own[0]?.ts ?? null,
@@ -177,6 +173,12 @@ export function turnList(detail, from, to) {
   rewinds.filter((r) => r.afterTurn + 1 > last && inRange(r.afterTurn + 1)).forEach((r) => rows.push(...gone(r)));
   rows.push(...cps((t) => t > last));
   return rows;
+}
+
+// Rough patches counted over some turns (D94, D95): failed calls by why (failed: errors only), and stops.
+export function roughCounts(turns) {
+  const why = (w) => turns.reduce((n, t) => n + t.failed.filter((f) => f.why === w).length, 0);
+  return { failed: why('error'), declined: why('declined'), blocked: why('blocked'), stopped: turns.reduce((n, t) => n + t.stopped, 0) };
 }
 
 // A range's rough patches (D94), in turn order: each rewind (with the prompt that replaced it), then the
