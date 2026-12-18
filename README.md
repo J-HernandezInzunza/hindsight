@@ -57,8 +57,8 @@ your words marked. Every word has to appear in the same turn; put a word or phra
 it as whole words. Click a result to read the turn in the panel, double-click to open it in its session.
 It runs on your machine against your local transcripts, like the rest of hindsight, and spends no tokens.
 
-Click a card to read it in full in the panel beside the map, or click Session start or a fork's pill
-for that session's whole story. Double-click to zoom into the session and read it turn by turn. The
+Click a session's card, Session start or a fork's pill for that session's whole story in the panel
+beside the map: how it went, every turn, and where forks left it. Double-click to zoom into the session and read it turn by turn. The
 minimap beside the turns shows where you are in the family: the path back to the start in coral, the
 turns on screen, and where each fork split off.
 
