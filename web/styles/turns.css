@@ -100,11 +100,11 @@
 .fcard .btn { margin-left: auto; min-height: 0; padding: 3px 10px; font-size: 12px; }
 /* A busy split: the dot, a short line, a row of pills; a pill opens its card under the row. */
 .fsr.many { padding-bottom: 8px; }
-.fpills { position: relative; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: 52px; min-height: 32px; padding-top: 5px; }
-.fpills::before { content: ''; position: absolute; left: -32px; width: 28px; top: 14.5px; border-top: 3px solid var(--coral); }
-.fpills .lead { font-size: 12px; color: var(--mute); margin-right: 2px; }
-.fpills .forkpill { position: static; translate: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
-.fpills .forkpill[aria-expanded="true"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 35%, transparent); }
+.fsrpills { position: relative; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: 52px; min-height: 32px; padding-top: 5px; }
+.fsrpills::before { content: ''; position: absolute; left: -32px; width: 28px; top: 14.5px; border-top: 3px solid var(--coral); }
+.fsrpills .lead { font-size: 12px; color: var(--mute); margin-right: 2px; }
+.fsrpills .forkpill { position: static; translate: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.fsrpills .forkpill[aria-expanded="true"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 35%, transparent); }
 .fone { margin: 8px 0 0 52px; max-width: 420px; }
 .fcard[hidden] { display: none; }
 /* A continuation ends this session's list too: the line stops at its marker (6 + 11 + 16 / 2). */

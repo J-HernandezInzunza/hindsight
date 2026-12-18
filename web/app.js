@@ -566,7 +566,7 @@ function zoomView(fam) {
   const splitRow = (ks) => {
     const after = ks[0].parent.afterTurn;
     if (ks.length > SPLIT_COLS) {
-      return `<div class="fsr many" ${at(s.id, eventAt.split(after))}><span class="dot"></span><div class="fpills"><span class="lead">${plural(ks.length, 'fork')} left ${after ? `after turn ${after}` : 'before turn 1'}</span>
+      return `<div class="fsr many" ${at(s.id, eventAt.split(after))}><span class="dot"></span><div class="fsrpills"><span class="lead">${plural(ks.length, 'fork')} left ${after ? `after turn ${after}` : 'before turn 1'}</span>
         ${ks.map((k) => `<button class="forkpill ${k.parent.redo ? 'redo' : ''}" data-fpill="${esc(k.id)}" aria-expanded="false" title="${esc(label(k))}">${k.parent.redo ? '↻ ' : '⑂ '}${esc(clip(label(k), 40))}</button>`).join('')}</div>
         <div class="fone">${ks.map((k) => forkCard(k, true)).join('')}</div></div>`;
     }

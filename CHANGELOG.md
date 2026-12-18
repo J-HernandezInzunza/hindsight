@@ -12,6 +12,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- With filters on, a red line showed beside the first filter pill in the rail, and the pills were indented. The
+  turn view's row of fork pills shared their class name.
 - Clicking a turn that matched a search, in the turn view, showed the search preview in the panel instead of the turn.
 - The green buttons (Zoom out, Back, Open this turn, Zoom into turns) didn't change on hover. They lighten now, and
   darken while pressed.
