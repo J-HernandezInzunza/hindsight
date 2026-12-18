@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18
+
 ### Added
 
 - Pick a turn: click a turn in the turn view, or a row in a session's Turns list, and the panel shows that turn:
@@ -31,8 +33,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
   just its header; a long session packs its turns closer. Clicking a card shows the whole session.
 - The map no longer gives a session's first prompt a card of its own: its card starts at turn 1.
   Cards no longer carry a branch chip or a "latest" chip; branches show in the turn view and the panel.
-- The panel's "Prompts" section is now "Turns", folds like the other sections, and clamps each prompt to two
-  lines.
+- The panel's "Prompts" section is now "Turns": it sits near the end of a session's panel and starts folded,
+  folds its middle behind "+N more" (keeping the rows where forks left), and clamps each prompt to two lines.
+- The session panel keeps its title when you zoom in, so only its button changes; "Last active" moved to the
+  turn view's header, beside how the session ended.
+- The turn view's and search's headers share one layout: the way back beside where the session came from and
+  its name, its facts under them ("? Left on a question" next to what the session is), and Collapse all at the
+  top right in both, so switching between them moves nothing. The path to a deep fork keeps its parent and folds
+  the sessions between behind a "…" you can open.
+- Every action button looks the same: one height, its arrow and key as icons, and the faster way on a second
+  line ("or double-click it on the map", "or press Esc").
+- Pointing at a session's card or its pill lights both, on the map and in the turn view.
 - The last-active panel has its Zoom button under the heading, like the other panels.
 - Colours mean one thing each. Coral is what you selected, the path to it, and where things split. What
   went wrong (failed, declined, blocked or stopped calls, rewinds, context going down) is berry, with a "!"
@@ -41,6 +52,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Compare side by side shows each turn's rough patches and how each way ended (left on a question, or
   Claude's last words), underlines the words that differ instead of filling them, keeps the column's full
   name (cut with "…" only when it must be), and a turn's number opens that turn.
+
+### Fixed
+
+- The turn view's header cut the path and the title short on narrow windows, hid a deep fork's parent, and a
+  click on its "…" went to the wrong session (#40).
+- The line in the turn view broke between two markers in a row.
 
 ## [0.5.0] - 2026-12-17
 
@@ -289,7 +306,8 @@ First release.
 - Windows paths: edited files inside the working directory are shown relative to it.
 - Requires Node 24 or later, with a clear message on older Node.
 
-[Unreleased]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/J-HernandezInzunza/hindsight/compare/v0.3.1...v0.3.2
