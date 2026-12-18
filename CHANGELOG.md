@@ -5,6 +5,56 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A theme button at the header's top right: System, Light or Dark, its icon showing which. The choice is kept in
+  the browser and applied before the page paints.
+
+### Fixed
+
+- With filters on, a red line showed beside the first filter pill in the rail, and the pills were indented. The
+  turn view's row of fork pills shared their class name.
+- Clicking a turn that matched a search, in the turn view, showed the search preview in the panel instead of the turn.
+- The green buttons (Zoom out, Back, Open this turn, Zoom into turns) didn't change on hover. They lighten now, and
+  darken while pressed.
+- A thin line showed between a search group's heading and its first result when that result was selected.
+- The page opened blank for as long as reading your sessions took (a few seconds with hundreds of them). It now
+  appears at once under a frosted loading layer, the logo drawing itself, which clears when your sessions are read.
+  Reading runs off the server's main thread, so the page is never held up by it.
+
+### Changed
+
+- What you select is blue, and the path to it is coral: the line from Session start through every session and fork
+  on the way, with a coral border on each card and pill it passes through. Failures stay berry, so a selection never
+  looks like an error. The focus ring, a picked turn and the turn a search opened are blue too.
+- Pointing at something on the map draws one dashed blue frame around everything a click would select: a session's
+  pill, card and outcome card together, or an outcome card alone. A fork's card in the turn view hovers blue too.
+- A read is reported as slow past 4 seconds (it was 3.5), and the note says what hindsight aims for: "(<4.0 s)".
+- The logo in the page's header is as tall as the name and the summary beside it.
+- The panel opens the same way for everything you select, in fewer lines: one line saying what it is ("Session",
+  "Fork" or "Continuation", and the tokens Claude wrote) with when it ran in a chip at its end, then its name and
+  the zoom button. The name keeps two lines' room, so the button stays put. Its turns are left to the map's card
+  and the turn view.
+- A search result's preview and a turn's panel open the same way too, so nothing above the button moves from
+  result to result or when you open one. Opening a result now shows that turn in the panel, not the whole session.
+- A search result's preview shows only where the words matched: the prompt, Claude's reply or the files that hold
+  them, as the same bubbles as the rest of the panel. A bubble starts at four lines and, when the match is further
+  in, opens scrolled to it.
+- A turn's panel shows Claude's reply as well as your prompt, in the same bubbles, with the words you searched for
+  marked.
+- Stepping through a session's matches with ‹ › shows each turn in the panel as you go. The turn panel's way back
+  is "Session overview", which says under it that it also ends the search; its up and down buttons are gone.
+- The panel crossfades whenever what it shows changes: selecting on the map, clicking a search result, stepping
+  through matches, picking a turn, going back.
+- A session's last exchange has a heading, "Last exchange" or "Left on a question", and starts short: two lines of
+  your prompt and four of Claude's reply, with See more for the rest. A question at the end of a cut reply stays in
+  view.
+- The panel's sections read as sections: a divider above each, a larger chevron that turns as a section folds, and
+  the whole heading row as the place to click. The rail's projects use the same chevron. The Context chart's caption
+  marks which bar is the fullest.
+- "You" and "Claude" look the same wherever a prompt or a reply is quoted: on the map's outcome cards, in the turn
+  view, search, and the panel. The last exchange in the panel shows them as bubbles, like the rest of a conversation.
+
 ## [0.6.0] - 2026-12-18
 
 ### Added

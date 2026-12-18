@@ -1,0 +1,63 @@
+/* Search results: the list that takes the centre during a search, and a result's marks in the turn view. */
+
+/* Search results (D78): they take the centre while a search is on. A row: the turn's number, then who
+   said it and when (and where else the words are), then the snippet with the words marked. */
+#view .rv { flex: 1; min-width: 0; }
+.rv { min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.rv .rhead { position: static; }
+.rhead q { quotes: '“' '”'; }
+.rbody { flex: 1; min-height: 0; overflow: auto; }
+.rnote { margin: 0; padding: 8px 16px; font-size: 13px; color: var(--mute); border-bottom: 1px solid var(--line); }
+.rgrp + .rgrp { border-top: 1px solid var(--line); }
+/* A session's header in the results: a tinted band, so it's clear at a glance which turns belong to
+   which session; the whole band folds the session's results. */
+.rgh { display: flex; gap: 8px; align-items: baseline; width: 100%; padding: 8px 16px; border: 0; border-bottom: 1px solid var(--line); text-align: left; font: inherit; color: var(--ink); cursor: pointer;
+  background: light-dark(color-mix(in srgb, var(--green) 8%, var(--bg)), color-mix(in srgb, var(--green) 16%, var(--bg))); }
+.rgh:hover { background: light-dark(color-mix(in srgb, var(--green) 13%, var(--bg)), color-mix(in srgb, var(--green) 22%, var(--bg))); }
+.rgh .tw { flex: 0 0 auto; width: 12px; font-size: 14px; line-height: 1; color: var(--ink); transition: transform .12s ease; transform: rotate(90deg); }
+.rgrp.shut .rgh .tw { transform: none; }
+.rgh .lbl { flex: 1; min-width: 0; font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rgh .meta { font-size: 12px; white-space: nowrap; }
+.rgrp .rgh + .hitw .hit { padding-top: 12px; } /* the 4px inside the row, so a picked or hovered first row meets the heading */
+.rgrp.shut .hitw { display: none; }
+.rgrp.shut .rgh { border-bottom: 0; }
+.rhead .zrow .zcoll { justify-self: end; width: auto; min-height: 28px; font-size: 12.5px; }
+.hit { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 8px; width: 100%; padding: 8px 16px 12px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; line-height: 1.45; text-align: left; cursor: pointer; }
+.hitw:hover { background: var(--panel); }
+.hitw.on { background: var(--sel); }
+.hitw:has(.hmore) .hit { padding-bottom: 4px; }
+.hit .tn { grid-row: span 2; align-self: start; height: 22px; margin-top: 2px; border-radius: 11px; border: 2px solid var(--green); display: grid; place-items: center; font: 600 11px var(--sans); font-variant-numeric: tabular-nums; }
+.hit.gone .tn { border-style: dashed; border-color: var(--trouble); color: var(--trouble); }
+.hit .top { display: flex; gap: 8px; align-items: baseline; min-width: 0; font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.hit .tm { white-space: nowrap; }
+.hit .rw { color: var(--trouble); font-weight: 600; white-space: nowrap; }
+.hit .snip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.hit .snip.mono { font: 12px var(--mono); }
+/* A card's places (D84): who said each, the first snippet on two lines, the rest on one. */
+.hit .places { display: grid; gap: 4px; margin-top: 2px; min-width: 0; }
+.hit .place { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: 8px; min-width: 0; }
+.hit .place .who { padding-top: 2px; }
+.hit .place + .place .snip { -webkit-line-clamp: 1; }
+.hit .pmore { padding-left: 64px; font-size: 12px; color: var(--mute); }
+.hitw .hmore { display: block; margin: 0 0 0 120px; padding: 0 0 12px; font-size: 12px; color: var(--green); }
+.plist { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 2px; }
+.plist button { display: grid; grid-template-columns: 24px 56px minmax(0, 1fr); gap: 8px; width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; border-radius: 6px; font: 13px/1.45 var(--sans); color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
+.plist button:hover { background: var(--panel); }
+.plist .n { color: var(--mute); font-variant-numeric: tabular-nums; }
+.plist .who { padding-top: 1px; }
+.plist .mono { font: 12px var(--mono); }
+.hit.gone .snip { text-decoration: line-through; text-decoration-color: var(--trouble); color: var(--mute); }
+.rv mark, .detail mark, .zlist mark { background: var(--hit); color: var(--ink); border-radius: 2px; }
+.zlist mark.cur { outline: 2px solid var(--hit-ring); outline-offset: 1px; }
+/* A turn a search opened takes focus from script (tabindex -1, not in the tab order); the coral ring on
+   it already says where you are, and a second coral frame stayed behind when the strip moved on. */
+.zlist .turn[tabindex="-1"]:focus-visible { outline: none; }
+.hfiles { list-style: none; margin: 0; padding: 0; font: 12px var(--mono); }
+.hfiles li { padding: 2px 0; overflow-wrap: anywhere; }
+/* Search mode over a turn a result opened (D80). */
+.sstrip { display: flex; align-items: center; gap: 8px; padding: 4px 16px; min-height: 36px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 13px; }
+.sstrip q { quotes: '“' '”'; font-weight: 600; }
+.sstrip .grow { flex: 1; }
+.sstrip .scount { color: var(--hit-ring); font-weight: 600; text-decoration-color: var(--hit-ring); } /* the same gold as the ring it points at (D86) */
+/* The turn a result opened: ringed, like the selection on the map. */
+.zlist .found { box-shadow: 0 0 0 2px var(--pick); border-radius: 8px; }

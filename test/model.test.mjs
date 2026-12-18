@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, sessionCard, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, OVERPAN, layout, MAP, forkDrop, familyStep, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, withForks, foldTurns, elapsed } from '../web/model.js';
+import { families, lanes, sessionCard, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, OVERPAN, layout, MAP, forkDrop, familyStep, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, withForks, foldTurns, elapsed, shortSpan, THEMES, nextTheme, readTheme, onPath } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -934,6 +934,18 @@ test('elapsed: the time between two moments, in the largest unit that reads natu
     ['under a minute', '2 min', '59 min', '1 h', '47 h', '2 days', '9 days']);
 });
 
+test('shortSpan: one day once with its times as a range; across days, the days as a range, then the times', () => {
+  const at = (d, h, m) => new Date(2026, 11, d, h, m).toISOString(); // local time, as the panel shows it
+  const plain = (v) => v.replace(/[\u2009\u202f]/g, ' ');
+  assert.equal(plain(shortSpan(at(16, 15, 9), at(16, 17, 30), 'en-US')), 'Dec 16 · 3:09–5:30 PM');
+  assert.equal(plain(shortSpan(at(16, 9, 5), at(16, 17, 30), 'en-US')), 'Dec 16 · 9:05 AM–5:30 PM');
+  // Across days: the days as one range, then the times, so it's no longer than one day's (the full span on hover).
+  assert.equal(plain(shortSpan(at(16, 15, 9), at(17, 1, 10), 'en-US')), 'Dec 16–17 · 3:09 PM–1:10 AM');
+  assert.equal(plain(shortSpan(new Date(2026, 10, 30, 9, 0).toISOString(), at(2, 10, 0), 'en-US')), 'Nov 30–Dec 2 · 9:00 AM–10:00 AM');
+  assert.equal(plain(shortSpan(at(16, 15, 9), at(16, 15, 9), 'en-US')), 'Dec 16 · 3:09 PM');
+  assert.equal(shortSpan(null, null), '');
+});
+
 test('M6 split info: a fork of a fork reads its parent\'s turns; a fork before turn 1 shares nothing', () => {
   const ff = load('fork-of-fork');
   const fam = families(ff.index)[0];
@@ -1137,4 +1149,23 @@ test('roughCounts: failed calls by why, and stops, over some turns (D94)', () =>
   const rp = load('rough-patches').details['rp-main'];
   assert.deepEqual(roughCounts(rp.turns), { failed: 2, declined: 1, blocked: 2, stopped: 1 });
   assert.deepEqual(roughCounts(rp.turns.slice(3)), { failed: 0, declined: 0, blocked: 0, stopped: 0 });
+});
+
+test('theme: the header button cycles System, Light, Dark; a stored choice is read defensively (D123)', () => {
+  assert.deepEqual(THEMES, ['system', 'light', 'dark']);
+  assert.deepEqual(THEMES.map(nextTheme), ['light', 'dark', 'system']);
+  assert.deepEqual(['light', 'dark', 'system', null, '', 'blue', undefined].map(readTheme), ['light', 'dark', 'system', 'system', 'system', 'system', 'system']);
+});
+
+test('onPath: a session card or pill the trail runs through, short of the pick itself, is on the path (D128)', () => {
+  const fam = families(load('fork-of-fork').index)[0];
+  // ff-b picked whole: the root and ff-a are on its path; ff-b is the pick, not the path; no outcome card is.
+  const whole = { id: 'ff-b', at: 'whole' };
+  const line = trail(fam, whole);
+  assert.deepEqual(['ff-root', 'ff-a', 'ff-b'].map((id) => onPath(line, whole, id, 'whole')), [true, true, false]);
+  assert.deepEqual(['ff-root', 'ff-a', 'ff-b'].map((id) => onPath(line, whole, id, 'end')), [false, false, false]);
+  // ff-a's outcome card picked: ff-a's own card is on the path to it.
+  const end = { id: 'ff-a', at: 'end' };
+  assert.deepEqual(['ff-root', 'ff-a', 'ff-b'].map((id) => onPath(trail(fam, end), end, id, 'whole')), [true, true, false]);
+  assert.equal(onPath(new Map(), null, 'ff-a', 'whole'), false);
 });

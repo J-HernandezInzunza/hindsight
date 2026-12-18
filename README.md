@@ -57,6 +57,11 @@ your words marked. Every word has to appear in the same turn; put a word or phra
 it as whole words. Click a result to read the turn in the panel, double-click to open it in its session.
 It runs on your machine against your local transcripts, like the rest of hindsight, and spends no tokens.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/search-dark.png">
+  <img alt="hindsight searching for &quot;payment&quot;: seven matching turns in two sessions replace the map, grouped by session, each with the prompt, reply or file that matched and the word marked, a rewound prompt struck through. The panel previews the selected turn: its four matches, your prompt and Claude's reply where the word appears, and the files it edited." src="docs/images/search-light.png">
+</picture>
+
 Click a session's card, Session start or a fork's pill for that session's whole story in the panel
 beside the map: how it went, every turn, and where forks left it. Double-click to zoom into the session and read it turn by turn. The
 minimap beside the turns shows where you are in the family: the path back to the start in coral, the

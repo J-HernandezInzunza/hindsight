@@ -1,0 +1,101 @@
+/* The map: the timeline canvas, its pills, session cards, outcome cards and connectors, pan and scale, the zoom morph. */
+
+/* Timeline */
+.empty { border: 1px dashed var(--line); border-radius: 10px; padding: 28px; color: var(--mute); text-align: center; }
+.stage { position: relative; overflow: hidden; border-radius: 10px; }
+.lin { position: relative; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.lin svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+.lin { cursor: grab; user-select: none; }
+.lin.panning, .lin.panning .seg { cursor: grabbing; }
+.scaler { transform-origin: 0 0; translate: var(--ox) var(--oy); }
+/* A drag past the map's edge shifts the scaled content and its dot grid by --ox and --oy (app.js);
+   let go, they ease back to 0. The sizer clips the shift so it never grows the scroll area. */
+@property --ox { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --oy { syntax: '<length>'; inherits: true; initial-value: 0px; }
+.sizer { overflow: clip; background-position: var(--ox) var(--oy); transition: --ox .32s cubic-bezier(.2, .8, .2, 1), --oy .32s cubic-bezier(.2, .8, .2, 1); }
+.lin.panning .sizer { transition: none; }
+/* The dot grid sits on the scaled content, so it moves with pan and Scale: the cue that the map pans.
+   It fills the viewport even when the family is smaller. --sc is the Scale, set by app.js. */
+.sizer { min-width: 100%; min-height: 100%;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--mute) 32%, transparent) 1.1px, transparent 1.3px);
+  background-size: calc(20px * var(--sc, 1)) calc(20px * var(--sc, 1)); }
+.scalebar { position: absolute; right: 12px; bottom: 12px; z-index: 4; display: flex; gap: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 2px; box-shadow: 0 2px 8px rgb(0 0 0 / .08); }
+.scalebar .btn { min-height: 30px; padding: 4px 10px; border-color: transparent; font-variant-numeric: tabular-nums; }
+.scalebar .btn:hover { border-color: var(--line); }
+.linhelp { position: absolute; right: 12px; bottom: 60px; z-index: 4; max-width: 380px; margin: 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .14); }
+.linhelp[hidden] { display: none; }
+.linhelp ul { margin-top: 6px; }
+.ln { fill: none; stroke: var(--green); stroke-width: 2.5; }
+.ln.on { stroke: var(--coral); }
+.ln.hl:not(.on) { stroke: color-mix(in srgb, var(--coral) 70%, transparent); }
+/* Zoom: the session's whole column morphs into the turn view and back (morph() in app.js, View
+   Transitions API), as a plain sheet lifting off the map (D52). An invisible frame around the column
+   (.zframe) sets where the sheet starts or lands; the turn view's picture stays unstretched, pinned top
+   left and clipped, so text never smears. The sheet's hairline and shadow are drawn on the image pair,
+   which also does the clipping, so they are never stretched or clipped away; zooming out, the sheet
+   fades as it lands. The rest of the page cross-fades. No coral: that stays for the selection. */
+.zframe { position: absolute; z-index: 3; pointer-events: none; border-radius: 12px; }
+::view-transition-group(zoom) { animation-duration: .26s; animation-timing-function: cubic-bezier(.25, .75, .25, 1); border-radius: 10px; }
+::view-transition-image-pair(zoom) { overflow: clip; border-radius: 10px; background: color-mix(in srgb, var(--bg) 70%, transparent);
+  box-shadow: 0 0 0 1px var(--line), 0 10px 28px rgb(0 0 0 / .12); }
+:root[data-zoom="out"]::view-transition-image-pair(zoom) { animation: zoom-land .26s ease-in both; }
+@keyframes zoom-land { 0%, 55% { opacity: 1; } to { opacity: 0; } }
+::view-transition-old(zoom), ::view-transition-new(zoom) { height: 100%; width: 100%; object-fit: none; object-position: 0 0; animation-duration: .26s; }
+:root[data-zoom="in"]::view-transition-old(zoom), :root[data-zoom="out"]::view-transition-new(zoom) { object-fit: fill; }
+::view-transition-old(zoom) { animation-name: zoom-out-fade; animation-timing-function: ease-out; }
+::view-transition-new(zoom) { animation-name: zoom-in-fade; animation-timing-function: ease-in; }
+@keyframes zoom-out-fade { from { opacity: 1; } 45% { opacity: 0; } to { opacity: 0; } }
+@keyframes zoom-in-fade { from { opacity: 0; } 30% { opacity: 0; } to { opacity: 1; } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
+.startpill, .contpill, .forkpill { position: absolute; z-index: 2; height: 26px; border: 0; padding: 0; border-radius: 13px; font: 600 12px/26px var(--sans); text-align: center; cursor: pointer; }
+.startpill { width: 120px; background: var(--band); color: var(--lime); }
+.contpill { width: 200px; background: var(--panel); color: var(--ink); border: 1.5px solid var(--green); line-height: 23px; }
+/* A fork's pill sits on its first card's top edge, where the connector arrives (D39). x is its centre. */
+.forkpill { translate: -50% 0; height: 22px; padding: 0 11px; border-radius: 11px; font: 600 11.5px/22px var(--sans); background: var(--band); color: var(--lime); white-space: nowrap; }
+.forkpill.redo { background: var(--coral); color: light-dark(#fff, #1d0b07); }
+/* Pills select a whole session: they lift and ring on hover and focus, and keep the ring when selected. */
+.startpill, .contpill, .forkpill { transition: transform .15s ease, box-shadow .15s ease; }
+.startpill:hover, .contpill:hover, .forkpill:hover, .startpill:focus-visible, .contpill:focus-visible, .forkpill:focus-visible {
+  transform: translateY(-1px) scale(1.05); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 35%, transparent), 0 3px 8px rgb(0 0 0 / .18); }
+.startpill.on, .contpill.on, .forkpill.on { box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 35%, transparent); }
+/* On the path to the pick (D128): a thin coral ring, the path's colour; the pick itself rings blue. */
+.startpill.path, .contpill.path, .forkpill.path { box-shadow: 0 0 0 2px var(--coral); }
+@media (prefers-reduced-motion: reduce) { .startpill:hover, .contpill:hover, .forkpill:hover, .startpill:focus-visible, .contpill:focus-visible, .forkpill:focus-visible { transform: none; } }
+.seg { position: absolute; background: var(--node); border: 1.5px solid var(--line); border-radius: 9px; padding: 8px 11px; cursor: pointer; overflow: hidden; font-size: 13px; line-height: 1.35; text-align: left; }
+.seg:hover { border-color: var(--mute); }
+.seg:focus-visible { outline: 2px dashed var(--ink); outline-offset: 3px; }
+.seg.on { border-color: var(--pick); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 20%, transparent); }
+/* A card the path runs through on the way to the pick (D128): a coral border, plain; the glow is the pick's. */
+.seg.path { border-color: var(--coral); }
+.seg .k { font-weight: 600; }
+.seg b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; margin-bottom: 3px; }
+.seg .from { color: var(--mute); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
+.seg .when { color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
+.seg .sub { color: var(--mute); font-weight: 400; font-size: 12px; font-variant-numeric: tabular-nums; }
+/* One card per session (D99): its header is a box on the session's line, its border the line itself; inside the
+   card the line is quiet and unbroken, top edge to bottom. On the path or picked, the path runs through it: both take
+   a faint coral tint (D128). */
+.seg.card { padding: 0; --spine: color-mix(in srgb, var(--green) 8%, var(--node)); }
+.seg.card.on, .seg.card.path { --spine: color-mix(in srgb, var(--coral) 28%, var(--node)); }
+.seg.card .sp { position: absolute; top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; background: var(--spine); }
+.seg.card .hd { position: relative; margin: 8px; padding: 7px 10px 6px; background: var(--node); border: 2px solid var(--spine); border-radius: 7px; overflow: hidden; }
+/* Its turn scale, when forks leave it: a tick per turn, quieter than the map's lines; numbers muted. */
+.lin .tick { stroke: color-mix(in srgb, var(--green) 18%, transparent); stroke-width: 1.5; }
+.lin .tnum { font: 11px var(--sans); fill: var(--mute); font-variant-numeric: tabular-nums; }
+/* The first-prompt card (D35): a label, then the prompt. */
+.seg.end { background: var(--panel); border-style: dashed; }
+.seg.end .lastp { color: var(--mute); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* The outcome card's last exchange: You, then Claude (coral when it left a question). */
+.seg.end .ex { font-size: 12px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; margin: 5px 0; align-items: baseline; }
+.seg.end .ex dd { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.seg.end .ex dd.cl { -webkit-line-clamp: 3; }
+.seg.end .ex dd.qq { color: var(--ask); }
+.legend { margin-top: 8px; }
+.legend p, .legend ul { margin: 0; }
+.legend ul { list-style: none; padding: 0; }
+
+/* Pointing at something a click would pick (D129): one dashed frame in the pick's blue around all of it (a session's
+   pill, card and outcome card, or an outcome card alone), behind the map; framePieces() and preview() in app.js. */
+.hframe { position: absolute; pointer-events: none; border: 2px dashed color-mix(in srgb, var(--pick) 70%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--pick) 6%, transparent); }
+/* The outcome card's speakers a step smaller than elsewhere: the card is small (user). */
+.seg.end .ex .who { font-size: 10px; }

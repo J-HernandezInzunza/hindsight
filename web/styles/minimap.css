@@ -1,0 +1,51 @@
+/* The turn view's minimap, in its header (narrow) or as a side strip (wide), and its legend. */
+
+/* Minimap: the canvas's colours. Lines green, the lineage coral, splits coral dots; start and end
+   pills match the turn list's. Lines mix in a little ink to stay above 3:1 in both themes. */
+.mmap .mcap { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-size: 11px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.mcap .mtext { display: flex; flex-wrap: wrap; gap: 0 6px; min-width: 0; }
+.hmap .mtext span + span:not(:empty)::before { content: '· '; }
+.hmap { flex: 1 1 360px; min-width: 260px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px 4px; background: var(--panel); align-self: stretch; }
+.vmap { position: relative; flex: 0 0 var(--bw, 180px); display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); }
+.vmap .mcv { flex: 1; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+.vmap .mcv.scrubbing, .vmap .mcv.scrubbing * { cursor: grabbing; }
+.vmap .mcap { padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.vmap .grip { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 2; }
+.vmap .grip::after { content: ''; position: absolute; left: 3px; top: 50%; height: 36px; margin-top: -18px; border-left: 3px double var(--mute); opacity: .55; }
+.vmap .grip:hover::after, .vmap .grip:focus-visible::after, .vmap.resizing .grip::after { opacity: 1; border-color: var(--pick); }
+.mhelp { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: var(--mute); font: 600 11px/1 var(--sans); cursor: pointer; padding: 0; }
+.mhelp[aria-expanded="true"] { border-color: var(--pick); color: var(--pick); }
+/* The legend sits in the box, between the caption and the map, so it never covers either. */
+/* Capped and scrollable, so on a short window it never crowds out the list or the lanes. */
+.mlegend { display: grid; gap: 4px; padding: 8px 10px; max-height: 40vh; overflow: auto; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 12px; }
+.hmap .mlegend { max-height: 22vh; margin: 6px 0; border: 1px solid var(--line); border-radius: 8px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.mlegend div { display: flex; gap: 8px; align-items: center; }
+.mlegend span, .mlegend p { overflow-wrap: anywhere; }
+.mlegend svg { flex: 0 0 auto; }
+.mlegend p { margin: 2px 0 0; color: var(--mute); }
+.mapsvg { display: block; overflow: visible; }
+/* One width for every line, lanes and connectors alike, so the coral path reads as one line. */
+.mlane { fill: none; stroke: color-mix(in srgb, var(--green) 82%, var(--ink)); stroke-width: 3; stroke-linecap: round; }
+.mlane.on, .mlane.cur { stroke: var(--coral); }
+.mlane.empty { stroke-dasharray: 3 3; }
+.mhit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; pointer-events: stroke; }
+.mhit:not([data-zoom]) { cursor: default; }
+.mhit[data-zoom]:focus-visible { outline: none; stroke: color-mix(in srgb, var(--pick) 35%, transparent); }
+.mhit[data-zoom]:hover { stroke: color-mix(in srgb, var(--green) 22%, transparent); }
+.mconn { fill: none; stroke: color-mix(in srgb, var(--green) 82%, var(--ink)); stroke-width: 3; stroke-linecap: round; }
+.mconn.on { stroke: var(--coral); }
+.mdot { fill: var(--coral); stroke: var(--panel); stroke-width: 1.5; }
+.mrw { fill: var(--panel); stroke: var(--mute); stroke-width: 1.5; stroke-dasharray: 2 1.5; }
+.mcp { fill: var(--panel); stroke: var(--mute); stroke-width: 1.5; }
+.mseam { fill: var(--panel); stroke: color-mix(in srgb, var(--green) 82%, var(--ink)); stroke-width: 1.5; }
+.mpill .pb { fill: var(--band); stroke: color-mix(in srgb, var(--green) 82%, var(--ink)); stroke-width: 1.5; }
+.mpill.cur .pb { stroke: var(--coral); }
+.mpill.missing .pb { stroke-dasharray: 2 2; }
+.mpill .pg { fill: var(--lime); }
+.mpill.ask .pb { fill: var(--ask); stroke: var(--ask); }
+.mpill .pq { fill: light-dark(#fff, #1d0b07); font: 800 8.5px var(--sans); text-anchor: middle; dominant-baseline: central; }
+/* The turns on screen (UX review 8): a neutral frame, so it doesn't read as a selection or an error; coral stays the
+   path back to the start. */
+.mband { fill: color-mix(in srgb, var(--ink) 5%, transparent); stroke: color-mix(in srgb, var(--ink) 40%, transparent); stroke-width: 1; stroke-dasharray: 3 3; }
+.mhov path { stroke: var(--green); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.mhov circle { fill: none; stroke: var(--green); stroke-width: 2; stroke-dasharray: 3 2; }

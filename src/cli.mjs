@@ -89,7 +89,7 @@ async function serve(args) {
   // Started by serveDetached: report over IPC, which the parent prints; nothing reads stdout.
   if (process.send) {
     process.send({ url });
-    const { sessions, ms } = server.warm();
+    const { sessions, ms } = await server.warm();
     record(server.url);
     process.send({ read: readReport(sessions, ms) });
     process.disconnect();
@@ -97,7 +97,7 @@ async function serve(args) {
   }
   process.stdout.write(`hindsight is running at ${url}\nIt stops after 15 minutes with no page open, or press Ctrl+C.\n`);
   if (open) openBrowser(url);
-  const { sessions, ms } = server.warm();
+  const { sessions, ms } = await server.warm();
   process.stdout.write(`${readReport(sessions, ms)}\n`);
   process.on('SIGINT', () => process.exit(0));
   await server.closed;
