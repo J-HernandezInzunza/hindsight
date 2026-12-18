@@ -9,7 +9,12 @@
   --green: light-dark(#00463c, #3f9f86);
   --band: #00463c;
   --lime: #e6f5c8;
+  /* One colour, one meaning (Q84, rule 35). Coral: this way, the selection, its trail and where things split
+     (the logo's dot). Trouble: what went wrong (failed, declined, blocked or stopped calls, rewinds, context
+     going down, errors). Ask: Claude asked you something. Calls to action are green, like links. */
   --coral: light-dark(#d2432e, #ff6f59);
+  --trouble: light-dark(#b4235a, #ff7aa8);
+  --ask: light-dark(#6a46c2, #b8a2ff);
   --sel: light-dark(#e6f5c8, #203a2c);
   /* Search matches: a highlighter, so they read on any bubble and coral stays the selection's (D81). */
   --hit: light-dark(#ffe27a, #6b5600);
@@ -51,7 +56,7 @@ h1 { grid-area: name; font: 700 20px/22px var(--sans); letter-spacing: -.02em; m
 }
 .btn.ghost { background: transparent; color: #ffd2c9; border-color: #ff8a77; }
 
-.banner { background: var(--coral); color: #fff; padding: 10px max(2vw, 16px); font-weight: 600; }
+.banner { background: var(--trouble); color: #fff; padding: 10px max(2vw, 16px); font-weight: 600; }
 
 /* Layout: the one place that sizes the page's regions; the regions themselves only fill what they get.
    --head-h is the header's height (plus the stopped banner when it shows), measured by app.js because
@@ -92,7 +97,7 @@ main { padding-block: 16px; }
 .t-likely { background: color-mix(in srgb, var(--coral) 16%, transparent); color: var(--coral); }
 .t-sure { background: var(--ink); color: var(--bg); }
 .t-plain { background: var(--panel); color: var(--mute); border: 1px solid var(--line); }
-.t-q { background: color-mix(in srgb, var(--coral) 16%, transparent); color: var(--coral); }
+.t-q { background: color-mix(in srgb, var(--ask) 16%, transparent); color: var(--ask); }
 
 /* Rail */
 .rail { border: 1px solid var(--line); border-radius: 10px; }
@@ -201,13 +206,6 @@ main { padding-block: 16px; }
 .seg .when { color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
 .seg .sub { color: var(--mute); font-weight: 400; font-size: 12px; font-variant-numeric: tabular-nums; }
 /* The first-prompt card (D35): a label, then the prompt. */
-.seg.first { border-color: var(--green); }
-.seg.first.on { border-color: var(--coral); }
-.seg .lbl { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); margin-bottom: 4px; }
-.seg .lbl span { text-transform: none; letter-spacing: 0; font-weight: 400; font-variant-numeric: tabular-nums; }
-.seg .prompt { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.seg .prompt::before { content: '“'; }
-.seg .prompt::after { content: '”'; }
 .seg.end { background: var(--panel); border-style: dashed; }
 .seg.end .lastp { color: var(--mute); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* The outcome card's last exchange: You, then Claude (coral when it left a question). */
@@ -215,13 +213,15 @@ main { padding-block: 16px; }
 .seg.end .ex dt { color: var(--mute); }
 .seg.end .ex dd { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .seg.end .ex dd.cl { -webkit-line-clamp: 3; }
-.seg.end .ex dd.qq { color: var(--coral); }
+.seg.end .ex dd.qq { color: var(--ask); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .chip { font-size: 12px; padding: 1px 7px; border-radius: 5px; background: var(--panel); border: 1px solid var(--line); white-space: nowrap;
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; } /* never wider than its card: cut with "…" (D74) */
 .chip.c { background: color-mix(in srgb, var(--green) 14%, transparent); border-color: transparent; }
 .chip.rwc { border: 1.5px dashed var(--mute); background: transparent; color: var(--mute); }
 .chip.cpc { border: 1.5px solid var(--mute); background: transparent; color: var(--mute); }
+/* A rough patch (D94): failed, declined or blocked calls, or a stop; trouble's colour with a "!", no fill. */
+.chip.rp { border: 1.5px solid color-mix(in srgb, var(--trouble) 55%, transparent); background: transparent; color: var(--trouble); }
 .legend { margin-top: 8px; }
 .legend p, .legend ul { margin: 0; }
 .legend ul { list-style: none; padding: 0; }
@@ -255,13 +255,13 @@ main { padding-block: 16px; }
 .hitw.on { background: var(--sel); }
 .hitw:has(.hmore) .hit { padding-bottom: 4px; }
 .hit .tn { grid-row: span 2; align-self: start; height: 22px; margin-top: 2px; border-radius: 11px; border: 2px solid var(--green); display: grid; place-items: center; font: 600 11px var(--sans); font-variant-numeric: tabular-nums; }
-.hit.gone .tn { border-style: dashed; border-color: var(--coral); color: var(--coral); }
+.hit.gone .tn { border-style: dashed; border-color: var(--trouble); color: var(--trouble); }
 .hit .top { display: flex; gap: 8px; align-items: baseline; min-width: 0; font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
 .hit .who { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .hit .who.reply { color: var(--green); }
 .hit .who.file { color: var(--ink); }
 .hit .tm { white-space: nowrap; }
-.hit .rw { color: var(--coral); font-weight: 600; white-space: nowrap; }
+.hit .rw { color: var(--trouble); font-weight: 600; white-space: nowrap; }
 .hit .snip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .hit .snip.mono { font: 12px var(--mono); }
 /* A card's places (D84): who said each, the first snippet on two lines, the rest on one. */
@@ -278,7 +278,7 @@ main { padding-block: 16px; }
 .plist .who { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); padding-top: 1px; }
 .plist .who.reply { color: var(--green); }
 .plist .mono { font: 12px var(--mono); }
-.hit.gone .snip { text-decoration: line-through; text-decoration-color: var(--coral); color: var(--mute); }
+.hit.gone .snip { text-decoration: line-through; text-decoration-color: var(--trouble); color: var(--mute); }
 .rv mark, .detail mark, .zlist mark { background: var(--hit); color: var(--ink); border-radius: 2px; }
 .zlist mark.cur { outline: 2px solid var(--hit-ring); outline-offset: 1px; }
 /* A turn a search opened takes focus from script (tabindex -1, not in the tab order); the coral ring on
@@ -321,6 +321,8 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 /* A prompt or reply in full. */
 .full { margin: 0; padding: 10px 12px; border-left: 3px solid var(--green); background: var(--bg); border-radius: 0 6px 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .full.coral { border-left-color: var(--coral); }
+.full.ask { border-left-color: var(--ask); } /* Claude asked you something */
+.full.trouble { border-left-color: var(--trouble); } /* a rewound prompt */
 .full.mute { border-left-color: var(--line); color: var(--mute); }
 .vs { display: grid; gap: 6px; }
 .detail ol, .detail ul { margin: 0; padding: 0; list-style: none; }
@@ -335,9 +337,52 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .tlist .m.kept { font-weight: 600; }
 /* A rewound prompt: the number of the slot it held, struck through; the kept turn follows (D39). */
 .tlist li.gone { color: var(--mute); }
-.tlist li.gone .n, .tlist li.gone .p { text-decoration: line-through; text-decoration-color: var(--coral); }
-.tlist li.gone .m { color: var(--coral); }
+.tlist li.gone .n, .tlist li.gone .p { text-decoration: line-through; text-decoration-color: var(--trouble); }
+.tlist li.gone .m { color: var(--trouble); }
 .tlist li.cp { color: var(--mute); font-size: 12.5px; background: var(--bg); border-radius: 5px; padding: 4px 0; }
+/* A range's Turns (D93, D94): each row a button that opens the turn; the prompt clamped to 2 lines, then the
+   start of Claude's reply on one line; marks under it, rough patches in coral. */
+.tlist.rows li { padding: 0; }
+.tlist.rows li.cp { padding: 4px 0; margin: 2px 0; }
+.trow { all: unset; box-sizing: border-box; grid-column: 1 / -1; display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 6px; width: 100%; padding: 4px 4px 6px 0; border-radius: 6px; cursor: pointer; }
+.trow:hover { background: light-dark(color-mix(in srgb, var(--ink) 5%, transparent), color-mix(in srgb, var(--ink) 9%, transparent)); }
+.trow:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+.trow .p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.trow .r { grid-column: 2; font-size: 12.5px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trow .r .w { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--green); margin-right: 6px; }
+.trow .r.q, .trow .r.q .w { color: var(--ask); }
+.tlist .m .rp { color: var(--trouble); }
+/* Rough patches (D94): one line each, with its turn (or call). */
+.rplist li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 6px; padding: 3px 0; font-size: 13px; overflow-wrap: anywhere; }
+.rplist .n { color: var(--mute); font-variant-numeric: tabular-nums; }
+.rplist li.whole { display: block; } /* a stop names no call: the line runs the full width */
+.rplist .x { color: var(--trouble); font-weight: 600; }
+.rplist code, .tcalls code { font: 12px var(--mono); }
+/* Where a range left off (D93): Claude's reply cut at 6 lines, faded, with a link to show it all. */
+.lo { display: grid; gap: 4px; }
+.lo .who { font-size: 12px; font-weight: 600; color: var(--green); }
+.lo .who.q { color: var(--ask); }
+.lo .full.cut { max-height: calc(6 * 1.45em + 20px); overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.lo .lmore { justify-self: start; font-size: 12.5px; }
+/* Since the split (D94): the parent's way and this fork's, side by side. */
+.since { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.since > div { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; display: grid; gap: 4px; align-content: start; overflow-wrap: anywhere; }
+.since .h { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+.since .this { border-color: color-mix(in srgb, var(--coral) 45%, transparent); }
+.since .end { color: var(--mute); }
+.since .end.q { color: var(--ask); }
+/* One turn's panel (D94): a way back, steps to the turns either side, and its tool calls by tool. */
+.tnav { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+.tnav > span { display: flex; gap: 6px; }
+.tprompt { padding: 6px 10px; }
+.tcalls li { display: grid; grid-template-columns: minmax(48px, 30%) minmax(0, 1fr); gap: 8px; align-items: center; padding: 2px 0; font-size: 12.5px; cursor: default; }
+.tcalls code { overflow-wrap: anywhere; } /* a long MCP tool name wraps rather than losing its end */
+.tcalls .barw { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; display: flex; }
+.tcalls .barw i { display: block; height: 100%; background: color-mix(in srgb, var(--green) 60%, transparent); }
+.tcalls .barw i.f { background: var(--trouble); }
+.cpnote { font-size: 12px; color: var(--mute); margin: 4px 0; } /* a compaction next to a turn's context */
+.tcstrip rect.slice { cursor: default; } /* hover names the call; there's nothing to click */
+.tcstrip g:hover rect.slice { fill: light-dark(color-mix(in srgb, var(--ink) 8%, transparent), color-mix(in srgb, var(--ink) 18%, transparent)); }
 /* A changed file: its path and any "new" badge on the left, the count on the right, at least 14px apart.
    The folder part gives way first (cut at its end, so the file name stays whole), then the name. */
 .files li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; padding: 2px 0; font: 12px var(--mono); }
@@ -351,7 +396,7 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .files .fn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .files .n { white-space: nowrap; }
 .fnew { flex: none; margin-left: 6px; font: 600 10.5px/1.4 var(--sans); color: var(--green); border: 1px solid color-mix(in srgb, var(--green) 45%, transparent); border-radius: 4px; padding: 0 4px; }
-.fmore { font-size: 12px; color: var(--coral); text-decoration: none; font-weight: 600; justify-self: start; align-self: flex-start; }
+.fmore { font-size: 12px; color: var(--green); text-decoration: none; font-weight: 600; justify-self: start; align-self: flex-start; }
 .fmore:hover { text-decoration: underline; }
 .osub { font-size: 11.5px; color: var(--mute); margin: 4px 0 0; }
 .osub b { font-weight: 600; color: var(--ink); margin-right: 4px; }
@@ -371,26 +416,29 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .cstrip { display: block; width: 100%; height: 34px; margin-top: 8px; }
 .cstrip rect.b { fill: color-mix(in srgb, var(--green) 55%, transparent); }
 .cstrip rect.peak { fill: var(--green); }
-.cstrip line.cp { stroke: var(--coral); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.cstrip line.cp { stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .cstrip rect.hot { fill: var(--coral); }
 .cstrip rect.slice { fill: transparent; cursor: pointer; }
 .cstrip rect.slice.on { fill: light-dark(color-mix(in srgb, var(--ink) 8%, transparent), color-mix(in srgb, var(--ink) 18%, transparent)); } /* the column under the pointer (D70) */
 .cstrip rect.b, .cstrip rect.peak { pointer-events: none; }
 /* A turn reached from the Context strip flashes coral once (D65). */
 .turn > .tb.flash { animation: turn-flash 1.4s ease-out; }
+/* The turn whose panel shows (D94): ringed like the selection on the map. */
+.turn.picked > .tb { box-shadow: 0 0 0 2px var(--coral); }
+.zlist .turn[data-turn] > .tb { cursor: pointer; }
 @keyframes turn-flash { 0%, 25% { box-shadow: 0 0 0 2px var(--coral); background-color: color-mix(in srgb, var(--coral) 12%, transparent); } 100% { box-shadow: 0 0 0 2px transparent; } }
 .cfrom { font-size: 12px; color: var(--mute); margin-top: 6px; }
 .cfrom b { color: var(--ink); font-weight: 600; }
 .cfrom .up, .clbl .up { color: var(--green); font-weight: 600; }
-.cfrom .down, .clbl .down { color: var(--coral); font-weight: 600; }
+.cfrom .down, .clbl .down { color: var(--trouble); font-weight: 600; }
 .clbl { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--mute); margin-top: 3px; min-height: 1.5em; }
 .clbl b { color: var(--ink); font-weight: 600; }
 .story li.smore { display: block; padding: 2px 0 2px 68px; }
 .story .n { color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
 .story .p { overflow-wrap: anywhere; }
-.story s { color: var(--mute); text-decoration-color: var(--coral); }
+.story s { color: var(--mute); text-decoration-color: var(--trouble); }
 .story q { color: var(--mute); }
-.qq { color: var(--coral); }
+.qq { color: var(--ask); }
 .story .qq q { color: inherit; }
 .foot { margin-top: auto; border-top: 1px solid var(--line); padding-top: 10px; font-size: 12px; color: var(--mute); overflow-wrap: anywhere; }
 .foot code { font: 12px var(--mono); color: var(--ink); }
@@ -406,7 +454,7 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .cpy { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--mute); cursor: pointer; }
 .cpy:hover { background: var(--panel); color: var(--ink); }
 .cpy.done { color: var(--green); }
-.cpy.fail { color: var(--coral); }
+.cpy.fail { color: var(--trouble); }
 .dwarn { margin: 0; font-size: 13px; color: var(--mute); }
 
 /* Zoom */
@@ -434,7 +482,7 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .zhead .ztl h3 { display: block; margin: 0; font: 700 17px/1.3 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .ztl h3 q { quotes: '“' '”'; }
 .zline { grid-column: 2 / 4; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 16px; min-height: 20px; }
-.zline .askline { color: var(--coral); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+.zline .askline { color: var(--ask); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
 .rstat { flex: 0 0 auto; font-size: 12.5px; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rstat b { color: var(--ink); font-weight: 600; }
 .zhead.z2 > .hmap { grid-column: 1 / -1; margin-top: 6px; }
@@ -454,6 +502,10 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .turns > .mark.cont:last-child::before { bottom: auto; height: 25px; }
 .turn { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 4px 0; }
 .tn { position: relative; z-index: 1; height: 26px; border-radius: 13px; background: var(--bg); border: 2.5px solid var(--green); display: grid; place-items: center; font: 600 12px var(--sans); font-variant-numeric: tabular-nums; margin-top: 4px; }
+/* A turn's number is a button that shows the turn in the panel (D94): coral on hover, like the picked turn. */
+button.tn { padding: 0; color: var(--ink); cursor: pointer; transition: border-color .12s ease, color .12s ease; }
+button.tn:hover, .turn.picked button.tn { border-color: var(--coral); color: var(--coral); }
+button.tn:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
 .tb { border-radius: 8px; padding: 6px 10px; }
 .tb p { margin: 2px 0 0; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
 .tt { font-size: 12px; color: var(--mute); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
@@ -462,7 +514,7 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .turn.anc .tn { border-style: dashed; color: var(--mute); }
 .turn.anc .tb { opacity: .62; }
 .turn.endrow .tn, .turn.startrow .tn { background: var(--band); color: var(--lime); }
-.turn.endrow.ask .tn { background: var(--coral); border-color: var(--coral); color: light-dark(#fff, #1d0b07); font-size: 14px; font-weight: 800; }
+.turn.endrow.ask .tn { background: var(--ask); border-color: var(--ask); color: light-dark(#fff, #1d0b07); font-size: 14px; font-weight: 800; }
 .turn.startrow .tn { font-size: 10px; }
 .turn.startrow .tb { padding-top: 9px; }
 /* Speech bubbles (D51, D54): your prompt ("You", on the page colour, up to 10 lines) and Claude's reply
@@ -476,7 +528,7 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .bubble .bt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(var(--lines, 2) * 1.45em + 4px); overflow: hidden; padding: 2px 4px; margin: -2px -4px; }
 .bubble.open .bt { max-height: none; }
 .bubble .who { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; margin-right: 6px; }
-.bubble .more { display: block; margin-top: 3px; padding: 0; border: 0; background: none; font: 600 12.5px var(--sans); color: var(--coral); cursor: pointer; }
+.bubble .more { display: block; margin-top: 3px; padding: 0; border: 0; background: none; font: 600 12.5px var(--sans); color: var(--green); cursor: pointer; }
 .bubble.has-more { cursor: pointer; }
 .bubble .more[hidden] { display: none; }
 .bubble .more:hover { text-decoration: underline; text-underline-offset: 2px; }
@@ -484,14 +536,14 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .you .who { color: var(--mute); }
 .reply { --lines: 2; font-size: 13.5px; }
 .reply .who { color: var(--green); }
-.reply.ask { --bub: color-mix(in srgb, var(--coral) 9%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--coral) 35%, transparent); }
-.reply.ask .who { color: var(--coral); }
-.reply .qq, .reply .qend { color: var(--coral); }
+.reply.ask { --bub: color-mix(in srgb, var(--ask) 9%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ask) 35%, transparent); }
+.reply.ask .who { color: var(--ask); }
+.reply .qq, .reply .qend { color: var(--ask); }
 /* A reply left on a question (D57): cut, its question repeats under the start, past a dotted break. */
-.reply .qend { display: block; margin-top: 4px; padding-top: 4px; border-top: 1px dotted color-mix(in srgb, var(--coral) 45%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply .qend { display: block; margin-top: 4px; padding-top: 4px; border-top: 1px dotted color-mix(in srgb, var(--ask) 45%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
 .reply .qend[hidden], .bubble.open .qend:not(.keep) { display: none; }
 .bubble .cutline { display: none; margin-top: 4px; font-size: 12px; color: var(--mute); font-style: italic; }
-.bubble .cutline .fullbtn { font: 600 12px var(--sans); font-style: normal; color: var(--coral); text-decoration: none; }
+.bubble .cutline .fullbtn { font: 600 12px var(--sans); font-style: normal; color: var(--green); text-decoration: none; }
 .bubble .cutline .fullbtn:hover { text-decoration: underline; }
 /* The full text past the cut (D79): a scroller inside the bubble, so a long paste keeps the list's rhythm. */
 .bubble.full-open > .bt, .bubble.full-open > .more { display: none; }
@@ -500,7 +552,7 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .fhead .btn { margin-left: auto; }
 .fbody { max-height: min(360px, 45vh); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 12px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); cursor: text; }
 .fload, .ferr { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; color: var(--mute); }
-.ferr { color: var(--coral); }
+.ferr { color: var(--trouble); }
 .fbar { width: 48px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--green), transparent) 0 0 / 200% 100%; animation: fbar 1.2s linear infinite; }
 @keyframes fbar { to { background-position: -200% 0; } }
 .fcap { margin: 4px 0; display: grid; gap: 6px; font-size: 13px; }
@@ -528,9 +580,11 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .zlist .turn:not(.startrow):not(.endrow):hover > .tb { background: light-dark(color-mix(in srgb, var(--green) 12%, transparent), color-mix(in srgb, var(--green) 16%, transparent)); }
 .zlist .you:hover { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink) 55%, transparent); }
 .zlist .reply:not(.none):not(.ask):hover { box-shadow: 0 0 0 1.5px var(--green); }
-.zlist .reply.ask:hover { box-shadow: 0 0 0 1.5px var(--coral); }
+.zlist .reply.ask:hover { box-shadow: 0 0 0 1.5px var(--ask); }
 /* Marks line up on their box's first line (centre about 19px down), so wrapping never moves the dot. */
 .mark { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 0; align-items: start; }
+/* Markers in a row (two forks at one split) keep apart, like the turns around them. */
+.mark + .mark { margin-top: 8px; }
 .mark .dot { width: 16px; height: 16px; border-radius: 50%; background: var(--coral); justify-self: center; z-index: 1; border: 2.5px solid var(--bg); margin-top: 11px; }
 .mark.here { align-items: center; }
 .mark.here .dot { margin-top: 0; }
@@ -540,12 +594,12 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .mark.cont .dot { background: var(--green); border-radius: 3px; }
 .frow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: 10px; }
 .mark.here .frow { margin-left: 0; }
-.fbtn { position: relative; text-align: left; font: 13px/1.35 var(--sans); color: var(--ink); background: color-mix(in srgb, var(--coral) 10%, var(--bg)); border: 1.5px solid var(--coral); border-radius: 8px; padding: 8px 12px; cursor: pointer; min-height: 40px; }
+.fbtn { position: relative; text-align: left; font: 13px/1.35 var(--sans); color: var(--ink); background: var(--bg); border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; min-height: 40px; }
 /* From the box back to the dot's centre: 10px margin + 12px gap + 20px to the centre of the 40px column. */
 .fbtn::before, .fbox::before { content: ''; position: absolute; right: 100%; top: 16px; width: 44px; border-top: 3px solid var(--coral); }
-.fbtn:hover { background: color-mix(in srgb, var(--coral) 18%, var(--bg)); }
+.fbtn:hover { border-color: var(--coral); }
 .fbtn .k { color: var(--coral); font-weight: 600; }
-.fbox { position: relative; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-start; font: 13px/1.35 var(--sans); background: color-mix(in srgb, var(--coral) 10%, var(--bg)); border: 1.5px solid var(--coral); border-radius: 8px; padding: 8px 12px; }
+.fbox { position: relative; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-start; font: 13px/1.35 var(--sans); background: var(--bg); border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 12px; }
 .fbox .k { color: var(--coral); font-weight: 600; }
 .fjump { flex: 1 1 260px; background: none; border: 0; padding: 0; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
 .fjump:hover b { text-decoration: underline; text-underline-offset: 2px; }
@@ -611,7 +665,7 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .mpill.cur .pb { stroke: var(--coral); }
 .mpill.missing .pb { stroke-dasharray: 2 2; }
 .mpill .pg { fill: var(--lime); }
-.mpill.ask .pb { fill: var(--coral); stroke: var(--coral); }
+.mpill.ask .pb { fill: var(--ask); stroke: var(--ask); }
 .mpill .pq { fill: light-dark(#fff, #1d0b07); font: 800 8.5px var(--sans); text-anchor: middle; dominant-baseline: central; }
 .mband { fill: color-mix(in srgb, var(--coral) 8%, transparent); stroke: color-mix(in srgb, var(--coral) 55%, transparent); stroke-width: 1; stroke-dasharray: 3 3; }
 .mhov path { stroke: var(--green); stroke-width: 1.5; stroke-dasharray: 3 2; }

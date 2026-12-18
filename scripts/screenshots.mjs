@@ -12,10 +12,10 @@ import { startServer } from '../src/server.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FIXTURES = path.join(ROOT, 'test', 'fixtures');
 const OUT = path.join(ROOT, 'docs', 'images');
-// Each shot: its file name, the window size, and the page's query. The turn view is wider, so its
-// minimap shows as the side strip.
+// Each shot: its file name, the window size, and the page's query. All at 1800 wide: the map then fits the
+// demo family's three columns with nothing cut at the edge, and the turn view's minimap shows as the side strip.
 const SHOTS = [
-  { name: 'timeline', size: '1600,900', query: { session: 'demo-checkout' } },
+  { name: 'timeline', size: '1800,900', query: { session: 'demo-checkout' } },
   { name: 'turns', size: '1800,900', query: { session: 'demo-checkout', view: 'turns' } },
   { name: 'fork', size: '1800,900', query: { session: 'demo-stripe', view: 'turns' } },
 ];

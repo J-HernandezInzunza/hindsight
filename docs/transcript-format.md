@@ -25,7 +25,9 @@ for every case below. When the format changes, that module and its fixtures are 
 | `logicalParentUuid` | The parent across a compaction boundary, where `parentUuid` is null. |
 | `isSidechain: true` | Subagent traffic. Not part of the tree or the turn counts. |
 | `type: "user"`, text content | A prompt you typed, unless `isMeta`, `isCompactSummary`, or the text starts with `<` (command and hook wrappers) or `[Request interrupted`. Tool results are `user` lines without a text block. |
-| `type: "assistant"`, `message.content[]` | `tool_use` blocks: edits (`Edit`, `Write`, `MultiEdit`, `NotebookEdit` → `input.file_path`), commits and pushes (`Bash` `input.command` matching `git commit` / `git push`). The last `text` block is Claude's message. |
+| `type: "assistant"`, `message.content[]` | `tool_use` blocks (`id`, `name`, `input`): edits (`Edit`, `Write`, `MultiEdit`, `NotebookEdit` → `input.file_path`), reads (`Read` → `input.file_path`), commits and pushes (`Bash` `input.command` matching `git commit` / `git push`). The last `text` block is Claude's message. |
+| `type: "user"`, `tool_result` with `is_error: true` | A call that came back as an error. The result's text tells why: "The user doesn't want to proceed with this tool use" (declined at the prompt); "PreToolUse…" (a hook), "Permission for this action…" (auto mode) or "Permission to use…" (a permission rule) blocked it; anything else is a failure, often "Exit code N" from Bash. |
+| `type: "user"`, text `[Request interrupted by user]` or `[Request interrupted by user for tool use]` | You stopped Claude. Not a prompt; counted in the turn it cut short. |
 | `type: "user"` with a `tool_result` block, `toolUseResult` | For `Write`, `toolUseResult.type` is `"create"` when the file was new and `"update"` when it wrote over one, with `toolUseResult.filePath`. `Edit` results carry no `type`: an edit always changes an existing file. For other tools `toolUseResult` may be a string. |
 | `message.id`, `message.usage.output_tokens` | Output tokens, once per message. |
 | `type: "system"`, `subtype: "compact_boundary"` | A compaction. `compactMetadata` holds `trigger`, `preTokens`, `postTokens`. |
@@ -85,4 +87,5 @@ same prompt · redo with an edited prompt · near miss that is *not* a redo · i
 taken from rewound turns · missing parent · subagent lines · malformed lines · unknown record types ·
 one assistant message split across lines · compaction · relocation into a worktree · continuation
 (full copy, partial copy, empty target, missing target) · long prompts · long reply · a turn with no reply
-text · a file created, written over and edited.
+text · a file created, written over and edited · failed, declined and blocked tool calls, an interrupted
+call and files read.

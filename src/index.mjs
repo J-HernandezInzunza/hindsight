@@ -231,6 +231,10 @@ export function createExtractor({ configDir, now = () => new Date(), textCap = T
         context: t.context,
         contextByCall: t.contextByCall,
         toolCalls: t.toolCalls,
+        tools: t.tools,
+        failed: t.failed,
+        stopped: t.stopped,
+        read: t.read,
       })),
       rewinds: s.a.rewinds.map((r) => ({
         afterTurn: r.local + s.shift,
