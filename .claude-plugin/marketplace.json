@@ -10,7 +10,7 @@
     {
       "name": "hindsight",
       "source": "./",
-      "description": "See where your Claude Code sessions went: where they forked, rewound and compacted, and where they ended up."
+      "description": "Your Claude Code history as a map. See which attempt worked, where it hit rough patches, and where the context blew up."
     }
   ]
 }
