@@ -229,13 +229,21 @@ test('warm() builds the index up front, off the main thread, and reports how man
   assert.ok(r.ms >= 0);
 });
 
-// A config dir big enough that reading it takes a while: one long fixture session linked under many names.
+// A config dir big enough that reading it takes a while: one long fixture session linked under many names. Copied
+// instead where the temp dir is on another drive than the repo (Windows CI: D: and C:), which hard links can't cross.
 function bigConfig() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hindsight-big-'));
   const pd = path.join(root, 'projects', '-big');
   fs.mkdirSync(pd, { recursive: true });
   const src = fileURLToPath(new URL('./fixtures/long-session/projects/-fx-long-session/ls-main.jsonl', import.meta.url));
-  for (let i = 0; i < 1500; i++) fs.linkSync(src, path.join(pd, `big-${i}.jsonl`));
+  let copy = false;
+  for (let i = 0; i < 1500; i++) {
+    const dest = path.join(pd, `big-${i}.jsonl`);
+    if (!copy) {
+      try { fs.linkSync(src, dest); continue; } catch (e) { if (e.code !== 'EXDEV') throw e; copy = true; }
+    }
+    fs.copyFileSync(src, dest);
+  }
   return root;
 }
 
