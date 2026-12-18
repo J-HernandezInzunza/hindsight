@@ -324,7 +324,7 @@ main { padding-block: 16px; }
 .btn.act { display: inline-grid; justify-items: center; align-content: center; gap: 1px; }
 .btn.act .lbl { display: inline-flex; align-items: center; gap: 6px; }
 .btn.act .ic, .btn.act kbd { display: inline-grid; place-items: center; height: 18px; line-height: 1; }
-.btn.act kbd { padding: 0 5px; margin-left: 2px; }
+.btn.act kbd { padding: 0 5px; }
 .btn.act .sub { font-size: 12px; font-weight: 400; color: var(--mute); }
 .btn.pri.act .sub { color: color-mix(in srgb, #fff 72%, transparent); }
 kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--bg); color: var(--ink); }
@@ -535,9 +535,11 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .zhead.z2 > .zcrumbs { grid-area: path; }
 .zhead.z2 > .ztitle { grid-area: title; display: block; margin: 0; font: 700 17px/1.3 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .zhead.z2 > .ztop { grid-area: top; display: flex; justify-content: flex-end; align-items: center; gap: 12px; min-height: 24px; }
-/* The back button fills the header's three text rows beside it, in every header (D117). */
-.zhead.z2 > .btn.act { align-self: stretch; }
-.zhead > .btn.act.pri { align-self: stretch; }
+/* The back button: the panel's button height, two lines (the key under the label), centred on the header's rows
+   beside it, in every header (D117, D118). */
+.zhead > .btn.act.pri { align-self: center; min-height: 52px; }
+.btn.act .sub kbd { margin-left: 2px; height: 16px; }
+.btn.act .sub { display: inline-flex; align-items: center; gap: 4px; }
 .zhead .ztop .zcoll { min-height: 24px; }
 .zhead .ztop .zcoll[hidden] { display: none; } /* the slot keeps its height, so nothing moves when it shows */
 .zhead.z2 > .zline { grid-area: line; margin-top: 2px; }
@@ -550,7 +552,7 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .zcrumbs .link { min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; color: inherit; }
 .zcrumbs .link:hover { color: var(--ink); }
 .zcrumbs .sep { flex: none; padding: 0 5px; }
-.zhead > .btn.pri { min-height: 32px; padding: 4px 12px; } /* every header's back button, compare's too (D108) */
+.zhead > .btn.pri { padding: 4px 12px; } /* every header's back button, compare's too (D108) */
 .zline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; min-height: 20px; }
 /* Last active sits at the row's right end; when the facts need the room, it drops under them (D116). */
 .zline .lastact { margin-left: auto; }
@@ -724,7 +726,7 @@ button.tn:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; 
 .cpbox { border-style: solid; }
 .rwbox { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-start; }
 /* Top-aligned and compact, so the first line stays level with the mark's dot. */
-.fbox .btn, .rwbox .btn { min-height: 0; padding: 3px 10px; margin: -3px 0; font-size: 12px; }
+.fbox .btn, .rwbox .btn { min-height: 0; padding: 3px 10px; margin: -3px 0 -3px auto; font-size: 12px; } /* Compare at the box's right edge, as on the fork cards */
 .rwbox > span:first-child { flex: 1 1 260px; }
 .rwbox .k, .cpbox .k { font-weight: 600; color: var(--mute); }
 .ancbar { padding: 2px 0 8px 52px; }

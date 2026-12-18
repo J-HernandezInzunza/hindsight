@@ -748,13 +748,15 @@ const SPLIT_COLS = 4;
 
 // One button for an action, the same look and behaviour everywhere (D107, D108). Its arrow (back: ← before the
 // label; forward: → after it; up or down: ↑ or ↓ before it, for showing or folding what's above, D114) and its key (a chip after the label, announced as aria-keyshortcuts) are icons on the
-// label's centre line. A panel action's faster way is a quiet second line under it. kind: 'pri' (green) or ''
-// (white); tip: the tooltip, which names the key too; wide: the panel's full-width row.
+// label's centre line. The faster way is a quiet second line under it: what else does it ("or double-click it on
+// the map"), or its key ("or press Esc", D118). kind: 'pri' (green) or '' (white); tip: the tooltip, which names the
+// key too; wide: the panel's full-width row.
 const KEYS = { Esc: 'Escape' };
 function actionBtn({ label, attrs = '', kind = '', arrow = null, key = null, faster = null, tip = null, wide = false }) {
   const icon = (c) => `<span class="ic" aria-hidden="true">${c}</span>`;
   const before = { back: '←', up: '↑', down: '↓' }[arrow];
-  const line = `${before ? icon(before) : ''}<span>${label}</span>${arrow === 'forward' ? icon('→') : ''}${key ? `<kbd aria-hidden="true">${key}</kbd>` : ''}`;
+  const line = `${before ? icon(before) : ''}<span>${label}</span>${arrow === 'forward' ? icon('→') : ''}`;
+  if (key) faster = `or press <kbd aria-hidden="true">${key}</kbd>`;
   const btn = `<button class="btn act ${kind}" ${attrs}${key ? ` aria-keyshortcuts="${KEYS[key]}"` : ''}${tip ? ` title="${esc(tip)}${key ? ` (${key})` : ''}"` : ''}><span class="lbl">${line}</span>${faster ? `<span class="sub">${faster}</span>` : ''}</button>`;
   return wide ? `<div class="zrow">${btn}</div>` : btn;
 }
