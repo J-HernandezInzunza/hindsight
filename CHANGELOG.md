@@ -7,24 +7,31 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Pick a turn: click a turn in the turn view, or a row in a range's Turns list, and the panel shows that turn:
+- Pick a turn: click a turn in the turn view, or a row in a session's Turns list, and the panel shows that turn:
   its tokens, tool calls by tool (with how many failed), the files it edited and read, how full the context
   was at each call, and what went wrong. ↑ and ↓ step through turns; "← Whole session" goes back.
 - Rough patches: calls that failed, calls you declined, calls a hook, auto mode or a permission rule
-  blocked, and times you stopped Claude. They show as chips on the map's cards, in a range's panel next to
+  blocked, and times you stopped Claude. They show as chips on the map's cards, in a session's panel next to
   its rewinds, and in a turn's panel with the command that failed.
-- A range's panel lists its turns with the start of Claude's reply under each prompt, counts the range's
-  tokens and tool calls, and ends with where it left off: Claude's last reply in the range.
-- A fork's first range compares it with its parent since the split: turns, commits, pushes, and how each
-  ended.
+- A session's panel lists its turns, with the start of Claude's reply under each prompt and a row where each
+  fork left it.
+- A fork's panel shows how it split, as a thread: what you said and what Claude replied at the turn it split
+  after, then each way side by side, what you sent next and how long after, and how each way ended. Other forks
+  at the same split are listed with when.
+- Pointing at a session's name in the panel highlights that session on the map.
+- In the turn view, the forks that left after a turn branch off the line as on the map: a dot, a pill and a card
+  for each, side by side; past four, a row of pills that each open their card.
 - Session detail (`hindsight json --session`) gives each turn `tools`, `failed`, `stopped` and `read`
   (see the data contract).
 
 ### Changed
 
-- The map no longer gives a session's first prompt a card of its own: the first card starts at turn 1.
+- Each session is one card on the map, with its line running through it: the header sits on the line, and
+  each fork leaves from a dot at the turn it split after, so no line crosses a card. A card no fork leaves is
+  just its header; a long session packs its turns closer. Clicking a card shows the whole session.
+- The map no longer gives a session's first prompt a card of its own: its card starts at turn 1.
   Cards no longer carry a branch chip or a "latest" chip; branches show in the turn view and the panel.
-- A range's "Prompts" section is now "Turns", folds like the other sections, and clamps each prompt to two
+- The panel's "Prompts" section is now "Turns", folds like the other sections, and clamps each prompt to two
   lines.
 - The last-active panel has its Zoom button under the heading, like the other panels.
 - Colours mean one thing each. Coral is what you selected, the path to it, and where things split. What

@@ -194,6 +194,8 @@ main { padding-block: 16px; }
 .startpill:hover, .contpill:hover, .forkpill:hover, .startpill:focus-visible, .contpill:focus-visible, .forkpill:focus-visible {
   transform: translateY(-1px) scale(1.05); box-shadow: 0 0 0 3px color-mix(in srgb, var(--coral) 35%, transparent), 0 3px 8px rgb(0 0 0 / .18); }
 .startpill.on, .contpill.on, .forkpill.on { box-shadow: 0 0 0 3px color-mix(in srgb, var(--coral) 35%, transparent); }
+/* Pointing at a session's card lights its pill as pointing at the pill does (D114). */
+.startpill.hl, .contpill.hl, .forkpill.hl { box-shadow: 0 0 0 3px color-mix(in srgb, var(--coral) 35%, transparent), 0 3px 8px rgb(0 0 0 / .18); }
 @media (prefers-reduced-motion: reduce) { .startpill:hover, .contpill:hover, .forkpill:hover, .startpill:focus-visible, .contpill:focus-visible, .forkpill:focus-visible { transform: none; } }
 .seg { position: absolute; background: var(--node); border: 1.5px solid var(--line); border-radius: 9px; padding: 8px 11px; cursor: pointer; overflow: hidden; font-size: 13px; line-height: 1.35; text-align: left; }
 .seg:hover { border-color: var(--mute); }
@@ -205,6 +207,15 @@ main { padding-block: 16px; }
 .seg .from { color: var(--mute); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
 .seg .when { color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
 .seg .sub { color: var(--mute); font-weight: 400; font-size: 12px; font-variant-numeric: tabular-nums; }
+/* One card per session (D99): its header is a box on the session's line, its border the line itself; inside the
+   card the line is quiet and unbroken, top edge to bottom. Selected, both take a faint coral tint. */
+.seg.card { padding: 0; --spine: color-mix(in srgb, var(--green) 8%, var(--node)); }
+.seg.card.on { --spine: color-mix(in srgb, var(--coral) 28%, var(--node)); }
+.seg.card .sp { position: absolute; top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; background: var(--spine); }
+.seg.card .hd { position: relative; margin: 8px; padding: 7px 10px 6px; background: var(--node); border: 2px solid var(--spine); border-radius: 7px; overflow: hidden; }
+/* Its turn scale, when forks leave it: a tick per turn, quieter than the map's lines; numbers muted. */
+.lin .tick { stroke: color-mix(in srgb, var(--green) 18%, transparent); stroke-width: 1.5; }
+.lin .tnum { font: 11px var(--sans); fill: var(--mute); font-variant-numeric: tabular-nums; }
 /* The first-prompt card (D35): a label, then the prompt. */
 .seg.end { background: var(--panel); border-style: dashed; }
 .seg.end .lastp { color: var(--mute); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -231,10 +242,10 @@ main { padding-block: 16px; }
 #view .rv { flex: 1; min-width: 0; }
 .rv { min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .rv .rhead { position: static; }
-.zhead > .btn.pri { min-width: 112px; } /* "← Back Esc" and "← Zoom out" the same width: the titles start at one x (D89) */
+.zhead > .btn.pri { min-width: 144px; } /* "← Back Esc" and "← Zoom out Esc" the same width: the titles start at one x (D89) */
 .rhead q { quotes: '“' '”'; }
 .rbody { flex: 1; min-height: 0; overflow: auto; }
-.btn.pri kbd { background: transparent; color: var(--lime); border-color: color-mix(in srgb, var(--lime) 50%, transparent); margin-left: 4px; }
+.btn.pri kbd { background: transparent; color: var(--lime); border-color: color-mix(in srgb, var(--lime) 50%, transparent); }
 .rnote { margin: 0; padding: 8px 16px; font-size: 13px; color: var(--mute); border-bottom: 1px solid var(--line); }
 .rgrp + .rgrp { border-top: 1px solid var(--line); }
 /* A session's header in the results: a tinted band, so it's clear at a glance which turns belong to
@@ -306,10 +317,16 @@ main { padding-block: 16px; }
 .detail h3 { margin: 6px 0 0; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
 .kicker { font-size: 12px; color: var(--mute); overflow-wrap: anywhere; }
 .slink { color: inherit; text-underline-offset: 2px; }
-.zrow .btn { width: 100%; min-height: 44px; font-size: 14px; }
-/* The faster way, under the button that does the same thing (D46). */
+.zrow .btn { width: 100%; min-height: 52px; font-size: 14px; } /* room for a second line, so zooming in and out never shifts the panel (D109) */
 .zrow { display: grid; gap: 4px; justify-items: center; }
-.keyhint { font-size: 12px; color: var(--mute); white-space: nowrap; }
+/* An action button (actionBtn, D107, D108): its arrow and key chip are icons, 18px slots centred on the label's line;
+   the faster way, when it has one, a quiet second line inside the button. */
+.btn.act { display: inline-grid; justify-items: center; align-content: center; gap: 1px; }
+.btn.act .lbl { display: inline-flex; align-items: center; gap: 6px; }
+.btn.act .ic, .btn.act kbd { display: inline-grid; place-items: center; height: 18px; line-height: 1; }
+.btn.act kbd { padding: 0 5px; }
+.btn.act .sub { font-size: 12px; font-weight: 400; color: var(--mute); }
+.btn.pri.act .sub { color: color-mix(in srgb, #fff 72%, transparent); }
 kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--bg); color: var(--ink); }
 /* The zoom toast: over the map, near its bottom edge; fades in, and out after a few seconds. */
 .hint { position: fixed; z-index: 20; translate: -50% 0; display: flex; gap: 12px; align-items: center; background: var(--band); color: var(--lime);
@@ -324,7 +341,6 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .full.ask { border-left-color: var(--ask); } /* Claude asked you something */
 .full.trouble { border-left-color: var(--trouble); } /* a rewound prompt */
 .full.mute { border-left-color: var(--line); color: var(--mute); }
-.vs { display: grid; gap: 6px; }
 .detail ol, .detail ul { margin: 0; padding: 0; list-style: none; }
 /* A turn's marks (kept, commits, pushes, rewound) go on their own line under its prompt, so a wide one
    never narrows every prompt in the list. */
@@ -352,25 +368,55 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .trow .r .w { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--green); margin-right: 6px; }
 .trow .r.q, .trow .r.q .w { color: var(--ask); }
 .tlist .m .rp { color: var(--trouble); }
+/* Where a fork left (D100): its coral dot in the number column, a neutral box naming it. */
+.tlist.rows li.fk { padding: 2px 0; align-items: center; }
+.tlist li.fk .n { line-height: 0; }
+.tlist li.fk .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--coral); }
+.tlist li.fk .fb { justify-self: start; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 2px 8px; font-size: 12.5px; overflow-wrap: anywhere; }
+.tlist li.fk .k { color: var(--coral); font-weight: 600; margin-right: 4px; }
+.tlist.rows li.smore { display: block; padding: 2px 0 2px 30px; }
+.tlist li[hidden] { display: none; }
 /* Rough patches (D94): one line each, with its turn (or call). */
 .rplist li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 6px; padding: 3px 0; font-size: 13px; overflow-wrap: anywhere; }
 .rplist .n { color: var(--mute); font-variant-numeric: tabular-nums; }
 .rplist li.whole { display: block; } /* a stop names no call: the line runs the full width */
 .rplist .x { color: var(--trouble); font-weight: 600; }
 .rplist code, .tcalls code { font: 12px var(--mono); }
-/* Where a range left off (D93): Claude's reply cut at 6 lines, faded, with a link to show it all. */
-.lo { display: grid; gap: 4px; }
-.lo .who { font-size: 12px; font-weight: 600; color: var(--green); }
-.lo .who.q { color: var(--ask); }
-.lo .full.cut { max-height: calc(6 * 1.45em + 20px); overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
-.lo .lmore { justify-self: start; font-size: 12.5px; }
-/* Since the split (D94): the parent's way and this fork's, side by side. */
-.since { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.since > div { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; display: grid; gap: 4px; align-content: start; overflow-wrap: anywhere; }
-.since .h { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
-.since .this { border-color: color-mix(in srgb, var(--coral) 45%, transparent); }
-.since .end { color: var(--mute); }
-.since .end.q { color: var(--ask); }
+/* How a fork split (D104-D106): the shared exchange on the session's line, a coral dot, then each way in its card:
+   the parent's line goes straight on into its green card, the fork leaves right, round a corner, into its coral one. */
+.splith span { font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 12px; }
+.fsplit { display: grid; }
+.fsplit .thread { position: relative; padding-left: 26px; display: grid; gap: 6px; }
+.fsplit .thread::before { content: ''; position: absolute; left: 11px; top: 4px; bottom: 0; width: 2px; background: var(--green); }
+.fsplit .from, .fsplit .when, .fsplit .nothread { font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.sbub { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 13px; }
+.sbub .w { display: flex; justify-content: space-between; gap: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--mute); margin-bottom: 1px; }
+.sbub .w .lt { font-weight: 600; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sbub.cl .w { color: var(--green); }
+.sbub.q .w { color: var(--ask); }
+.sbub.q { border-color: color-mix(in srgb, var(--ask) 40%, var(--line)); }
+.sbub .t { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; }
+.sbub.cl .t { -webkit-line-clamp: 2; }
+.fsplit .branch { position: relative; height: 26px; }
+.fsplit .branch .dot { position: absolute; left: 6px; top: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--coral); border: 2px solid var(--panel); z-index: 1; }
+.fsplit .branch .go { position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: var(--green); }
+.fsplit .branch .off { position: absolute; left: 12px; top: 4px; right: calc(25% - 4px); bottom: 0; border-top: 2px solid var(--coral); border-right: 2px solid var(--coral); border-top-right-radius: 12px; }
+/* The two ways are one height (user): the taller sets it, and each footer sits at the bottom. */
+.fsplit .ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch; }
+.fsplit .way { background: var(--bg); border: 1.5px solid color-mix(in srgb, var(--green) 50%, var(--line)); border-radius: 9px; padding: 8px 9px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fsplit .way.fork { border-color: color-mix(in srgb, var(--coral) 55%, var(--line)); }
+.fsplit .way .hd { display: grid; gap: 1px; }
+.fsplit .way .name { font-weight: 600; font-size: 13px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.fsplit .way .role { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.fsplit .way .role .r { font-weight: 700; font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--green); }
+.fsplit .way.fork .role .r { color: var(--coral); }
+.fsplit .way .sbub { background: var(--panel); }
+.fsplit .way .out { margin-top: auto; border-top: 1px dashed var(--line); padding-top: 5px; font-size: 12px; color: var(--mute); display: grid; gap: 2px; }
+.fsplit .way .out .q { color: var(--ask); }
+.fsplit .way .none { color: var(--mute); font-size: 12.5px; }
+.fsplit .also { margin-top: 8px; font-size: 12px; color: var(--mute); display: grid; gap: 3px; }
+.fsplit .also div { display: flex; gap: 6px; align-items: baseline; }
+.fsplit .also i { width: 8px; height: 8px; border-radius: 50%; background: var(--coral); flex: 0 0 auto; }
 /* One turn's panel (D94): a way back, steps to the turns either side, and its tool calls by tool. */
 .tnav { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
 .tnav > span { display: flex; gap: 6px; }
@@ -469,6 +515,7 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .zfacts { font-size: 13px; color: var(--mute); display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; }
 .zfacts .qk { color: var(--ink); font-weight: 600; }
 .zfacts .qk.redo { color: var(--coral); }
+.zfacts .qk.ask { color: var(--ask); }
 .zfacts .mono { font-size: 12.5px; }
 .zfacts .sep { color: var(--line); }
 .zfacts .zchips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
@@ -477,19 +524,42 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 /* Compact headers (D90). The turn view: two rows, the way back · crumbs › title · Collapse all, then one
    muted line: what the session is on the left, "? Left on a question" on the right. The results: one
    row, the way back · Search › the query · the counts · Collapse all. Titles stay on one line, cut with …. */
-.zhead.z2 { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: center; padding: 8px 16px; }
-.zhead.z1 { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; padding: 8px 16px; }
-.zhead.z1 > .btn.pri, .zhead.z2 > .btn.pri { min-height: 32px; padding: 4px 12px; }
-.ztl { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex: 1 1 auto; }
-.ztl .crumbs { display: block; flex: 0 1 auto; max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ztl .crumbs .link { display: inline-block; max-width: calc(100% - 1em); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; } /* a cut crumb ends in …, not mid-letter */
-.zhead .ztl h3 { display: block; margin: 0; font: 700 17px/1.3 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.ztl h3 q { quotes: '“' '”'; }
-.zline { grid-column: 2 / 4; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 16px; min-height: 20px; }
-.zline .askline { color: var(--ask); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
-.rstat { flex: 0 0 auto; font-size: 12.5px; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The turn view's header (D110): the back button beside two lines, where the session came from and its name, each
+   with the full width (the path shares its row with the top right); the facts under the name; the map below on narrow
+   windows. Two right-hand slots stack items against the edge: top right, Collapse all (and search's counts, left of
+   it), in one place in both views and always one height, so nothing moves when it shows; the facts row's end, the
+   question it was left on. */
+.zhead.z2 { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "back path top" "back title title" "back line line" "map map map";
+  column-gap: 12px; row-gap: 0; align-items: center; padding: 8px 16px; }
+.zhead.z2 > .btn.act { grid-area: back; }
+.zhead.z2 > .zcrumbs { grid-area: path; }
+.zhead.z2 > .ztitle { grid-area: title; display: block; margin: 0; font: 700 17px/1.3 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.zhead.z2 > .ztop { grid-area: top; display: flex; justify-content: flex-end; align-items: center; gap: 12px; min-height: 24px; }
+/* The back button: the panel's button height, two lines (the key under the label), centred on the header's rows
+   beside it, in every header (D117, D118). */
+.zhead > .btn.act.pri { align-self: center; min-height: 52px; }
+.btn.act .sub kbd { margin-left: 2px; height: 16px; }
+.btn.act .sub { display: inline-flex; align-items: center; gap: 4px; }
+.zhead .ztop .zcoll { min-height: 24px; }
+.zhead .ztop .zcoll[hidden] { display: none; } /* the slot keeps its height, so nothing moves when it shows */
+.zhead.z2 > .zline { grid-area: line; margin-top: 2px; }
+.zcrumbs { display: flex; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 12.5px; line-height: 1.4; color: var(--mute); }
+.zcrumbs .cr { display: inline-flex; align-items: baseline; min-width: 0; flex: 0 1 auto; }
+.zcrumbs .cr[hidden] { display: none; }
+.zcrumbs .cr.more, .zcrumbs .cr:only-child { flex: none; }
+.zcrumbs .cr.more .link { min-width: 0; padding: 0 2px; }
+.zcrumbs .cr.parent { flex-shrink: .25; } /* the root's name gives way first */
+.zcrumbs .link { min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; color: inherit; }
+.zcrumbs .link:hover { color: var(--ink); }
+.zcrumbs .sep { flex: none; padding: 0 5px; }
+.zhead > .btn.pri { padding: 4px 12px; } /* every header's back button, compare's too (D108) */
+.zline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; min-height: 20px; }
+/* Last active sits at the row's right end; when the facts need the room, it drops under them (D116). */
+.zline .lastact { margin-left: auto; }
+.zhead .lastact { color: var(--mute); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rstat { font-size: 12.5px; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rstat b { color: var(--ink); font-weight: 600; }
-.zhead.z2 > .hmap { grid-column: 1 / -1; margin-top: 6px; }
+.zhead.z2 > .hmap { grid-area: map; margin-top: 6px; }
 .zhead h3 { font: 700 19px/1.2 var(--sans); margin: 2px 0 3px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .turns { position: relative; padding: 14px 16px 20px; }
 /* The line runs through every row, centred on the 40px marker column. It starts at the ▶ marker of a
@@ -502,6 +572,49 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 /* Inherited turns shown: they start at their own ▶, so the bar above them carries no line. */
 .turns > .ancbar:has(+ .startrow)::before { display: none; }
 .turns > .endrow::before { bottom: auto; height: 21px; }
+/* Two markers in a row sit 8px apart (rule 34): the second's line runs up through the gap, so it doesn't break. */
+.turns > .mark + .mark::before { top: -8px; }
+
+/* Forks off this session, in the map's grammar (D113). The dot sits on the line 16px into the row; the line runs right
+   at that height (each column carries its stretch: across into it, round a 12px corner at its centre, and on across
+   it for the next), down into the column's pill, and out of the pill into the card. 3px lines, centred like the
+   turn list's own. */
+.fsr { position: relative; padding: 0 0 8px; }
+.fsr > .dot { position: absolute; z-index: 1; left: 12px; top: 8px; width: 16px; height: 16px; border-radius: 50%; background: var(--coral); border: 2.5px solid var(--bg); }
+.fcols { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 12px; margin-left: 52px; padding-top: 56px; align-items: stretch; }
+.fc { position: relative; display: grid; }
+.fc::before { content: ''; position: absolute; top: -41.5px; left: -12px; width: calc(50% + 13.5px); height: 14px; border-top: 3px solid var(--coral); border-right: 3px solid var(--coral); border-top-right-radius: 12px; }
+.fc:first-child::before { left: -32px; width: calc(50% + 33.5px); }
+.fc:not(:last-child)::after { content: ''; position: absolute; top: -41.5px; left: 50%; right: 0; border-top: 3px solid var(--coral); }
+.fc > .forkpill { top: -28px; left: 50%; }
+.fc > .drop { position: absolute; top: -6px; height: 6px; left: calc(50% - 1.5px); border-left: 3px solid var(--coral); }
+/* A fork in brief: the map's card without the session's line through it. */
+.fcard { position: relative; display: grid; gap: 2px; align-content: start; background: var(--bg); border: 1.5px solid var(--line); border-radius: 9px; padding: 7px 10px; font-size: 13px; line-height: 1.35; min-width: 0; }
+/* A fork's pill and card open the same thing: pointing at either lights both, as on the map (D114). */
+.fc:hover > .fcard, .fc:has(:focus-visible) > .fcard { border-color: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 22%, transparent); }
+.fc:hover > .forkpill, .fc:has(:focus-visible) > .forkpill { transform: translateY(-1px) scale(1.05); box-shadow: 0 0 0 3px color-mix(in srgb, var(--coral) 35%, transparent), 0 3px 8px rgb(0 0 0 / .18); }
+@media (prefers-reduced-motion: reduce) { .fc:hover > .forkpill, .fc:has(:focus-visible) > .forkpill { transform: none; } }
+.fcard .fopen { all: unset; display: grid; gap: 2px; min-width: 0; cursor: pointer; }
+.fcard .fopen::after { content: ''; position: absolute; inset: 0; border-radius: 9px; } /* the whole card opens the fork */
+.fcard .fopen:focus-visible { outline: none; }
+.fcard:has(.fopen:focus-visible) { outline: 2px solid var(--coral); outline-offset: 2px; }
+.fcard .t { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcard .k { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcard .sub { color: var(--mute); font-weight: 400; font-size: 12px; }
+.fcard .tried { font-size: 12.5px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcard .tried q { color: var(--ink); }
+.fcard .chips { position: relative; z-index: 1; margin-top: 3px; align-items: center; } /* over the card's open area */
+.fcard .chip.q { color: var(--ask); border-color: color-mix(in srgb, var(--ask) 40%, transparent); background: transparent; }
+.fcard .btn { margin-left: auto; min-height: 0; padding: 3px 10px; font-size: 12px; }
+/* A busy split: the dot, a short line, a row of pills; a pill opens its card under the row. */
+.fsr.many { padding-bottom: 8px; }
+.fpills { position: relative; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: 52px; min-height: 32px; padding-top: 5px; }
+.fpills::before { content: ''; position: absolute; left: -32px; width: 28px; top: 14.5px; border-top: 3px solid var(--coral); }
+.fpills .lead { font-size: 12px; color: var(--mute); margin-right: 2px; }
+.fpills .forkpill { position: static; translate: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.fpills .forkpill[aria-expanded="true"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--coral) 35%, transparent); }
+.fone { margin: 8px 0 0 52px; max-width: 420px; }
+.fcard[hidden] { display: none; }
 /* A continuation ends this session's list too: the line stops at its marker (6 + 11 + 16 / 2). */
 .turns > .mark.cont:last-child::before { bottom: auto; height: 25px; }
 .turn { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 4px 0; }
@@ -596,17 +709,16 @@ button.tn:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; 
 .mark.rw .dot { background: var(--bg); border: 2.5px dashed var(--mute); }
 .mark.cp .dot { background: var(--bg); border: 2.5px solid var(--mute); border-radius: 3px; }
 .mark.cont .dot { background: var(--green); border-radius: 3px; }
-.frow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: 10px; }
-.mark.here .frow { margin-left: 0; }
+.frow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* Every marker's box starts at the turns' column and fills it, like the bar above them (D114). */
+.frow > .fbox, .frow > .fbtn, .frow > .rwbox, .frow > .cpbox { flex: 1 1 auto; }
 .fbtn { position: relative; text-align: left; font: 13px/1.35 var(--sans); color: var(--ink); background: var(--bg); border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; min-height: 40px; }
-/* From the box back to the dot's centre: 10px margin + 12px gap + 20px to the centre of the 40px column. */
-.fbtn::before, .fbox::before { content: ''; position: absolute; right: 100%; top: 16px; width: 44px; border-top: 3px solid var(--coral); }
+/* From the box back to the dot's centre: 12px gap + 20px to the centre of the 40px column. */
+.fbtn::before, .fbox::before { content: ''; position: absolute; right: 100%; top: 16px; width: 32px; border-top: 3px solid var(--coral); }
 .fbtn:hover { border-color: var(--coral); }
 .fbtn .k { color: var(--coral); font-weight: 600; }
 .fbox { position: relative; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-start; font: 13px/1.35 var(--sans); background: var(--bg); border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 12px; }
 .fbox .k { color: var(--coral); font-weight: 600; }
-.fjump { flex: 1 1 260px; background: none; border: 0; padding: 0; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
-.fjump:hover b { text-decoration: underline; text-underline-offset: 2px; }
 .fbtn.cont { border-color: var(--green); background: color-mix(in srgb, var(--green) 10%, var(--bg)); }
 .fbtn.cont::before { border-top-color: var(--green); }
 .fbtn.cont .k { color: var(--green); }
@@ -614,11 +726,11 @@ button.tn:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; 
 .cpbox { border-style: solid; }
 .rwbox { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-start; }
 /* Top-aligned and compact, so the first line stays level with the mark's dot. */
-.fbox .btn, .rwbox .btn { min-height: 0; padding: 3px 10px; margin: -3px 0; font-size: 12px; }
+.fbox .btn, .rwbox .btn { min-height: 0; padding: 3px 10px; margin: -3px 0 -3px auto; font-size: 12px; } /* Compare at the box's right edge, as on the fork cards */
 .rwbox > span:first-child { flex: 1 1 260px; }
 .rwbox .k, .cpbox .k { font-weight: 600; color: var(--mute); }
 .ancbar { padding: 2px 0 8px 52px; }
-.ancbar .btn { white-space: normal; text-align: left; max-width: 100%; }
+.ancbar .btn { width: 100%; white-space: normal; }
 .from-s { padding: 8px 0 2px 52px; font-size: 12px; color: var(--mute); }
 
 /* Zoomed view with a minimap: the header, then the turn list beside an optional side strip. */

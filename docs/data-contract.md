@@ -258,5 +258,5 @@ is a 404.
 **Shape**
 - Sessions are ordered by `start` (sessions with no start last), then id. Projects are ordered by
   `lastActive`, newest first.
-- Families are derived in the view from `parent.id`; the contract stays flat. So are the points where a
-  column splits into segments: the `parent.afterTurn` of each child.
+- Families are derived in the view from `parent.id`; the contract stays flat. So is where each fork leaves its
+  parent: after the parent's turn `parent.afterTurn` of the child.

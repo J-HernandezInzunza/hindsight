@@ -384,6 +384,47 @@ const CASES = {
     fork(root, 'fb-a', { at: split }).prompt('Set up a monorepo instead').reply({ text: 'Set up.', tokens: 10 });
   },
 
+  // A long session (D99): its card packs turns closer; two forks leave a turn apart, one later on.
+  'long-session'(fx) {
+    const root = fx.session('ls-main');
+    const steps = ['Index the product catalogue', 'Add typo tolerance', 'Rank by sales', 'Add facets by brand and size', 'Wire up the search box',
+      'Add keyboard navigation', 'Highlight the matches', 'Cache popular queries', 'Write the ranking tests', 'Tune the synonyms'];
+    const at = {};
+    for (let i = 1; i <= 72; i++) {
+      root.prompt(`${steps[(i - 1) % steps.length]}${i > 10 ? ` (pass ${Math.ceil(i / 10)})` : ''}`).reply({ text: 'Done; the tests pass.', tokens: 10 });
+      if ([30, 31, 58].includes(i)) at[i] = root.cursor;
+    }
+    root.title('Storefront search, end to end');
+    fork(root, 'ls-a', { at: at[30] }).prompt('Try a hosted search service instead').reply({ text: 'Set up and compared.', tokens: 10 });
+    fork(root, 'ls-b', { at: at[31] }).prompt('Show the facets as a sidebar').reply({ text: 'Moved them.', tokens: 10 });
+    fork(root, 'ls-c', { at: at[58] }).prompt('Rank with a learned model').reply({ text: 'Should it replace the current ranking or run beside it?', tokens: 10 });
+  },
+
+  // A chain of forks, each off the one before, each shorter: 100 turns, then 50, 30, 10 and 5.
+  'fork-chain'(fx) {
+    const work = ['Read the failing test', 'Find where the totals drift', 'Write a smaller repro', 'Fix the rounding', 'Run the suite',
+      'Tidy the helper', 'Add a regression test', 'Check the edge cases', 'Update the docs', 'Commit it'];
+    const say = (s, from, n, label, splitAfter) => {
+      let at = null;
+      for (let i = 0; i < n; i++) {
+        // Each session words its turns differently, so no fork reads as a redo of its parent's next prompt.
+        s.prompt(`${label}: ${work[(from + i + label.length) % work.length]} (${from + i + 1})`).reply({ text: 'Done.', tokens: 10 });
+        if (from + i + 1 === splitAfter) at = s.cursor;
+      }
+      return at;
+    };
+    const root = fx.session('fc-root');
+    const a0 = say(root, 0, 100, 'Invoices', 40);
+    root.title('Invoice totals, end to end');
+    const a = fork(root, 'fc-a', { at: a0, title: 'Totals in cents instead' });
+    const b0 = say(a, 40, 50, 'Cents', 55);
+    const b = fork(a, 'fc-b', { at: b0, title: 'Cents, with a money type' });
+    const c0 = say(b, 55, 30, 'Money type', 65);
+    const c = fork(b, 'fc-c', { at: c0, title: 'Money type from a library' });
+    const d0 = say(c, 65, 10, 'Library', 70);
+    say(fork(c, 'fc-d', { at: d0, title: 'Pin the library version' }), 70, 5, 'Pinned', null);
+  },
+
   'fork-no-turns'(fx) {
     const root = fx.session('fn-root');
     root.prompt('Profile the slow query').reply({ text: 'Profiled.', tokens: 10 })
