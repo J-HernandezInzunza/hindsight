@@ -427,6 +427,10 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .turn.picked > .tb { box-shadow: 0 0 0 2px var(--coral); }
 .zlist .turn[data-turn] > .tb { cursor: pointer; }
 @keyframes turn-flash { 0%, 25% { box-shadow: 0 0 0 2px var(--coral); background-color: color-mix(in srgb, var(--coral) 12%, transparent); } 100% { box-shadow: 0 0 0 2px transparent; } }
+/* A turn opened and picked (D94) arrives stronger and settles into its picked ring, rather than flashing out
+   and snapping back (user review): the end of the animation is the picked state itself. */
+.turn.picked > .tb.flash { animation: turn-arrive .9s ease-out; }
+@keyframes turn-arrive { from { box-shadow: 0 0 0 4px var(--coral); background-color: color-mix(in srgb, var(--coral) 14%, transparent); } to { box-shadow: 0 0 0 2px var(--coral); } }
 .cfrom { font-size: 12px; color: var(--mute); margin-top: 6px; }
 .cfrom b { color: var(--ink); font-weight: 600; }
 .cfrom .up, .clbl .up { color: var(--green); font-weight: 600; }
