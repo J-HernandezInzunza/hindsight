@@ -932,3 +932,12 @@ export function matchCount(r) {
   const label = n(r.count, 'match', 'matches');
   return inPlaces < r.count || r.places.length === r.count ? label : `${label} in ${n(r.places.length, 'place', 'places')}`;
 }
+
+// ---------- theme (D123) ----------
+
+// The page's theme: follow the system, or always light, or always dark. The header's button steps through them in
+// this order; the choice is kept in the browser.
+export const THEMES = ['system', 'light', 'dark'];
+export const nextTheme = (t) => THEMES[(THEMES.indexOf(t) + 1) % THEMES.length];
+// A stored choice, read defensively: anything else follows the system.
+export const readTheme = (stored) => (THEMES.includes(stored) ? stored : 'system');

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, sessionCard, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, OVERPAN, layout, MAP, forkDrop, familyStep, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, withForks, foldTurns, elapsed } from '../web/model.js';
+import { families, lanes, sessionCard, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, OVERPAN, layout, MAP, forkDrop, familyStep, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, withForks, foldTurns, elapsed, THEMES, nextTheme, readTheme } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -1137,4 +1137,10 @@ test('roughCounts: failed calls by why, and stops, over some turns (D94)', () =>
   const rp = load('rough-patches').details['rp-main'];
   assert.deepEqual(roughCounts(rp.turns), { failed: 2, declined: 1, blocked: 2, stopped: 1 });
   assert.deepEqual(roughCounts(rp.turns.slice(3)), { failed: 0, declined: 0, blocked: 0, stopped: 0 });
+});
+
+test('theme: the header button cycles System, Light, Dark; a stored choice is read defensively (D123)', () => {
+  assert.deepEqual(THEMES, ['system', 'light', 'dark']);
+  assert.deepEqual(THEMES.map(nextTheme), ['light', 'dark', 'system']);
+  assert.deepEqual(['light', 'dark', 'system', null, '', 'blue', undefined].map(readTheme), ['light', 'dark', 'system', 'system', 'system', 'system', 'system']);
 });

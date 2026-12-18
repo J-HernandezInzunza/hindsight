@@ -1,0 +1,19 @@
+/* Compare side by side: two ways of a turn in columns. */
+
+/* Compare */
+.cmp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 14px; padding: 12px 16px; }
+.ch { font: 600 15px var(--sans); padding: 6px 0 8px; border-bottom: 2px solid var(--ink); }
+.ch small { display: block; font-weight: 400; color: var(--mute); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cc p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+.cc.none { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--line) 6px 7px); opacity: .5; }
+.cc mark { background: none; color: inherit; text-decoration: underline 2px var(--coral); text-underline-offset: 3px; } /* differing words: the split's colour, no fill (D98) */
+.tn2 { display: inline-grid; place-items: center; min-width: 26px; height: 20px; border-radius: 10px; border: 2px solid var(--green); font-weight: 600; font-size: 11px; color: var(--ink); }
+button.tn2 { background: var(--bg); padding: 0 4px; font-family: var(--sans); cursor: pointer; transition: border-color .12s ease, color .12s ease; }
+button.tn2:hover { border-color: var(--coral); color: var(--coral); }
+button.tn2:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+.cf .x { color: var(--trouble); font-weight: 600; }
+.cf .end { margin-top: 4px; color: var(--mute); }
+.cf .end.q { color: var(--ask); }
+.cf { padding: 10px 0; font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .cmp { gap: 0 8px; padding: 10px; } .cc p { font-size: 13px; } }

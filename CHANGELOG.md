@@ -5,6 +5,22 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A theme button at the header's top right: System, Light or Dark, its icon showing which. The choice is kept in
+  the browser and applied before the page paints.
+
+### Fixed
+
+- The page opened blank for as long as reading your sessions took (a few seconds with hundreds of them). It now
+  appears at once under a frosted loading layer, the logo drawing itself, which clears when your sessions are read.
+  Reading runs off the server's main thread, so the page is never held up by it.
+
+### Changed
+
+- A read is reported as slow past 4 seconds (it was 3.5), and the note says what hindsight aims for: "(<4.0 s)".
+- The logo in the page's header is as tall as the name and the summary beside it.
+
 ## [0.6.0] - 2026-12-18
 
 ### Added

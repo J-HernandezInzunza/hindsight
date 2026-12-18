@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, MAP, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, withForks, foldTurns, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, elapsed, queryTerms, splitMatches, groupHits, sessionMatches, matchCount } from './model.js';
+import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, MAP, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, withForks, foldTurns, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, elapsed, nextTheme, readTheme, queryTerms, splitMatches, groupHits, sessionMatches, matchCount } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -68,7 +68,7 @@ const state = {
   stopped: false,
 };
 
-// The header's height (plus the stopped banner when it shows) for the layout in style.css, which
+// The header's height (plus the stopped banner when it shows) for the layout in styles/layout.css, which
 // fills the window below it. Measured because the header wraps on narrow windows.
 const measureHead = () => document.documentElement.style.setProperty('--head-h',
   `${document.querySelector('header').getBoundingClientRect().height + $('banner').getBoundingClientRect().height}px`);
@@ -2167,7 +2167,7 @@ document.addEventListener('wheel', (e) => {
 // Drag with the mouse to pan (touch and trackpads scroll natively). A drag moves the scroll position,
 // so scrollbars and keys keep working; once it has moved, the click it ends with doesn't select.
 // Past an edge the map gives way a little (dragPan, model.js), even when it fits the view, and eases
-// back when let go: --ox and --oy on the sizer, which style.css turns into a shift.
+// back when let go: --ox and --oy on the sizer, which styles/map.css turns into a shift.
 let pan = null;
 let swallowClick = false;
 const overpan = (sizer, x, y) => {
@@ -2644,15 +2644,61 @@ document.addEventListener('dblclick', (e) => {
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 
+// ---------- theme (D123) ----------
+
+// The header's theme button: its icon shows the theme in use; a click steps System → Light → Dark, kept in the
+// browser (theme.js applies it before the first paint). Everything follows through light-dark(), the minimap too.
+const THEME_KEY = 'hindsight.theme';
+const THEME_ICONS = {
+  system: '<rect x="2" y="3" width="12" height="8.5" rx="1.5"/><path d="M5.5 14h5M8 11.5V14"/>',
+  light: '<circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
+  dark: '<path d="M13 9.6A5.5 5.5 0 0 1 6.4 3a5.5 5.5 0 1 0 6.6 6.6z"/>',
+};
+const THEME_NAMES = { system: 'System (follows your computer)', light: 'Light', dark: 'Dark' };
+let theme = 'system';
+try { theme = readTheme(localStorage.getItem(THEME_KEY)); } catch { /* storage blocked */ }
+function renderTheme() {
+  if (theme === 'system') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+  const next = nextTheme(theme);
+  const b = $('themebtn');
+  b.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${THEME_ICONS[theme]}</svg>`;
+  b.title = `Theme: ${THEME_NAMES[theme]}. Click for ${THEME_NAMES[next].split(' (')[0]}.`;
+  b.setAttribute('aria-label', b.title);
+}
+$('themebtn').addEventListener('click', () => {
+  theme = nextTheme(theme);
+  try { localStorage.setItem(THEME_KEY, theme); } catch { /* not kept */ }
+  renderTheme();
+});
+renderTheme();
+
 // ---------- start ----------
 
+// The page's frame and its loader show at once while the transcripts are read in the server's worker (D120). The
+// loader is a frosted layer over the page; the first view renders under it. It stays at least MIN_LOADING_MS from
+// the page's first paint, so a quick read doesn't flash it (keep its logo's loop, --lm-cycle in loading.css, drawn
+// by then), and fades out over LOADER_OUT_MS (its transition in loading.css), leaving the page.
+const MIN_LOADING_MS = 750;
+const LOADER_OUT_MS = 200;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function arrive() {
+  const loader = $('loading');
+  if (!loader) return;
+  if (reducedMotion()) { loader.remove(); return; }
+  loader.classList.add('out');
+  setTimeout(() => loader.remove(), LOADER_OUT_MS);
+}
 try {
   setIndex(await getJSON('/api/index'));
   // A reload (or a copied link) reopens the same view.
   if (state.sel && new URLSearchParams(location.search).get('view') === 'turns') state.zoom = { id: state.sel.id, cmp: null };
   await render();
+  await sleep(MIN_LOADING_MS - performance.now());
+  arrive();
   remember(true);
 } catch (err) {
   $('view').innerHTML = `<div class="empty">Couldn't read your sessions: ${esc(err.message)}</div>`;
+  arrive();
 }
 setInterval(poll, POLL_MS);

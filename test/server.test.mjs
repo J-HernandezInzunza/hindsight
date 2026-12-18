@@ -220,16 +220,44 @@ test('nothing in the config dir is written', async (t) => {
   assert.deepEqual(fs.readdirSync(FIXTURE, { recursive: true }).sort(), before);
 });
 
-test('warm() builds the index up front and reports how many sessions and how long', async (t) => {
+test('warm() builds the index up front, off the main thread, and reports how many sessions and how long', async (t) => {
   const s = await start(t);
-  const r = s.warm();
+  const w = s.warm();
+  assert.ok(w instanceof Promise);
+  const r = await w;
   assert.equal(r.sessions, 2);
   assert.ok(r.ms >= 0);
 });
 
+// A config dir big enough that reading it takes a while: one long fixture session linked under many names.
+function bigConfig() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hindsight-big-'));
+  const pd = path.join(root, 'projects', '-big');
+  fs.mkdirSync(pd, { recursive: true });
+  const src = fileURLToPath(new URL('./fixtures/long-session/projects/-fx-long-session/ls-main.jsonl', import.meta.url));
+  for (let i = 0; i < 1500; i++) fs.linkSync(src, path.join(pd, `big-${i}.jsonl`));
+  return root;
+}
+
+test('the page is served while the sessions are still being read (the read runs in a worker)', async (t) => {
+  const configDir = bigConfig();
+  t.after(() => fs.rmSync(configDir, { recursive: true, force: true }));
+  const s = await start(t, { configDir });
+  let read = false;
+  const warming = s.warm().then((r) => { read = true; return r; });
+  const page = await get(s.url, { path: '/' });
+  assert.equal(page.status, 200);
+  assert.equal(read, false, 'the page came back only after the read finished');
+  // And the API waits for the read, then answers from it.
+  const index = await get(s.url, { path: '/api/index' });
+  assert.equal(JSON.parse(index.body).sessions.length, 1500);
+  assert.equal((await warming).sessions, 1500);
+});
+
 test('readReport says how long reading took, and notes when it was slow', () => {
-  assert.equal(SLOW_INDEX_MS, 3500);
+  assert.equal(SLOW_INDEX_MS, 4000);
   assert.equal(readReport(699, 3400), 'Read 699 sessions in 3.4 s.');
+  assert.equal(readReport(806, 4000), 'Read 806 sessions in 4.0 s.');
   assert.equal(readReport(1, 120), 'Read 1 session in 0.1 s.');
-  assert.match(readReport(900, 3600), /^Read 900 sessions in 3\.6 s\.\nThat's slower than hindsight aims for \(3\.5 s\)/);
+  assert.match(readReport(900, 4300), /^Read 900 sessions in 4\.3 s\.\nThat's slower than hindsight aims for \(<4\.0 s\)\. Please report it/);
 });

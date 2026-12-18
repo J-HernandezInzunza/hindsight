@@ -5,16 +5,43 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>hindsight</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+<!-- The styles, in layers: tokens, base, shared components, then the page's regions and views (web/styles/). -->
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/components.css">
+<link rel="stylesheet" href="styles/header.css">
+<link rel="stylesheet" href="styles/layout.css">
+<link rel="stylesheet" href="styles/rail.css">
+<link rel="stylesheet" href="styles/loading.css">
+<link rel="stylesheet" href="styles/map.css">
+<link rel="stylesheet" href="styles/search.css">
+<link rel="stylesheet" href="styles/panel.css">
+<link rel="stylesheet" href="styles/turns.css">
+<link rel="stylesheet" href="styles/minimap.css">
+<link rel="stylesheet" href="styles/compare.css">
+<link rel="stylesheet" href="styles/dialog.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
+<!-- A frosted layer over the whole page while the transcripts are read and the first view renders under it
+     (D120): the logo drawing itself (line, dot, then the branch) on a glass card. -->
+<div class="loading" id="loading" role="status">
+  <div class="loadcard">
+    <svg class="loadmark" viewBox="0 0 64 64" aria-hidden="true">
+      <path class="lm-line" d="M22 6V58"/>
+      <path class="lm-branch" d="M22 27H33Q44 27 44 38V58"/>
+      <circle class="lm-dot" cx="22" cy="27" r="6.5"/>
+    </svg>
+    <span class="lm-text">Reading your sessions…</span>
+  </div>
+</div>
 <header class="band">
   <div class="wrap head">
     <img class="mark" src="mark.svg" alt="" width="32" height="32">
     <h1>hindsight</h1>
     <p class="lede" id="summary">Reading your sessions…</p>
-    <div class="headright"><button type="button" class="pathbtn mono" id="configdir"><bdi dir="ltr"></bdi></button><span class="copied" id="copied" role="status"></span><button class="btn ghost" id="warnbtn" hidden></button></div>
+    <div class="headright"><button type="button" class="pathbtn mono" id="configdir"><bdi dir="ltr"></bdi></button><span class="copied" id="copied" role="status"></span><button class="btn ghost" id="warnbtn" hidden></button><button type="button" class="themebtn" id="themebtn"></button></div>
   </div>
 </header>
 <div class="banner" id="banner" role="status" hidden></div>

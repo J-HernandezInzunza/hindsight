@@ -1,0 +1,8 @@
+/* The format warnings dialog. */
+
+#warnings { width: min(900px, 92vw); max-height: 80vh; border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; background: var(--bg); color: var(--ink); }
+#warnings::backdrop { background: rgb(0 0 0 / .4); }
+#warnings h2 { margin: 0 0 4px; font-size: 19px; }
+#warnings .whead { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#warnings table { border-collapse: collapse; font-size: 13px; width: 100%; }
+#warnings td, #warnings th { text-align: left; padding: 4px 8px; border-top: 1px solid var(--line); }

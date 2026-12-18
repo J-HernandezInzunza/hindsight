@@ -1,0 +1,38 @@
+/* The rail: projects and their sessions, the search box and the filters. */
+
+/* Rail */
+.rail { border: 1px solid var(--line); border-radius: 10px; }
+.rail details { border-top: 1px solid var(--line); }
+.rail details:first-child { border-top: 0; }
+.rail summary { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; cursor: pointer; font-weight: 600; font-size: 14px; background: var(--panel); list-style: none; min-height: 44px; align-items: center; }
+.rail summary::-webkit-details-marker { display: none; }
+.rail summary::before { content: '▸'; color: var(--mute); }
+.rail details[open] summary::before { content: '▾'; }
+.rail summary .lbl { flex: 1; }
+.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+.row:hover { background: var(--panel); }
+.row.on { background: var(--sel); }
+.row.fr { border-top: 1px solid var(--line); }
+.glyph { font: 13px/1 var(--mono); color: var(--mute); white-space: pre; }
+.lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.counts { font-size: 11px; color: var(--mute); white-space: nowrap; }
+.row.dim { opacity: .45; }
+/* A session with no name or branch to go by (D43). */
+.untitled { color: var(--mute); font-style: italic; }
+.rail mark { background: var(--hit); color: var(--ink); border-radius: 2px; }
+.rail .tools { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 10px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; border-radius: 10px 10px 0 0; }
+.tools .sbar { display: flex; gap: 6px; align-items: center; }
+.search { flex: 1; width: 100%; font: 14px var(--sans); padding: 8px 10px; min-height: 38px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+.search:focus-visible { outline-color: var(--hit-ring); } /* search's gold, like the current match's ring and the strip's link (D86): 5.2:1 on light, 14:1 on dark */
+.pop { position: relative; }
+.pop .menu { position: absolute; right: 0; top: calc(100% + 4px); width: 230px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); padding: 6px; z-index: 5; }
+.menu label { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+.menu label:hover { background: var(--panel); }
+.menu .n { margin-left: auto; color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
+.badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--coral); color: #fff; font-size: 11px; margin-left: 5px; }
+#fstate { display: grid; gap: 6px; }
+#fstate:empty { display: none; }
+.fpills { display: flex; flex-wrap: wrap; gap: 5px; }
+.fpill { font: 12px var(--sans); padding: 3px 8px; border-radius: 99px; border: 1px solid var(--band); background: var(--band); color: var(--lime); cursor: pointer; }
+.fcount { display: flex; justify-content: space-between; font-size: 12px; color: var(--mute); }
+.fcount .link { font-size: 12px; color: var(--mute); }

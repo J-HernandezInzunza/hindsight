@@ -1,0 +1,34 @@
+/* Design tokens: the colours (each with its light and dark value), the fonts. One colour, one meaning (rule 35).
+   Breakpoints, used in layout.css and the view files (CSS can't put them in variables): narrow under 760px, medium
+   760 to 1099px, wide from 1100px; the compare view tightens under 600px; the turn view's minimap moves from its
+   header to a side strip at 900px of view width (MAP_WIDE in app.js). */
+
+/* Colours carry meaning only alongside a symbol and a word. Light and dark follow the system. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #0d1613);
+  --ink: light-dark(#0f1d19, #e7efe9);
+  --mute: light-dark(#5b6b66, #93a39d);
+  --line: light-dark(#dde4e1, #24332e);
+  --panel: light-dark(#f4f7f5, #13201c);
+  --green: light-dark(#00463c, #3f9f86);
+  --band: #00463c;
+  --lime: #e6f5c8;
+  /* One colour, one meaning (Q84, rule 35). Coral: this way, the selection, its trail and where things split
+     (the logo's dot). Trouble: what went wrong (failed, declined, blocked or stopped calls, rewinds, context
+     going down, errors). Ask: Claude asked you something. Calls to action are green, like links. */
+  --coral: light-dark(#d2432e, #ff6f59);
+  --trouble: light-dark(#b4235a, #ff7aa8);
+  --ask: light-dark(#6a46c2, #b8a2ff);
+  --sel: light-dark(#e6f5c8, #203a2c);
+  /* Search matches: a highlighter, so they read on any bubble and coral stays the selection's (D81). */
+  --hit: light-dark(#ffe27a, #6b5600);
+  --hit-ring: light-dark(#8a6800, #ffe27a); /* the highlight's own gold, for the current match's ring and the strip's "Match k of n": 4.8:1 on the strip, 4:1 on the fill; dark uses the light fill */
+  --node: light-dark(#ffffff, #15231f);
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+/* The theme (D123): the system's by default; the header's button can fix it to light or dark, which every
+   light-dark() above follows. theme.js sets data-theme before the first paint. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

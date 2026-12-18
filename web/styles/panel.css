@@ -1,0 +1,183 @@
+/* The panel beside the view: a session, a turn, an outcome; its sections, lists, the split thread and commands. */
+
+/* Detail panel: follows the selection (D37); the footer sits at the bottom of a card's view. */
+.detail { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+.detail > * { flex-shrink: 0; } /* the panel scrolls; its parts never squeeze */
+.crumbs { font-size: 13px; color: var(--mute); display: flex; flex-wrap: wrap; gap: 4px; }
+/* Long names shrink to an ellipsis each instead of running over one another. */
+.crumbs .link { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail h2 { font: 700 19px/1.2 var(--sans); letter-spacing: -.01em; margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.detail h3 { margin: 6px 0 0; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); }
+.kicker { font-size: 12px; color: var(--mute); overflow-wrap: anywhere; }
+.slink { color: inherit; text-underline-offset: 2px; }
+/* A prompt or reply in full. */
+.full { margin: 0; padding: 10px 12px; border-left: 3px solid var(--green); background: var(--bg); border-radius: 0 6px 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.full.coral { border-left-color: var(--coral); }
+.full.ask { border-left-color: var(--ask); } /* Claude asked you something */
+.full.trouble { border-left-color: var(--trouble); } /* a rewound prompt */
+.full.mute { border-left-color: var(--line); color: var(--mute); }
+.detail ol, .detail ul { margin: 0; padding: 0; list-style: none; }
+/* A turn's marks (kept, commits, pushes, rewound) go on their own line under its prompt, so a wide one
+   never narrows every prompt in the list. */
+.tlist li { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 6px; padding: 3px 0; font-size: 13px; align-items: baseline; }
+.flist li { padding: 3px 0; font-size: 13px; overflow-wrap: anywhere; }
+.tlist li .p { overflow-wrap: anywhere; }
+.tlist .n, .files .n { color: var(--mute); text-align: right; font-variant-numeric: tabular-nums; }
+.tlist .m { grid-column: 2; color: var(--green); font-size: 11.5px; }
+.tlist .m:empty { display: none; }
+.tlist .m.kept { font-weight: 600; }
+/* A rewound prompt: the number of the slot it held, struck through; the kept turn follows (D39). */
+.tlist li.gone { color: var(--mute); }
+.tlist li.gone .n, .tlist li.gone .p { text-decoration: line-through; text-decoration-color: var(--trouble); }
+.tlist li.gone .m { color: var(--trouble); }
+.tlist li.cp { color: var(--mute); font-size: 12.5px; background: var(--bg); border-radius: 5px; padding: 4px 0; }
+/* A range's Turns (D93, D94): each row a button that opens the turn; the prompt clamped to 2 lines, then the
+   start of Claude's reply on one line; marks under it, rough patches in coral. */
+.tlist.rows li { padding: 0; }
+.tlist.rows li.cp { padding: 4px 0; margin: 2px 0; }
+.trow { all: unset; box-sizing: border-box; grid-column: 1 / -1; display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 6px; width: 100%; padding: 4px 4px 6px 0; border-radius: 6px; cursor: pointer; }
+.trow:hover { background: light-dark(color-mix(in srgb, var(--ink) 5%, transparent), color-mix(in srgb, var(--ink) 9%, transparent)); }
+.trow:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+.trow .p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.trow .r { grid-column: 2; font-size: 12.5px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trow .r .w { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--green); margin-right: 6px; }
+.trow .r.q, .trow .r.q .w { color: var(--ask); }
+.tlist .m .rp { color: var(--trouble); }
+/* Where a fork left (D100): its coral dot in the number column, a neutral box naming it. */
+.tlist.rows li.fk { padding: 2px 0; align-items: center; }
+.tlist li.fk .n { line-height: 0; }
+.tlist li.fk .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--coral); }
+.tlist li.fk .fb { justify-self: start; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 2px 8px; font-size: 12.5px; overflow-wrap: anywhere; }
+.tlist li.fk .k { color: var(--coral); font-weight: 600; margin-right: 4px; }
+.tlist.rows li.smore { display: block; padding: 2px 0 2px 30px; }
+.tlist li[hidden] { display: none; }
+/* Rough patches (D94): one line each, with its turn (or call). */
+.rplist li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 6px; padding: 3px 0; font-size: 13px; overflow-wrap: anywhere; }
+.rplist .n { color: var(--mute); font-variant-numeric: tabular-nums; }
+.rplist li.whole { display: block; } /* a stop names no call: the line runs the full width */
+.rplist .x { color: var(--trouble); font-weight: 600; }
+.rplist code, .tcalls code { font: 12px var(--mono); }
+/* How a fork split (D104-D106): the shared exchange on the session's line, a coral dot, then each way in its card:
+   the parent's line goes straight on into its green card, the fork leaves right, round a corner, into its coral one. */
+.splith span { font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 12px; }
+.fsplit { display: grid; }
+.fsplit .thread { position: relative; padding-left: 26px; display: grid; gap: 6px; }
+.fsplit .thread::before { content: ''; position: absolute; left: 11px; top: 4px; bottom: 0; width: 2px; background: var(--green); }
+.fsplit .from, .fsplit .when, .fsplit .nothread { font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.sbub { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 13px; }
+.sbub .w { display: flex; justify-content: space-between; gap: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--mute); margin-bottom: 1px; }
+.sbub .w .lt { font-weight: 600; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sbub.cl .w { color: var(--green); }
+.sbub.q .w { color: var(--ask); }
+.sbub.q { border-color: color-mix(in srgb, var(--ask) 40%, var(--line)); }
+.sbub .t { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; }
+.sbub.cl .t { -webkit-line-clamp: 2; }
+.fsplit .branch { position: relative; height: 26px; }
+.fsplit .branch .dot { position: absolute; left: 6px; top: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--coral); border: 2px solid var(--panel); z-index: 1; }
+.fsplit .branch .go { position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: var(--green); }
+.fsplit .branch .off { position: absolute; left: 12px; top: 4px; right: calc(25% - 4px); bottom: 0; border-top: 2px solid var(--coral); border-right: 2px solid var(--coral); border-top-right-radius: 12px; }
+/* The two ways are one height (user): the taller sets it, and each footer sits at the bottom. */
+.fsplit .ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch; }
+.fsplit .way { background: var(--bg); border: 1.5px solid color-mix(in srgb, var(--green) 50%, var(--line)); border-radius: 9px; padding: 8px 9px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fsplit .way.fork { border-color: color-mix(in srgb, var(--coral) 55%, var(--line)); }
+.fsplit .way .hd { display: grid; gap: 1px; }
+.fsplit .way .name { font-weight: 600; font-size: 13px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.fsplit .way .role { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.fsplit .way .role .r { font-weight: 700; font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--green); }
+.fsplit .way.fork .role .r { color: var(--coral); }
+.fsplit .way .sbub { background: var(--panel); }
+.fsplit .way .out { margin-top: auto; border-top: 1px dashed var(--line); padding-top: 5px; font-size: 12px; color: var(--mute); display: grid; gap: 2px; }
+.fsplit .way .out .q { color: var(--ask); }
+.fsplit .way .none { color: var(--mute); font-size: 12.5px; }
+.fsplit .also { margin-top: 8px; font-size: 12px; color: var(--mute); display: grid; gap: 3px; }
+.fsplit .also div { display: flex; gap: 6px; align-items: baseline; }
+.fsplit .also i { width: 8px; height: 8px; border-radius: 50%; background: var(--coral); flex: 0 0 auto; }
+/* One turn's panel (D94): a way back, steps to the turns either side, and its tool calls by tool. */
+.tnav { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+.tnav > span { display: flex; gap: 6px; }
+.tprompt { padding: 6px 10px; }
+.tcalls li { display: grid; grid-template-columns: minmax(48px, 30%) minmax(0, 1fr); gap: 8px; align-items: center; padding: 2px 0; font-size: 12.5px; cursor: default; }
+.tcalls code { overflow-wrap: anywhere; } /* a long MCP tool name wraps rather than losing its end */
+.tcalls .barw { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; display: flex; }
+.tcalls .barw i { display: block; height: 100%; background: color-mix(in srgb, var(--green) 60%, transparent); }
+.tcalls .barw i.f { background: var(--trouble); }
+.cpnote { font-size: 12px; color: var(--mute); margin: 4px 0; } /* a compaction next to a turn's context */
+.tcstrip rect.slice { cursor: default; } /* hover names the call; there's nothing to click */
+.tcstrip g:hover rect.slice { fill: light-dark(color-mix(in srgb, var(--ink) 8%, transparent), color-mix(in srgb, var(--ink) 18%, transparent)); }
+/* A changed file: its path and any "new" badge on the left, the count on the right, at least 14px apart.
+   The folder part gives way first (cut at its end, so the file name stays whole), then the name. */
+.files li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; padding: 2px 0; font: 12px var(--mono); }
+.files li[hidden] { display: none; }
+.files .p { display: flex; align-items: center; min-width: 0; white-space: nowrap; }
+.files .dir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.files .dir:not(:empty) { min-width: 2ch; } /* a cut folder still shows its … */
+/* The name and its badge never give way to the folder; only a name too long for the row is cut. */
+.files .tail { flex: 0 0 auto; display: flex; align-items: center; min-width: 0; max-width: calc(100% - 2ch); }
+.files .dir:empty + .tail { max-width: 100%; }
+.files .fn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.files .n { white-space: nowrap; }
+.fnew { flex: none; margin-left: 6px; font: 600 10.5px/1.4 var(--sans); color: var(--green); border: 1px solid color-mix(in srgb, var(--green) 45%, transparent); border-radius: 4px; padding: 0 4px; }
+.fmore { font-size: 12px; color: var(--green); text-decoration: none; font-weight: 600; justify-self: start; align-self: flex-start; }
+.fmore:hover { text-decoration: underline; }
+.osub { font-size: 11.5px; color: var(--mute); margin: 4px 0 0; }
+.osub b { font-weight: 600; color: var(--ink); margin-right: 4px; }
+.fhint { font-size: 11.5px; color: var(--mute); margin: -2px 0 4px; }
+.story li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 6px; padding: 3px 0; font-size: 13px; }
+.story li[hidden] { display: none; }
+.kb { color: var(--ink); font-weight: 600; }
+/* Panel sections that fold (D62): How it went, Context, Files changed. Folded, the heading line keeps a
+   short summary; open, the content shows below it. */
+.fold > summary { list-style: none; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary .kicker { padding-left: 1.4em; } /* under the heading's text, past its arrow */
+.fold > summary h3::before { content: '▸ '; }
+.fold[open] > summary h3::before { content: '▾ '; }
+.fold[open] > summary .kicker { display: none; }
+.fold[open] > summary { margin-bottom: 6px; }
+.cstrip { display: block; width: 100%; height: 34px; margin-top: 8px; }
+.cstrip rect.b { fill: color-mix(in srgb, var(--green) 55%, transparent); }
+.cstrip rect.peak { fill: var(--green); }
+.cstrip line.cp { stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.cstrip rect.hot { fill: var(--coral); }
+.cstrip rect.slice { fill: transparent; cursor: pointer; }
+.cstrip rect.slice.on { fill: light-dark(color-mix(in srgb, var(--ink) 8%, transparent), color-mix(in srgb, var(--ink) 18%, transparent)); } /* the column under the pointer (D70) */
+.cstrip rect.b, .cstrip rect.peak { pointer-events: none; }
+/* A turn reached from the Context strip flashes coral once (D65). */
+.turn > .tb.flash { animation: turn-flash 1.4s ease-out; }
+/* The turn whose panel shows (D94): ringed like the selection on the map. */
+.turn.picked > .tb { box-shadow: 0 0 0 2px var(--coral); }
+.zlist .turn[data-turn] > .tb { cursor: pointer; }
+@keyframes turn-flash { 0%, 25% { box-shadow: 0 0 0 2px var(--coral); background-color: color-mix(in srgb, var(--coral) 12%, transparent); } 100% { box-shadow: 0 0 0 2px transparent; } }
+/* A turn opened and picked (D94) arrives stronger and settles into its picked ring, rather than flashing out
+   and snapping back (user review): the end of the animation is the picked state itself. */
+.turn.picked > .tb.flash { animation: turn-arrive .9s ease-out; }
+@keyframes turn-arrive { from { box-shadow: 0 0 0 4px var(--coral); background-color: color-mix(in srgb, var(--coral) 14%, transparent); } to { box-shadow: 0 0 0 2px var(--coral); } }
+.cfrom { font-size: 12px; color: var(--mute); margin-top: 6px; }
+.cfrom b { color: var(--ink); font-weight: 600; }
+.cfrom .up, .clbl .up { color: var(--green); font-weight: 600; }
+.cfrom .down, .clbl .down { color: var(--trouble); font-weight: 600; }
+.clbl { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--mute); margin-top: 3px; min-height: 1.5em; }
+.clbl b { color: var(--ink); font-weight: 600; }
+.story li.smore { display: block; padding: 2px 0 2px 68px; }
+.story .n { color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
+.story .p { overflow-wrap: anywhere; }
+.story s { color: var(--mute); text-decoration-color: var(--trouble); }
+.story q { color: var(--mute); }
+.qq { color: var(--ask); }
+.story .qq q { color: inherit; }
+.foot { margin-top: auto; border-top: 1px solid var(--line); padding-top: 10px; font-size: 12px; color: var(--mute); overflow-wrap: anywhere; }
+.foot code { font: 12px var(--mono); color: var(--ink); }
+.detail dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 4px 0 0; font-size: 13px; }
+.detail dt { color: var(--mute); }
+.detail dd { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmd { position: relative; }
+/* The folder form of a command: quieter, under the plain one (D48). */
+.kicker.alt { font-size: 11.5px; margin-top: -4px; }
+.cmd.alt code { font-size: 11.5px; color: var(--mute); }
+.cmd code { display: block; font: 12.5px var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 36px 8px 10px; overflow-wrap: anywhere; } /* wraps; the clipboard copies it exactly */
+/* The clipboard in a command box's top right (D73): one click copies; a tick says it worked. */
+.cpy { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--mute); cursor: pointer; }
+.cpy:hover { background: var(--panel); color: var(--ink); }
+.cpy.done { color: var(--green); }
+.cpy.fail { color: var(--trouble); }
+.dwarn { margin: 0; font-size: 13px; color: var(--mute); }
