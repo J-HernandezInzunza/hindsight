@@ -2,6 +2,7 @@
 // Fixtures are built by scripts/build-fixtures.mjs; times there tick one minute per line from 09:00.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
@@ -67,6 +68,8 @@ test('simple-fork', () => {
     rewinds: [],
     compactions: [],
     lastReply: 'Pushed.',
+    // Fixtures before the records: setup is what's left after the prompt, at 4 characters a token.
+    start: { total: 2, setup: { total: 2, itemised: false, parts: [{ kind: 'setup', label: 'Setup', tokens: 2 }] }, copied: 0 },
   });
 
   assert.deepEqual(session('sf-fork'), {
@@ -81,6 +84,7 @@ test('simple-fork', () => {
     rewinds: [],
     compactions: [],
     lastReply: 'Done. Should readiness include the database?',
+    start: { total: 11, setup: { total: 0, itemised: false, parts: [{ kind: 'setup', label: 'Setup', tokens: 0 }] }, copied: 11 },
   });
 
   assert.equal(session('no-such-session'), null);
@@ -271,6 +275,7 @@ test('fork-no-turns: a fork with no turns of its own', () => {
     rewinds: [],
     compactions: [],
     lastReply: null,
+    start: null,
   });
 });
 
@@ -374,6 +379,7 @@ test('continuation: the conversation moved to a new file; copied turns are inher
     rewinds: [],
     compactions: [],
     lastReply: 'Persisted.',
+    start: { total: 8, setup: { total: 0, itemised: false, parts: [{ kind: 'setup', label: 'Setup', tokens: 0 }] }, copied: 8 },
   });
   assert.deepEqual(session('ct-dst2').inherited, [{ sessionId: 'ct-src2', turn: 3, ts: t('09:14'), prompt: 'Rank them by frequency' }]);
   assert.deepEqual(session('ct-dst2').turns.map((x) => [x.turn, x.prompt]), [[4, 'Open tickets for the top three']]);
@@ -499,4 +505,122 @@ test('stopped: the plain interruption marker counts too', () => {
 test('failed: a long command is cut to 200 characters', () => {
   const turn = open('rough-patches').session('rp-long').turns[0];
   assert.equal(turn.failed[0].command, `echo ${'x'.repeat(195)}`);
+});
+
+// What's in context (D143). The fixture's sizes are chosen so parts come to round numbers: 4 characters a
+// token at the start, 1 in 10 for the drop, 1 in 2 after the compaction, 1 in 5 for the fork.
+function openContext() {
+  const x = createExtractor({ configDir: path.join(FIXTURES, 'context'), now: () => new Date(NOW) });
+  return { session: (id) => x.session(id), context: (id) => x.context(id) };
+}
+
+const CX_START = {
+  total: 3870,
+  setup: {
+    total: 3870,
+    itemised: true,
+    parts: [
+      { kind: 'system', label: 'System prompt', tokens: 1100 },
+      { kind: 'tools', label: 'Built-in tools', tokens: 1000, items: [{ label: 'Bash', tokens: 500 }, { label: 'Read', tokens: 300 }, { label: 'Edit', tokens: 200 }] },
+      { kind: 'instructions', label: 'CLAUDE.md files', tokens: 600, items: [{ label: '/fx/context/CLAUDE.md', tokens: 400 }, { label: '/fx/context/.claude/rules/style.md', tokens: 200 }] },
+      { kind: 'mcp', label: 'browser', tokens: 400, items: [{ label: '2 tools', tokens: 300 }, { label: 'Instructions', tokens: 100 }] },
+      { kind: 'skills', label: 'Skills listing', count: 5, tokens: 300 },
+      { kind: 'agents', label: 'Agent types', count: 3, tokens: 200 },
+      { kind: 'hooks', label: 'Hook output', tokens: 120, items: [{ label: 'SessionStart · startup', tokens: 120 }] },
+      { kind: 'other', label: 'Other', tokens: 100 }, // the first message's text no record accounts for
+      { kind: 'attachment:mystery_widget', label: 'mystery_widget', tokens: 50 }, // a type the parser doesn't know
+    ],
+  },
+  copied: 0,
+};
+
+test('context: session detail has start, what the first call held before your first prompt, by part', () => {
+  const { session } = openContext();
+  assert.deepEqual(session('cx-root').start, CX_START);
+});
+
+test('context: every own call, exact totals, what each added; the count restarts after a drop and a compaction', () => {
+  const { context } = openContext();
+  assert.deepEqual(context('cx-root'), {
+    sessionId: 'cx-root',
+    start: CX_START,
+    calls: [
+      { turn: 1, call: 1, total: 3890, added: { prompt: 20 } },
+      { turn: 1, call: 2, total: 4445, added: { text: 55, 'tool:Read': 500 } }, // thinking counts as text
+      { turn: 2, call: 1, total: 4550, added: { text: 25, prompt: 30, reminder: 50 } }, // a hook's output is a reminder
+      { turn: 2, call: 2, total: 4793, added: { text: 13, 'tool:ToolSearch': 20, setup: 210 } }, // NotebookEdit loaded
+      // Dropped with no compaction: the whole conversation, scaled to the total less setup (3870 + 210).
+      { turn: 2, call: 3, total: 4413, after: 'cleared', added: { prompt: 20, text: 45, 'tool:Read': 200, reminder: 20, 'tool:ToolSearch': 8, 'tool:NotebookEdit': 40 } },
+      { turn: 3, call: 1, total: 4448, added: { text: 15, prompt: 20 } }, // the subagent's and the rewound calls aren't here
+      { turn: 4, call: 1, total: 4157, after: 'compaction', added: { summary: 37, prompt: 40 } },
+      { turn: 5, call: 1, total: 4187, added: { text: 20, prompt: 10 } },
+      { turn: 5, call: 2, total: 4204, added: { text: 16, 'tool:Bash': 1 } }, // largest remainder: 16.49 and 0.51
+    ],
+  });
+});
+
+test('context: a fork\'s start is its own setup plus the copied conversation', () => {
+  const { context } = openContext();
+  assert.deepEqual(context('cx-fork'), {
+    sessionId: 'cx-fork',
+    start: {
+      total: 3742,
+      setup: {
+        total: 1960,
+        itemised: true,
+        parts: [
+          { kind: 'system', label: 'System prompt', tokens: 880 },
+          { kind: 'tools', label: 'Built-in tools', tokens: 800, items: [{ label: 'Bash', tokens: 400 }, { label: 'Read', tokens: 240 }, { label: 'Edit', tokens: 160 }] },
+          { kind: 'mcp', label: 'browser', tokens: 240, items: [{ label: '2 tools', tokens: 240 }] },
+          { kind: 'hooks', label: 'Hook output', tokens: 40, items: [{ label: 'SessionStart · resume', tokens: 40 }] },
+        ],
+      },
+      copied: 1782,
+    },
+    calls: [{ turn: 3, call: 1, total: 3754, added: { prompt: 12 } }],
+  });
+});
+
+test('context: a session from before the records has one setup part, itemised false', () => {
+  const { context } = openContext();
+  assert.deepEqual(context('cx-old'), {
+    sessionId: 'cx-old',
+    start: { total: 4975, setup: { total: 4975, itemised: false, parts: [{ kind: 'setup', label: 'Setup', tokens: 4975 }] }, copied: 0 },
+    calls: [{ turn: 1, call: 1, total: 5000, added: { prompt: 25 } }],
+  });
+});
+
+test('context: an unknown session is null; a session with no call of its own has start null and no calls', () => {
+  const x = createExtractor({ configDir: path.join(FIXTURES, 'fork-no-turns') });
+  assert.equal(x.context('nope'), null);
+  assert.deepEqual(x.context('fn-a'), { sessionId: 'fn-a', start: null, calls: [] });
+  assert.equal(x.session('fn-a').start, null);
+});
+
+test('context: on every fixture the numbers reconcile (D143 rules)', () => {
+  const sum = (o) => Object.values(o).reduce((n, v) => n + v, 0);
+  for (const name of fs.readdirSync(FIXTURES)) {
+    const x = createExtractor({ configDir: path.join(FIXTURES, name) });
+    for (const { id, parent } of x.index().sessions) {
+      const { start, calls } = x.context(id);
+      const detail = x.session(id);
+      assert.deepEqual(detail.start, start, `${name}/${id}: detail's start is the payload's`);
+      assert.deepEqual(calls.map((c) => c.total), detail.turns.flatMap((t) => t.contextByCall), `${name}/${id}: totals are contextByCall`);
+      assert.deepEqual(calls.map((c) => [c.turn, c.call]), detail.turns.flatMap((t) => t.contextByCall.map((_, i) => [t.turn, i + 1])), `${name}/${id}: turn and call place each`);
+      if (!start) { assert.equal(calls.length, 0); continue; }
+      assert.equal(sum(Object.fromEntries(start.setup.parts.map((p, i) => [i, p.tokens]))), start.setup.total, `${name}/${id}: parts add up`);
+      for (const p of start.setup.parts) if (p.items) assert.equal(p.items.reduce((n, i) => n + i.tokens, 0), p.tokens, `${name}/${id}: items add up`);
+      assert.equal(start.total, start.setup.total + start.copied, `${name}/${id}: start = setup + copied`);
+      if (!parent) assert.equal(start.copied, 0);
+      assert.equal(start.total + sum(calls[0].added), calls[0].total, `${name}/${id}: start + first added = first total`);
+      for (let i = 1; i < calls.length; i++) {
+        const c = calls[i];
+        const grew = c.total - calls[i - 1].total;
+        if (c.after) assert.ok(['compaction', 'cleared'].includes(c.after));
+        else assert.equal(sum(c.added), grew, `${name}/${id}: call ${i + 1} adds up to its growth`);
+        if (grew < 0) assert.ok(c.after, `${name}/${id}: a drop has after`);
+        for (const v of Object.values(c.added)) assert.ok(Number.isInteger(v) && v >= 0);
+      }
+    }
+  }
 });

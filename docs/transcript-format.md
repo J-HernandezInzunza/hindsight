@@ -37,6 +37,10 @@ for every case below. When the format changes, that module and its fixtures are 
 | `forkedFrom: {sessionId, messageUuid}` | On every line a fork copied from its parent. |
 | `type: "continued-in"`, `continuedInSessionId` | The conversation moved to that session file. |
 | `type: "custom-title"`, `customTitle` | Name set by `/rename`, or by forking (`… (fork)`). Last one wins. |
+| `type: "api-request"` | One per call to Claude: `id` (the reply's `assistant` lines carry it as `requestRef`), `shapeHash`, and `base`, `keep` and `tail[]` (the previous request, how many of its messages carry over, hashes of the messages added). The first call has no `base`. |
+| `type: "api-request-shape"`, `shapeHash`, `shape.system[]`, `shape.tools[]` | The system prompt (`{type, text}` blocks) and tool definitions (`name`, `description`, `input_schema`) as sent. Written only when they change. MCP tools are named `mcp__<server>__<tool>`; a tool with `defer_loading: true` isn't loaded into context until searched. |
+| `type: "api-request-blob"`, `hash`, `message` | A message a request sent that isn't a transcript line: for the first call, the blocks of the first user message, with everything Claude Code added to it. |
+| `type: "attachment"`, `attachment.type` | What Claude Code adds to the conversation. Before the first call: `instructions` (`files[]` with `path` and `content`: CLAUDE.md and rules files), `skill_listing` (`skillCount`, `content`), `agent_listing_delta` (`addedTypes`, `addedLines`), `mcp_instructions_delta` (`addedNames`, `addedBlocks`), `deferred_tools_delta`, `hook_success` (`hookEvent`, `hookName`, `content`) and others; later, mostly hook output and reminders. New types appear often. |
 | `type: "ai-title"`, `aiTitle` | Generated title. Last one wins. |
 
 Every other record type is known and ignored on purpose; the list is `KNOWN_TYPES` in
@@ -77,6 +81,18 @@ Every other record type is known and ignored on purpose; the list is `KNOWN_TYPE
     and the new file may hold no conversation at all.
 14. **A session can move.** A `relocated` record (`relocatedCwd`) mid-file, often into a git worktree;
     later lines carry the new `cwd`. The file stays in the original project directory.
+
+15. **A request's shape is written once per change.** Look up each `api-request`'s `shapeHash`; there is
+    no `api-request-shape` per call. Sessions from before about October 2026 have none of these records.
+16. **The context can shrink without a compaction.** Claude Code clears earlier turns' thinking and other
+    parts of the conversation between calls, so a call can hold less than the one before with no
+    `compact_boundary` between them. The thinking text in the transcript is a summary: its length isn't
+    what was sent.
+17. **Only the first call can be read back as sent.** Later requests add messages by hash, and most of
+    those hashes have no blob (the message is a transcript line, hashed in a form that isn't recorded).
+    Sizes for later calls come from the transcript's lines between calls.
+18. **A fork copies attachments, not requests.** Copied `attachment` lines carry `forkedFrom`; the fork's
+    own shape and attachments come before its first own call, which has no `base`.
 
 ## Fixtures
 

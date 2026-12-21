@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, sessionCard, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, OVERPAN, layout, MAP, forkDrop, familyStep, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, withForks, foldTurns, elapsed, shortSpan, THEMES, nextTheme, readTheme, onPath } from '../web/model.js';
+import { families, lanes, sessionCard, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, OVERPAN, layout, MAP, forkDrop, familyStep, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, withForks, foldTurns, elapsed, shortSpan, THEMES, nextTheme, readTheme, onPath, callList, inContext, contextLayers, kindLabel, glanceBars, fmtTokens, groupTotals, barWidth } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -872,6 +872,8 @@ test('shownChange: the change between two token counts as shown, so the shown be
   }
   assert.equal(shownChange(316600, 410400), 93000); // not 94000: 317k + 93k = 410k
   assert.equal(shownChange(12, 900), 888); // under 1,000 the view shows the count itself
+  assert.equal(shownChange(3870, 4445), 500); // under 10,000, tenths of a thousand: 3.9k + 0.5k = 4.4k
+  assert.equal(shownChange(9960, 10600), 1000); // 9,960 shows as 10k (not 10.0k), then whole thousands: 11k
 });
 
 
@@ -1168,4 +1170,112 @@ test('onPath: a session card or pill the trail runs through, short of the pick i
   const end = { id: 'ff-a', at: 'end' };
   assert.deepEqual(['ff-root', 'ff-a', 'ff-b'].map((id) => onPath(trail(fam, end), end, id, 'whole')), [true, true, false]);
   assert.equal(onPath(new Map(), null, 'ff-a', 'whole'), false);
+});
+
+// What's in context (D143, D144): the breakdown's rows at a pick, from the context payload.
+function loadContext(id) {
+  const x = createExtractor({ configDir: fileURLToPath(new URL('./fixtures/context', import.meta.url)) });
+  return x.context(id);
+}
+const rows = (list) => list.map((r) => [r.kind, r.tokens]);
+
+test('callList: Session start first, then every call with its place in its turn', () => {
+  const list = callList(loadContext('cx-root'));
+  assert.deepEqual(list.map((c) => [c.start, c.turn, c.call, c.of, c.total]), [
+    [true, null, 0, 0, 3870],
+    [false, 1, 1, 2, 3890], [false, 1, 2, 2, 4445],
+    [false, 2, 1, 3, 4550], [false, 2, 2, 3, 4793], [false, 2, 3, 3, 4413],
+    [false, 3, 1, 1, 4448], [false, 4, 1, 1, 4157], [false, 5, 1, 2, 4187], [false, 5, 2, 2, 4204],
+  ]);
+  assert.deepEqual(callList({ sessionId: 'x', start: null, calls: [] }), []);
+});
+
+test('inContext: setup and the conversation so far add up to the total at every pick; the count restarts', () => {
+  const ctx = loadContext('cx-root');
+  const list = callList(ctx);
+  for (let i = 0; i < list.length; i++) {
+    const at = inContext(ctx, list, i);
+    assert.equal(at.setup.total + at.conv.total, list[i].total, `pick ${i}`);
+    assert.equal(at.setup.parts.reduce((n, p) => n + p.tokens, 0), at.setup.total);
+    assert.equal(at.conv.rows.reduce((n, p) => n + p.tokens, 0), at.conv.total);
+  }
+  const start = inContext(ctx, list, 0);
+  assert.deepEqual(rows(start.setup.parts), ctx.start.setup.parts.map((p) => [p.kind, p.tokens]));
+  assert.deepEqual([start.conv.rows, start.added], [[], []]);
+  // A tool loaded mid-session is setup too, on its own row.
+  const loaded = inContext(ctx, list, 4);
+  assert.deepEqual(loaded.setup.parts.at(-1), { kind: 'setup', label: 'Loaded later', tokens: 210 });
+  assert.deepEqual(rows(loaded.conv.rows), [['tool:Read', 500], ['text', 93], ['prompt', 50], ['reminder', 50], ['tool:ToolSearch', 20]]);
+  assert.deepEqual(rows(loaded.added), [['setup', 210], ['tool:ToolSearch', 20], ['text', 13]]);
+  // After a drop the count starts again from that call's whole conversation; after a compaction, too.
+  assert.deepEqual(rows(inContext(ctx, list, 6).conv.rows), [['tool:Read', 200], ['text', 60], ['prompt', 40], ['tool:NotebookEdit', 40], ['reminder', 20], ['tool:ToolSearch', 8]]);
+  assert.deepEqual(rows(inContext(ctx, list, 7).conv.rows), [['prompt', 40], ['summary', 37]]);
+  assert.equal(inContext(ctx, list, 9).big, 1100); // the largest row of either group: the system prompt
+});
+
+test('inContext: a fork starts with its copied conversation as a row of its own', () => {
+  const ctx = loadContext('cx-fork');
+  const list = callList(ctx);
+  assert.deepEqual(rows(inContext(ctx, list, 0).conv.rows), [['copied', 1782]]);
+  assert.deepEqual(rows(inContext(ctx, list, 1).conv.rows), [['copied', 1782], ['prompt', 12]]);
+  assert.equal(kindLabel('copied'), 'Copied conversation');
+});
+
+test('kindLabel names every kind, a tool\'s results by the tool, an unknown kind by its key', () => {
+  assert.deepEqual(['prompt', 'text', 'reminder', 'summary', 'setup', 'other', 'tool:Read', 'something-new'].map(kindLabel),
+    ['Your prompts', "Claude's text and tool calls", 'Reminders', 'Compaction summary', 'Loaded later', 'Other', 'Read results', 'something-new']);
+});
+
+test('fmtTokens: a count as shown, on the same rounding as shownTokens, so shown numbers reconcile', () => {
+  assert.deepEqual([950, 3870, 4000, 4550, 9960, 12345, 1250000].map(fmtTokens), ['950', '3.9k', '4k', '4.6k', '10k', '12k', '1.3M']);
+  for (const n of [1050, 4450, 4550, 9950, 14500, 1450000]) assert.equal(fmtTokens(n), fmtTokens(shownTokensOf(n)), `${n}`);
+});
+const shownTokensOf = (n) => (n >= 1e6 ? Math.round(n / 1e5) * 1e5 : n >= 1e4 ? Math.round(n / 1000) * 1000 : n >= 1000 ? Math.round(n / 100) * 100 : n);
+
+test('groupTotals: Setup at its own rounding (the same rows, the same number), the conversation the shown difference (rule 27)', () => {
+  const ctx = loadContext('cx-root');
+  const list = callList(ctx);
+  const at = (i) => { const a = inContext(ctx, list, i); return groupTotals(a.setup.total, a.conv.total, list[i].total); };
+  assert.deepEqual([0, 1, 2, 3].map((i) => at(i).setup), ['3.9k', '3.9k', '3.9k', '3.9k']);
+  assert.deepEqual(at(3), { setup: '3.9k', conv: '0.7k' }); // 4,550 shows as 4.6k: 3.9k + 0.7k
+  assert.deepEqual(at(1), { setup: '3.9k', conv: '<0.1k' }); // 20 tokens: there, but under what the headline shows
+  assert.deepEqual(groupTotals(33400, 38400, 71800), { setup: '33k', conv: '39k' }); // 33k + 39k = 72k
+  assert.deepEqual(groupTotals(600, 290, 890), { setup: '600', conv: '290' });
+});
+
+test('contextLayers: per pick, setup at the bottom, then a band per conversation kind, the largest first', () => {
+  const ctx = loadContext('cx-root');
+  const list = callList(ctx);
+  const { kinds, stacks } = contextLayers(ctx, list);
+  assert.equal(kinds[0], 'tool:Read');
+  assert.equal(stacks.length, list.length);
+  stacks.forEach((st, i) => {
+    assert.equal(st.length, kinds.length + 1);
+    assert.equal(st.at(-1), list[i].total, `the top of pick ${i} is its total`);
+    for (let j = 1; j < st.length; j++) assert.ok(st[j] >= st[j - 1]);
+  });
+  assert.equal(stacks[0][0], 3870);
+  assert.equal(stacks[4][0], 4080); // setup grew when NotebookEdit loaded
+});
+
+test('glanceBars: Session start, then each turn\'s end, against the fullest; compactions between columns', () => {
+  const x = createExtractor({ configDir: fileURLToPath(new URL('./fixtures/context', import.meta.url)) });
+  const g = glanceBars(x.session('cx-root'));
+  assert.deepEqual(g.bars.map((b) => [b.start, b.turn, b.context, b.prev]), [
+    [true, null, 3870, null], [false, 1, 4445, 3870], [false, 2, 4413, 4445], [false, 3, 4448, 4413], [false, 4, 4157, 4448], [false, 5, 4204, 4157],
+  ]);
+  assert.deepEqual([g.peak, g.end, g.compactions], [4448, 4204, [4]]); // the compaction after turn 3 sits before column 4
+  assert.equal(glanceBars({ start: null, turns: [], compactions: [] }), null);
+  // From before the records, Session start still has its column (one setup part).
+  const old = glanceBars(x.session('cx-old'));
+  assert.deepEqual(old.bars.map((b) => b.context), [4975, 5000]);
+});
+
+test('barWidth: a part above zero is never a blip (a 4% floor), the rest scales above it, the largest full', () => {
+  assert.equal(barWidth(0, 12000), 0);
+  assert.equal(barWidth(12000, 12000), 100);
+  assert.equal(barWidth(122, 12000), 4.98); // Hook output against Built-in tools: 4% + 96% × 1%
+  assert.equal(barWidth(6000, 12000), 52);
+  assert.ok(barWidth(1, 12000) >= 4);
+  assert.equal(barWidth(5, 0), 0);
 });

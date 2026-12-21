@@ -5,6 +5,30 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- What's in context: the session and turn panels get a Context breakdown tab, and Session start is its own pick (the
+  turn view's "Session start · 32k loaded" pill, or its ▶). The breakdown shows the total in context at any call, the
+  setup sent with every call (system prompt, tools, CLAUDE.md files, skills, agents, MCP servers, hook output), the
+  conversation so far by kind, and what's new since the call before; as a bar per call or as layers over time, with a
+  slider through the calls. Totals are exact; parts are estimated from text length. The ⓘ on the tab row explains it.
+- The overview's Context is now Context at a glance: Session start, then each turn's end, and "Started with 32k ·
+  See what's in it ›". Its bars, a turn's "in context" chip and a turn's per-call bars open the breakdown.
+- `hindsight json --context <id>` and `/api/context/<id>`: every call's total and what it added; session detail gains
+  `start` (see docs/data-contract.md).
+- The panel fades at an edge while there's more to scroll to.
+
+### Changed
+
+- Token counts under 10,000 show one decimal (3.9k), so a few hundred tokens of change shows; 10k and up stay whole.
+- Hovering is shown in ink, never in the blue that marks what's picked: a turn card outlines as a whole with its
+  number, and Claude's and your bubbles no longer outline on their own.
+- The panel is slimmer at the sides and its scrollbar thinner.
+
+### Fixed
+
+- Browser Back left the panel on what had been picked; it now goes back to the session's overview.
+
 ## [0.7.0] - 2026-12-18
 
 ### Added

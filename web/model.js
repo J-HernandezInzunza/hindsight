@@ -286,11 +286,108 @@ export function contextStrip(turns, compactions) {
   return { perCall, bars, compactions: at, peak, start: perCall ? known[0].context : first ?? known[0].context, end: known.at(-1).context };
 }
 
-// A token count as the view shows it: tenths of a million from 1M, whole thousands from 1,000, else as is
+// A token count as the view shows it: tenths of a million from 1M, whole thousands from 10,000, tenths of a thousand
+// from 1,000 (3.9k), else as is
 // (kTokens in app.js formats these). shownChange is the change between two counts as shown, so the shown
 // before plus the change is always the shown after (D72); rounding the raw difference could be off by one.
-export const shownTokens = (n) => (n >= 1e6 ? Math.round(n / 1e5) * 1e5 : n >= 1000 ? Math.round(n / 1000) * 1000 : n);
+export const shownTokens = (n) => (n >= 1e6 ? Math.round(n / 1e5) * 1e5 : n >= 1e4 ? Math.round(n / 1000) * 1000 : n >= 1000 ? Math.round(n / 100) * 100 : n);
 export const shownChange = (before, after) => shownTokens(after) - shownTokens(before);
+
+// ---------- what's in context (D143, D144) ----------
+
+// Context at a glance (D144): Session start as the first column, then each turn's end (a turn with no call has none),
+// each with the column before it for the readout; the fullest, the end, and where compactions fall (before column k).
+export function glanceBars(d) {
+  if (!d.start) return null;
+  const bars = [{ start: true, turn: null, context: d.start.total, prev: null }];
+  for (const t of d.turns) if (t.context) bars.push({ start: false, turn: t.turn, context: t.context, prev: bars.at(-1).context });
+  const peak = Math.max(...bars.map((b) => b.context));
+  const compactions = d.compactions.map((c) => bars.findIndex((b) => !b.start && b.turn > c.afterTurn)).filter((k) => k > 0);
+  return { bars, peak, end: bars.at(-1).context, compactions };
+}
+
+// What each kind of the context payload is called in the breakdown's rows; a tool's results by the tool, a kind
+// the view doesn't know by its key (the contract allows new ones).
+const KIND_LABELS = { copied: 'Copied conversation', prompt: 'Your prompts', text: "Claude's text and tool calls", reminder: 'Reminders', summary: 'Compaction summary', setup: 'Loaded later', other: 'Other' };
+export const kindLabel = (k) => KIND_LABELS[k] ?? (k.startsWith('tool:') ? `${k.slice(5)} results` : k);
+
+// Every pick the breakdown has, in order: Session start (what the first call held before your first prompt),
+// then each call, with where it sits in its turn (call of of). Empty when the session made no call.
+export function callList(ctx) {
+  if (!ctx?.start) return [];
+  const per = new Map();
+  for (const c of ctx.calls) per.set(c.turn, (per.get(c.turn) ?? 0) + 1);
+  return [
+    { start: true, turn: null, call: 0, of: 0, total: ctx.start.total, after: null, added: {} },
+    ...ctx.calls.map((c) => ({ start: false, turn: c.turn, call: c.call, of: per.get(c.turn), total: c.total, after: c.after ?? null, added: c.added })),
+  ];
+}
+
+const tokenRows = (m) => [...m].map(([kind, tokens]) => ({ kind, label: kindLabel(kind), tokens })).filter((r) => r.tokens > 0).sort((x, y) => y.tokens - x.tokens);
+
+// What's in context at pick i: setup (the start's parts, plus what loaded later), the conversation so far by kind
+// (a fork's copied conversation first, until a compaction or a drop starts the count again from that call's whole
+// conversation), what the call added, and the largest row of either group (the rows' bars measure against it).
+// Setup and the conversation add up to the pick's exact total (D143's rules).
+export function inContext(ctx, list, i) {
+  let late = 0;
+  let conv = new Map(ctx.start.copied ? [['copied', ctx.start.copied]] : []);
+  for (const c of list.slice(1, i + 1)) {
+    if (c.after) conv = new Map();
+    for (const [k, n] of Object.entries(c.added)) {
+      if (k === 'setup') late += n;
+      else conv.set(k, (conv.get(k) ?? 0) + n);
+    }
+  }
+  const parts = [...ctx.start.setup.parts, ...(late ? [{ kind: 'setup', label: kindLabel('setup'), tokens: late }] : [])];
+  const rows = tokenRows(conv);
+  const sum = (xs) => xs.reduce((n, x) => n + x.tokens, 0);
+  return {
+    setup: { total: sum(parts), parts },
+    conv: { total: sum(rows), rows },
+    added: tokenRows(Object.entries(list[i].added)),
+    big: Math.max(0, ...parts.map((p) => p.tokens), ...rows.map((r) => r.tokens)),
+  };
+}
+
+// The Over time view's layers: at every pick, setup at the bottom, then a band per conversation kind (the kinds
+// that ever get largest at the bottom), each value the top of its band; the last is the pick's total.
+export function contextLayers(ctx, list) {
+  const at = list.map((_, i) => inContext(ctx, list, i));
+  const most = new Map();
+  for (const a of at) for (const r of a.conv.rows) most.set(r.kind, Math.max(most.get(r.kind) ?? 0, r.tokens));
+  const kinds = [...most].sort((x, y) => y[1] - x[1]).map(([k]) => k);
+  const stacks = at.map((a) => {
+    const by = new Map(a.conv.rows.map((r) => [r.kind, r.tokens]));
+    let top = a.setup.total;
+    return [top, ...kinds.map((k) => (top += by.get(k) ?? 0))];
+  });
+  return { kinds, stacks };
+}
+
+// A breakdown row's bar width in percent (user review, 2026-12-21): any part above zero gets a floor (BAR_MIN), so a
+// small one (hook output beside the tools) still reads as a bar, and the rest scales above it; the largest is full.
+const BAR_MIN = 4;
+export const barWidth = (n, big) => (n > 0 && big > 0 ? Math.round((BAR_MIN + ((100 - BAR_MIN) * n) / big) * 100) / 100 : 0);
+
+// A token count as text, on shownTokens' rounding so what's shown always reconciles (3.9k, 4.6k, 12k, 1.3M);
+// kTokens in app.js. Formatting the raw count instead rounds halves its own way (4,550 read "4.5k" against 4,600).
+export function fmtTokens(n) {
+  const v = shownTokens(n);
+  if (v >= 1e6) return `${(v / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
+  return v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : String(v);
+}
+
+// The breakdown's two group totals (D144): Setup at its own rounding, so the same rows always read the same, and the
+// conversation as the shown total less shown Setup, so the two add up to the headline as shown (rule 27, as
+// shownChange, D72). A conversation that's there but under what the headline shows reads "<0.1k" ("<1k" from 10k).
+export function groupTotals(setup, conv, total) {
+  const s = shownTokens(setup);
+  const c = shownTokens(total) - s;
+  if (c <= 0 && conv > 0) return { setup: fmtTokens(s), conv: total >= 1e4 ? '<1k' : '<0.1k' };
+  const k = total < 1000 ? String(c) : c >= 1e6 ? `${+(c / 1e6).toFixed(1)}M` : `${+(c / 1000).toFixed(1)}k`;
+  return { setup: fmtTokens(s), conv: k };
+}
 
 // A list longer than cap keeps its first cap - 1 entries and its last (how it ended), and folds the ones
 // between: { from, to } of the folded indices (to excluded), or null when it fits.

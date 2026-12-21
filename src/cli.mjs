@@ -2,7 +2,7 @@
 // hindsight serve [--no-open] [--session <id>] [--detach]: starts the local view and opens it in the
 // browser, on the given session. --detach runs the server in its own process and returns once it's up,
 // or reuses the detached server already running for this config dir.
-// hindsight json [--session <id> | --search <query>]: prints the data contract.
+// hindsight json [--session <id> | --context <id> | --search <query>]: prints the data contract.
 // hindsight doctor: reports Node, the config dir, session count, read time and format warnings.
 // All read the Claude config dir ($CLAUDE_CONFIG_DIR, else ~/.claude). Read-only.
 
@@ -24,7 +24,7 @@ const { createExtractor } = await import('./index.mjs');
 const { startServer, readReport } = await import('./server.mjs');
 const { doctorReport } = await import('./doctor.mjs');
 
-const USAGE = 'usage: hindsight serve [--no-open] [--session <id>] [--detach]\n       hindsight json [--session <id> | --search <query>]\n       hindsight doctor';
+const USAGE = 'usage: hindsight serve [--no-open] [--session <id>] [--detach]\n       hindsight json [--session <id> | --context <id> | --search <query>]\n       hindsight doctor';
 const WEB_DIR = fileURLToPath(new URL('../web/', import.meta.url));
 
 function fail(message, code) {
@@ -47,16 +47,20 @@ else fail(USAGE, 2);
 
 function json(args) {
   let sessionId = null;
+  let contextId = null;
   let query = null;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--session' && args[i + 1] && !args[i + 1].startsWith('--')) sessionId = args[++i];
+    else if (args[i] === '--context' && args[i + 1] && !args[i + 1].startsWith('--')) contextId = args[++i];
     else if (args[i] === '--search' && args[i + 1] !== undefined && !args[i + 1].startsWith('--')) query = args[++i];
     else fail(USAGE, 2);
   }
-  if (sessionId !== null && query !== null) fail(USAGE, 2);
+  if ([sessionId, contextId, query].filter((x) => x !== null).length > 1) fail(USAGE, 2);
   const extractor = createExtractor({ configDir });
-  const out = query !== null ? extractor.search(query) : sessionId === null ? extractor.index() : extractor.session(sessionId);
-  if (out === null) fail(`hindsight: no session ${sessionId} in ${path.resolve(configDir)}`, 1);
+  const out = query !== null ? extractor.search(query)
+    : contextId !== null ? extractor.context(contextId)
+      : sessionId === null ? extractor.index() : extractor.session(sessionId);
+  if (out === null) fail(`hindsight: no session ${sessionId ?? contextId} in ${path.resolve(configDir)}`, 1);
   process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
 }
 

@@ -8,7 +8,8 @@ It is versioned. Additive changes keep the version; anything else bumps it.
 There are two payloads, so the first load stays fast: a light **index** of every session, and the
 **session detail** fetched when you zoom into one. A third, **search**, finds turns by their text.
 `hindsight json` prints the index; `hindsight json --session <id>` prints one session's detail;
-`hindsight json --search <query>` prints search results. A fourth, **full text**, has no CLI form.
+`hindsight json --search <query>` prints search results. A fourth, **full text**, has no CLI form. A fifth,
+**context**, says what each of a session's calls to Claude held; `hindsight json --context <id>` prints it.
 
 ## Index
 
@@ -91,7 +92,29 @@ There are two payloads, so the first load stays fast: a light **index** of every
       "preTokens": 182000, "postTokens": 12400
     }
   ],
-  "lastReply": "…|null"                 // Claude's final text message on the active path
+  "lastReply": "…|null",                // Claude's final text message on the active path
+  "start": {                            // null when the session made no call of its own
+    "total": 33400,                     // what the first own call held before your first prompt
+    "setup": {
+      "total": 33400,                   // the part of it that is setup
+      "itemised": true,                 // false: the transcript lacks the records that itemise it
+      "parts": [                        // largest first
+        { "kind": "tools", "label": "Built-in tools", "tokens": 9800,
+          "items": [{ "label": "Bash", "tokens": 2600 }] },   // items: optional, largest first
+        { "kind": "instructions", "label": "CLAUDE.md files", "tokens": 6300,
+          "items": [{ "label": "/Users/me/app/CLAUDE.md", "tokens": 3100 }] },
+        { "kind": "skills", "label": "Skills listing", "count": 34, "tokens": 5200 },
+        { "kind": "mcp", "label": "browser", "tokens": 4400,
+          "items": [{ "label": "12 tools", "tokens": 3600 }, { "label": "Instructions", "tokens": 800 }] },
+        { "kind": "system", "label": "System prompt", "tokens": 3100 },
+        { "kind": "agents", "label": "Agent types", "count": 7, "tokens": 2400 },
+        { "kind": "hooks", "label": "Hook output", "tokens": 1100,
+          "items": [{ "label": "SessionStart · standup", "tokens": 700 }] },
+        { "kind": "other", "label": "Other", "tokens": 500 }
+      ]
+    },
+    "copied": 0                         // a fork's or continuation's copied conversation; 0 for a root
+  }
 }
 ```
 
@@ -145,6 +168,24 @@ is a 404.
 }
 ```
 
+## Context
+
+`/api/context/<sessionId>` (or `hindsight json --context <id>`): what each of the session's own calls held.
+An unknown session is a 404.
+
+```jsonc
+{
+  "sessionId": "…",
+  "start": { … },                       // the same as session detail's
+  "calls": [                            // every call of the session's own turns, in order
+    { "turn": 1, "call": 1, "total": 33600, "added": { "prompt": 200 } },
+    { "turn": 1, "call": 2, "total": 36500, "added": { "text": 300, "tool:Read": 2600 } },
+    { "turn": 8, "call": 1, "total": 14000, "after": "compaction",
+      "added": { "summary": 9000, "prompt": 40 } }   // after: this call starts the count again
+  ]
+}
+```
+
 ## Terms
 
 - **Turn:** a prompt you typed, plus everything Claude did until your next prompt. Only prompts on the
@@ -158,6 +199,10 @@ is a 404.
 - **Redo:** a fork whose first prompt repeats or edits the prompt the parent sent right after the split.
   Inferred, so views label it *likely*.
 - **Compaction:** Claude summarised the conversation to free context. The turns before it still count.
+- **Call:** one request Claude Code sent Claude. A turn makes one call, plus one after each tool result.
+- **Setup:** what Claude Code loads before your first prompt and sends with every call: the system prompt, tool
+  definitions, instruction files, skill and agent listings, MCP servers' tools and instructions, hook output.
+- **Conversation:** everything else in a call: prompts, Claude's text and tool calls, tool results, reminders.
 
 ## Rules
 
@@ -242,6 +287,28 @@ is a 404.
   `length` and `line` say how long it is and where to find it in the transcript.
 - A turn number is a conversation number, and only the session's own turns are there: a fork's inherited
   turns are in the session that owns them.
+
+**Context**
+- A call's `total` is exact: the same number as the turn's `contextByCall` entry (input, cache read and cache
+  creation tokens). `turn` and `call` place it: `call` counts from 1 within the turn.
+- Every part's `tokens` is an estimate: its text's length, scaled so the parts add up to the exact number they
+  split. Integers, rounded so the sum is exact (largest remainder).
+- `start.total` = `setup.total` + `copied`. For a root, `start.total` plus the first call's `added` equals the
+  first call's `total`.
+- `added` is what a call holds that the call before it didn't, by kind: `prompt` (your prompts), `text` (Claude's
+  text and tool calls), `tool:<name>` (results, by tool name as recorded), `reminder` (what Claude Code adds
+  between calls: system reminders, hook output, notes on changed files), `setup` (setup that arrived after the
+  start: tools loaded later, an MCP server that connected late), `summary` (a compaction's summary), `other`.
+  Unknown kinds may appear; views show them by their key.
+- While the total grows, `added` adds up to this call's `total` less the previous call's. When it drops, the call
+  has `after`: `compaction` when a compaction came between, else `cleared` (Claude Code removed part of the
+  conversation). Such a call's `added` is its whole conversation, not a change: the count starts again there.
+- Subagents' calls aren't the session's (as with `toolCalls`). Rewound calls aren't there: only the active path.
+- `setup.parts` kinds: `system`, `tools`, `mcp` (one per server), `instructions`, `skills`, `agents`, `hooks`,
+  `other`; an attachment type the parser doesn't know is its own part, `attachment:<type>`, not a warning. `count`
+  is optional. `itemised: false` gives one part, `{ "kind": "setup", "label": "Setup" }`, its size the first call's
+  total less the estimated conversation.
+- Labels are names, never content: tool and server names, instruction file paths as recorded, `Event · hook name`.
 
 **Redo**
 - The fork's first prompt is compared with the parent's turn `afterTurn + 1`, both lowercased with

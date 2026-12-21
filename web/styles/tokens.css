@@ -21,6 +21,7 @@
   /* Pick (D128): the thing you picked or are pointing at: a selected card's or pill's outline, the picked turn, the
      turn a search opened, the focus ring. Never a line: the path to it is coral. */
   --pick: light-dark(#1f5fd1, #78a6ff);
+  --hover: light-dark(color-mix(in srgb, var(--ink) 45%, transparent), color-mix(in srgb, var(--ink) 55%, transparent)); /* what the pointer is on: ink, never blue (blue is only the pick; user review 2026-12-21) */
   --trouble: light-dark(#b4235a, #ff7aa8);
   --ask: light-dark(#6a46c2, #b8a2ff);
   --sel: light-dark(#e6f5c8, #203a2c);

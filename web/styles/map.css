@@ -55,7 +55,9 @@
 .forkpill.redo { background: var(--coral); color: light-dark(#fff, #1d0b07); }
 /* Pills select a whole session: they lift and ring on hover and focus, and keep the ring when selected. */
 .startpill, .contpill, .forkpill { transition: transform .15s ease, box-shadow .15s ease; }
-.startpill:hover, .contpill:hover, .forkpill:hover, .startpill:focus-visible, .contpill:focus-visible, .forkpill:focus-visible {
+/* Hover rings in ink, focus in blue (D146: blue is the pick's; keyboard focus keeps it). */
+.startpill:hover, .contpill:hover, .forkpill:hover { transform: translateY(-1px) scale(1.05); box-shadow: 0 0 0 3px var(--hover), 0 3px 8px rgb(0 0 0 / .18); }
+.startpill:focus-visible, .contpill:focus-visible, .forkpill:focus-visible {
   transform: translateY(-1px) scale(1.05); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 35%, transparent), 0 3px 8px rgb(0 0 0 / .18); }
 .startpill.on, .contpill.on, .forkpill.on { box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 35%, transparent); }
 /* On the path to the pick (D128): a thin coral ring, the path's colour; the pick itself rings blue. */

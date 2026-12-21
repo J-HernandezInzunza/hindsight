@@ -1,7 +1,7 @@
 /* The panel beside the view: a session, a turn, an outcome; its sections, lists, the split thread and commands. */
 
 /* Detail panel: follows the selection (D37); the footer sits at the bottom of a card's view. */
-.detail { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+.detail { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 12px; /* 12px at the sides (user review) */ display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
 .detail > * { flex-shrink: 0; } /* the panel scrolls; its parts never squeeze */
 .crumbs { font-size: 13px; color: var(--mute); display: flex; flex-wrap: wrap; gap: 4px; }
 /* Long names shrink to an ellipsis each instead of running over one another. */
@@ -108,10 +108,10 @@
 .fsplit .also div { display: flex; gap: 6px; align-items: baseline; }
 .fsplit .also i { width: 8px; height: 8px; border-radius: 50%; background: var(--coral); flex: 0 0 auto; }
 /* One turn's panel (D94): a way back, steps to the turns either side, and its tool calls by tool. */
-.tcalls li { display: grid; grid-template-columns: minmax(48px, 30%) minmax(0, 1fr); gap: 8px; align-items: center; padding: 2px 0; font-size: 12.5px; cursor: default; }
+.tcalls li { display: grid; grid-template-columns: minmax(48px, 42%) minmax(0, 1fr); gap: 8px; align-items: center; padding: 2px 0; font-size: 12.5px; cursor: default; }
 .tcalls code { overflow-wrap: anywhere; } /* a long MCP tool name wraps rather than losing its end */
-.tcalls .barw { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; display: flex; }
-.tcalls .barw i { display: block; height: 100%; background: color-mix(in srgb, var(--green) 60%, transparent); }
+.tcalls .barw, .cbrows .barw { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; display: flex; }
+.tcalls .barw i, .cbrows .barw i { display: block; height: 100%; background: color-mix(in srgb, var(--green) 60%, transparent); }
 .tcalls .barw i.f { background: var(--trouble); }
 .cpnote { font-size: 12px; color: var(--mute); margin: 4px 0; } /* a compaction next to a turn's context */
 .tcstrip rect.slice { cursor: default; } /* hover names the call; there's nothing to click */
@@ -153,6 +153,8 @@
 .cstrip rect.peak { fill: var(--green); }
 .cstrip line.cp { stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .cstrip rect.hot { fill: var(--pick); }
+.cstrip rect.hov { fill: var(--hover); } /* the bar under the pointer (the readout's), in ink */
+.cstrip rect.st.hov { fill: var(--hover); }
 .cstrip rect.slice { fill: transparent; cursor: pointer; }
 .cstrip rect.slice.on { fill: light-dark(color-mix(in srgb, var(--ink) 8%, transparent), color-mix(in srgb, var(--ink) 18%, transparent)); } /* the column under the pointer (D70) */
 .cstrip rect.b, .cstrip rect.peak { pointer-events: none; }
@@ -197,3 +199,92 @@
 .cpy.done { color: var(--green); }
 .cpy.fail { color: var(--trouble); }
 .dwarn { margin: 0; font-size: 13px; color: var(--mute); }
+/* The panel's tabs (D144): Overview · Context breakdown, the ⓘ at the row's end. */
+.ptabs { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.ptabs [role="tablist"] { display: flex; gap: 4px; }
+.ptabs [role="tab"] { background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 6px 10px; font: 600 13px var(--sans); color: var(--mute); cursor: pointer; }
+.ptabs [role="tab"]:hover { color: var(--ink); }
+.ptabs [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--green); cursor: default; }
+.ptabs [role="tab"]:focus-visible { outline: 2px solid var(--pick); outline-offset: -2px; border-radius: 4px; }
+.ptabs .info { margin: 0 0 2px auto; }
+/* Context at a glance (D144): Session start's column, and "Started with", a line with a way into the breakdown. */
+/* Session start's column: its own lighter green, no outline (an outline made it look taller than the turns after it). */
+.cstrip rect.st { fill: color-mix(in srgb, var(--green) 25%, transparent); pointer-events: none; }
+.cstrip rect.st.hot { fill: var(--pick); }
+.cstrip rect.slice:focus { outline: none; }
+.cstrip rect.slice:focus-visible { stroke: var(--pick); stroke-width: 2; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; } /* focus is a dashed outline; blue fill is the pick's */
+.swith { margin-top: 10px; align-items: center; }
+.swith .go { font-weight: 600; color: var(--green); text-decoration: none; white-space: nowrap; }
+.swith .go:hover { text-decoration: underline; text-underline-offset: 2px; }
+/* The Context breakdown (D144): the total as its headline, the view icons, a slot of fixed height, the slider. */
+.cbox { border: 1px solid var(--line); border-radius: 10px; background: var(--node); padding: 10px; display: grid; gap: 8px; }
+.cbtop { display: flex; align-items: center; gap: 6px; }
+.cbtot { margin-right: auto; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; }
+.cbtot b { font-size: 20px; line-height: 1.1; }
+.cbtot > span { font-size: 13px; color: var(--mute); }
+.cbtot .kicker { flex-basis: 100%; }
+.cbicons { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--panel); }
+.cbviz { height: 96px; } /* VIZ_H in app.js: every view draws in the same room, so switching moves nothing */
+.cbviz svg { display: block; width: 100%; height: 100%; margin: 0; }
+.cbstrip rect.slice:hover, .area rect.slice:hover { fill: color-mix(in srgb, var(--ink) 7%, transparent); }
+.area rect.slice { fill: transparent; cursor: pointer; }
+.area .pk { stroke: var(--pick); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.cbscrub { width: auto; accent-color: var(--pick); margin: 0 var(--inset, 0px); } /* the inset per view: cbInset in app.js */
+/* Its rows: setup, the conversation so far, what's new; a swatch in the views' colour, a bar against the largest row
+   with no track (the window isn't known, D145), the size on the right. */
+.cbrest { display: grid; gap: 6px; }
+.cbgrp, .cbsetup > summary { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; font-weight: 600; margin-top: 6px; }
+.cbgrp > span:first-child, .cbsetup > summary > span:first-child { margin-right: auto; }
+.cbgrp .kicker, .cbsetup > summary .kicker { font-weight: 400; }
+.cbgrp { padding: 4px 0; margin-top: 2px; } /* the same box as the folded Setup line, so the rows start at one y at every pick */
+.cbsetup > summary { list-style: none; cursor: pointer; align-items: center; padding: 4px; margin: 2px -4px 0; border-radius: 6px; }
+.cbsetup > summary:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.cbsetup > summary::-webkit-details-marker { display: none; }
+.cbsetup[open] > summary { margin-bottom: 4px; }
+.cbsetup > summary.hl { background: color-mix(in srgb, var(--pick) 10%, transparent); }
+.cbsetup > summary { flex-wrap: wrap; }
+.cbsetup > summary .kicker { white-space: nowrap; }
+.cbnew { flex-basis: 100%; padding-left: 14px; font-weight: 600; color: var(--green); white-space: nowrap; } /* its own line under the label, past the chevron */
+/* A row: the label and its size on one line, the bar the row's full width under them, so a long name gets the room
+   and a small part still shows (user review, 2026-12-20). */
+.cbrows li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 8px; row-gap: 2px; align-items: center; padding: 2px 4px; margin: 0 -4px; font-size: 12.5px; }
+.cbrows .l { grid-column: 1; grid-row: 1; }
+.cbrows .n { grid-column: 3; grid-row: 1; }
+.cbrows .barw { grid-column: 1 / -1; grid-row: 2; height: 6px; }
+/* A part with items is a button over the same row layout (user review, 2026-12-21): hover and focus show it acts; a
+   count chip before the size, its arrow turning when open; the items under its bar, past the swatch. */
+.cbrows li.cbpart { display: block; padding: 0; margin: 0; }
+.cbtog { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 8px; row-gap: 2px; align-items: center; width: calc(100% + 8px);
+  margin: 0 -4px; padding: 2px 4px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cbtog:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.cbtog:focus-visible { outline: 2px solid var(--pick); outline-offset: 0; }
+.cbtog .l { grid-column: 1; } .cbtog .cbcount { grid-column: 2; grid-row: 1; } .cbtog .n { grid-column: 3; grid-row: 1; }
+.cbcount { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 999px; font-size: 11.5px; line-height: 18px; color: var(--mute); background: color-mix(in srgb, var(--mute) 12%, transparent); }
+.cbtog:hover .cbcount { color: var(--ink); }
+.cbarrow { width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); transition: transform .15s ease; }
+.cbtog[aria-expanded="true"] .cbarrow { margin: 3px 0 0; transform: rotate(-135deg); }
+/* An open part is one unit (user review, 2026-12-21): the quieter ground runs behind the part's own row and its items,
+   so the part reads as their header; the items' bars take the part's swatch colour. */
+.cbrows li.cbpart:has(> .cbtog[aria-expanded="true"]) { margin: 2px -4px; padding: 0 4px 2px; border-radius: 6px;
+  background: light-dark(color-mix(in srgb, var(--ink) 4%, transparent), color-mix(in srgb, var(--ink) 7%, transparent)); }
+.cbrows .cbitemlist { margin: 0 -4px; padding: 4px 26px 2px 4px; } /* straight under the header's bar: no gap between parent and children */
+.cbrows .cbitemlist .barw i { background: var(--part); }
+.cbrows .l { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cbrows .l > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cbrows .sw { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.cbrows .n { text-align: right; font-variant-numeric: tabular-nums; color: var(--mute); }
+.cbrows ul li { font-size: 12px; color: var(--mute); }
+.cbrows ul li .l { color: var(--ink); }
+.cbrows .barw { background: none; }
+.cbrows .hl { background: color-mix(in srgb, var(--pick) 10%, transparent); border-radius: 4px; }
+.cbadded li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; font-size: 12.5px; }
+.cbadded .n { color: var(--green); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Edge fades (user review, 2026-12-21): while the panel has more above or below, a soft fade to the panel's colour at
+   that edge says so, since overlay scrollbars hide until you scroll. Sticky, so they ride the panel's edges; each
+   cancels its own room (24px + the 10px gap) so nothing moves; edgeFades() in app.js switches them. */
+.detail::before, .detail::after { content: ''; position: sticky; z-index: 2; flex: none; height: 24px; margin-inline: -12px;
+  pointer-events: none; opacity: 0; transition: opacity .15s ease; }
+.detail::before { top: -16px; margin-bottom: -34px; background: linear-gradient(var(--panel), transparent); }
+.detail::after { bottom: -16px; margin-top: -34px; background: linear-gradient(transparent, var(--panel)); }
+.detail.fade-top::before, .detail.fade-bottom::after { opacity: 1; }
+.cbrows li[hidden], .cbrows .cbitemlist[hidden] { display: none; } /* the rows' own display would override hidden */

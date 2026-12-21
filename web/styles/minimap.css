@@ -12,7 +12,8 @@
 .vmap .mcap { padding: 6px 10px; border-bottom: 1px solid var(--line); }
 .vmap .grip { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 2; }
 .vmap .grip::after { content: ''; position: absolute; left: 3px; top: 50%; height: 36px; margin-top: -18px; border-left: 3px double var(--mute); opacity: .55; }
-.vmap .grip:hover::after, .vmap .grip:focus-visible::after, .vmap.resizing .grip::after { opacity: 1; border-color: var(--pick); }
+.vmap .grip:hover::after, .vmap.resizing .grip::after { opacity: 1; border-color: var(--hover); }
+.vmap .grip:focus-visible::after { opacity: 1; border-color: var(--pick); }
 .mhelp { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: var(--mute); font: 600 11px/1 var(--sans); cursor: pointer; padding: 0; }
 .mhelp[aria-expanded="true"] { border-color: var(--pick); color: var(--pick); }
 /* The legend sits in the box, between the caption and the map, so it never covers either. */
