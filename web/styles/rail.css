@@ -1,7 +1,7 @@
 /* The rail: projects and their sessions, the search box and the filters. */
 
 /* Rail */
-.rail { border: 1px solid var(--line); border-radius: 10px; }
+.rail { border-radius: 10px; background: var(--bg); } /* its edge and shadow: layout.css */
 .rail details { border-top: 1px solid var(--line); }
 .rail details:first-child { border-top: 0; }
 .rail summary { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; cursor: pointer; font-weight: 600; font-size: 14px; background: var(--panel); list-style: none; min-height: 44px; align-items: center; }
@@ -18,7 +18,7 @@
 /* A session with no name or branch to go by (D43). */
 .untitled { color: var(--mute); font-style: italic; }
 .rail mark { background: var(--hit); color: var(--ink); border-radius: 2px; }
-.rail .tools { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 10px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; border-radius: 10px 10px 0 0; }
+.rail .tools { flex: none; background: var(--bg); padding: 10px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; border-radius: 10px 10px 0 0; }
 .tools .sbar { display: flex; gap: 6px; align-items: center; }
 .search { flex: 1; width: 100%; font: 14px var(--sans); padding: 8px 10px; min-height: 38px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
 .search:focus-visible { outline-color: var(--hit-ring); } /* search's gold, like the current match's ring and the strip's link (D86): 5.2:1 on light, 14:1 on dark */
@@ -34,3 +34,8 @@
 .fpill { font: 12px var(--sans); padding: 3px 8px; border-radius: 99px; border: 1px solid var(--band); background: var(--band); color: var(--lime); cursor: pointer; }
 .fcount { display: flex; justify-content: space-between; font-size: 12px; color: var(--mute); }
 .fcount .link { font-size: 12px; color: var(--mute); }
+/* The list's edge fades (.fades, components.css) and thin scrollbar, like the panel's (D154). It starts under the
+   search bar, so its top fade sits there, not over the bar. */
+#raillist { scrollbar-width: thin; --fade-bg: var(--bg); }
+#raillist::before { margin-bottom: -24px; }
+#raillist::after { margin-top: -24px; }

@@ -566,7 +566,7 @@ const CASES = {
     const src = (f) => `${fx.cwd}/src/checkout/${f}`;
     const root = fx.session('demo-checkout').title('Checkout redesign');
     root.prompt('Sketch the new checkout flow: cart, shipping, payment, review')
-      .reply({ text: 'Here is the flow, with a component per step.', writes: [src('Flow.tsx'), src('Steps.tsx')], tokens: 2400, ctx: 38000 })
+      .reply({ text: 'Here is the flow, with a component per step.', writes: [src('Flow.tsx'), src('Steps.tsx')], tokens: 2400, ctx: 18000 })
       .prompt('Add address autocomplete to the shipping step')
       .reply({ text: 'Added, with a fallback to manual entry.', edits: [src('Shipping.tsx')], bash: ['git commit -am "Address autocomplete"'], tokens: 1800, ctx: 64000 });
     const split = root.cursor;
@@ -598,9 +598,9 @@ const CASES = {
       .prompt('Run the checkout tests and fix what fails')
       .reply({ bash: [{ command: 'npm test -- checkout', error: 'Exit code 1\nTests: 2 failed, 46 passed, 48 total' }], tokens: 400, ctx: 151000 })
       .reply({ text: 'Two tests failed on the new payment form. Fixed both; all 48 pass.', reads: [src('Payment.test.tsx')], edits: [src('Payment.tsx'), src('Payment.test.tsx')], bash: ['npm test', 'git commit -am "Fix payment tests"'], tokens: 1300, ctx: 168000 })
-      .compact({ trigger: 'manual', preTokens: 168000, postTokens: 14200 })
+      .compact({ trigger: 'manual', preTokens: 168000, postTokens: 24000 })
       .prompt('Add the order summary sidebar')
-      .reply({ text: 'Added and pushed.', writes: [src('Summary.tsx')], bash: ['git commit -am "Order summary"', 'git push'], tokens: 1300, ctx: 22000 });
+      .reply({ text: 'Added and pushed.', writes: [src('Summary.tsx')], bash: ['git commit -am "Order summary"', 'git push'], tokens: 1300, ctx: 31000 });
   },
 
   'demo-api-gateway'(fx) {
@@ -736,6 +736,36 @@ const CASES = {
   // mid-session (the shape grows), a drop with no compaction, a subagent call, a rewound call, a compaction;
   // a fork of it, and a session from before the records (itemised: false). Sizes are chosen so most parts
   // come to round numbers of tokens (4 characters each).
+  // The context breakdown's shapes (D168 to D170): sessions sized around the layout's limits, so its contract is
+  // checked where it bends. Calls per turn as given; each call reads a file and says a little, so the layers have
+  // content; context grows a little per call.
+  'breakdown-shapes'(fx) {
+    const grow = (s, perTurn, { from = 18000, compactAfter = null } = {}) => {
+      let ctx = from;
+      perTurn.forEach((n, t) => {
+        if (compactAfter === t) { s.compact({ trigger: 'manual', preTokens: ctx, postTokens: from + 6000 }); ctx = from + 6000; }
+        s.prompt(`Step ${t + 1} of the import`);
+        for (let c = 0; c < n; c++) {
+          ctx += 900 + ((t * 7 + c * 3) % 5) * 300;
+          s.reply({ text: sized(`Step ${t + 1}, part ${c + 1}`, 60), tools: [{ name: 'Read', input: { file_path: `${fx.cwd}/src/step${t}-${c}.js` }, result: sized('source', 400) }], ctx, tokens: 20 });
+        }
+      });
+      return s;
+    };
+    const ones = (n) => Array.from({ length: n }, () => 1);
+    grow(fx.session('bs-2'), [1]);
+    grow(fx.session('bs-5'), [2, 2]);
+    grow(fx.session('bs-12'), [3, 3, 3, 2]);
+    grow(fx.session('bs-25'), [6, 6, 6, 6]);
+    grow(fx.session('bs-26'), [6, 6, 6, 7]);
+    grow(fx.session('bs-30'), [5, 4, 6, 5, 4, 5], { compactAfter: 3 });
+    grow(fx.session('bs-99'), [20, 20, 20, 20, 18]);
+    grow(fx.session('bs-long-last'), [40, 1, 9, 50]);
+    grow(fx.session('bs-short-last'), [60, 39, 1]);
+    grow(fx.session('bs-many-turns'), ones(130));
+    const src = grow(fx.session('bs-src'), [3, 3, 3, 2]);
+    grow(continuation(src, 'bs-cont', { aiTitle: 'Import, continued' }), [3, 3], { from: 30000 });
+  },
   context(fx) {
     const cwd = fx.cwd;
     const hook = sized('Standup: 3 open PRs', 480);

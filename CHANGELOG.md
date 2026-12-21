@@ -17,6 +17,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `hindsight json --context <id>` and `/api/context/<id>`: every call's total and what it added; session detail gains
   `start` (see docs/data-contract.md).
 - The panel fades at an edge while there's more to scroll to.
+- On wide windows, drag the edges between the session list, the map and the panel to resize them (or focus an edge
+  and use the arrow keys); the widths are remembered, and double-clicking an edge resets it.
 
 ### Changed
 
@@ -24,9 +26,31 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Hovering is shown in ink, never in the blue that marks what's picked: a turn card outlines as a whole with its
   number, and Claude's and your bubbles no longer outline on their own.
 - The panel is slimmer at the sides and its scrollbar thinner.
+- The turn view's side minimap shows whenever the turn list keeps enough room beside it (from about a 1320px window
+  with the default columns), not only on very wide windows.
+- The header's logo keeps one size at every window width.
+- The context breakdown's Over time view draws five layers in their own colours (setup, your prompts, Claude's text,
+  tool results, what Claude Code added), the same in every session; each tool's results are a shade of the tool
+  colour in the rows. The picked call is its whole column, tinted blue, like the one under the pointer.
+- In a session of more than 100 calls, Every call shows a column per turn instead of a bar per call too thin to point
+  at: Session start is a set block, and each turn is as wide as its calls within a minimum and a maximum. The slider
+  still steps through every call, and a line marks where in its turn the picked call is. Both views share one layout:
+  Session start is a block you can always point at, and the picked call is one solid blue line. The slider under them
+  matches the chart exactly. In Over time, what a session started with (setup, and a fork's or continuation's copied
+  conversation) sits at the bottom, and what it grew on top. Every part above zero shows, at least as a thin band.
+- A backdrop: the header's green runs on under the session list, the map and the panel, which sit over it as cards
+  with a firmer edge; the gaps between them are narrower on wide windows.
+- The session and turn panels always show the same sections: one with nothing in it (no rough patches, no forks, no
+  files) stays, folded, and says None.
 
 ### Fixed
 
+- A compaction's line in the context charts is named on hover. A continuation whose setup can't be itemised says
+  its setup is counted in the copied conversation, not that it had none.
+- A double line under the panel's tabs.
+- The panel's edge fade could stay on at the bottom after its content changed height; the search results now fade at
+  their edges too, with the panel's thin scrollbar, and so does the session list, which now scrolls under a search bar
+  that stays put.
 - Browser Back left the panel on what had been picked; it now goes back to the session's overview.
 
 ## [0.7.0] - 2026-12-18

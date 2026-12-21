@@ -53,10 +53,12 @@
           <div class="pop"><button class="btn" id="fbtn" aria-haspopup="true" aria-expanded="false">Filter ▾</button><div class="menu" id="fmenu" hidden></div></div></div>
         <div id="fstate"></div>
       </div>
-      <div id="raillist"></div>
+      <div id="raillist" class="fades"></div>
     </nav>
+    <div class="grip colgrip" data-grip="rail" role="separator" aria-orientation="vertical" aria-label="Session list width (arrow keys)" tabindex="0" title="Drag to resize · double-click to reset"></div>
     <section id="view" aria-live="polite"></section>
-    <aside class="detail" id="detail" aria-label="Selected session"></aside>
+    <div class="grip colgrip" data-grip="panel" role="separator" aria-orientation="vertical" aria-label="Panel width (arrow keys)" tabindex="0" title="Drag to resize · double-click to reset"></div>
+    <aside class="detail fades" id="detail" aria-label="Selected session"></aside>
   </div>
 </main>
 <dialog id="warnings" aria-label="Format warnings"></dialog>

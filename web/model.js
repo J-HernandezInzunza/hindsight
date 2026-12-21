@@ -350,19 +350,114 @@ export function inContext(ctx, list, i) {
   };
 }
 
-// The Over time view's layers: at every pick, setup at the bottom, then a band per conversation kind (the kinds
-// that ever get largest at the bottom), each value the top of its band; the last is the pick's total.
+// The context breakdown's charts (D156 to D168): the tunable sizes. Widths are in the view's 300 units (~1px each on
+// the panel), heights in its 96 (1px each).
+export const BREAKDOWN = {
+  columns: 100,  // past this many picks, a column per turn (12% of sessions pass it: scan, 2026-12-21)
+  start: 10,     // Session start's block, in both views and both modes, so setup is always a visible block
+  min: 4,        // by turn, a turn's least width, so a one-call turn isn't a line
+  max: 60,       // by turn, a turn's most (a fifth of the view), so a turn of many calls doesn't squeeze the rest
+  slotMax: 12,   // a call's slot at most (about the slider thumb's width), so the first and last sit under the thumb
+  layerFloor: 2, // Over time: a layer above zero is never thinner than this
+};
+
+// Over time's band heights at one pick (D160), in the view's units: each layer's tokens against the session's peak,
+// but a layer above zero is never under BREAKDOWN.layerFloor (rule 47's floor, for the chart). A lifted layer's extra
+// comes from the layers that aren't `keep` (setup and what the session started with stay flat, never dipping),
+// shared by how far each is above the floor; when they can't give it all (early calls, all tiny), the top rises by
+// what's left rather than the base dipping.
+export function layerHeights(values, peak, H, keep, floor = BREAKDOWN.layerFloor) {
+  const h = values.map((v) => (peak > 0 ? (v / peak) * H : 0));
+  const low = h.map((x, k) => values[k] > 0 && x < floor);
+  const extra = h.reduce((a, x, k) => a + (low[k] ? floor - x : 0), 0);
+  const out = h.map((x, k) => (low[k] ? floor : x));
+  const give = out.map((_, k) => k).filter((k) => !keep.includes(k) && !low[k] && out[k] > floor);
+  const room = give.reduce((a, k) => a + out[k] - floor, 0);
+  const take = Math.min(extra, room);
+  if (take > 0) for (const k of give) out[k] -= (take * (out[k] - floor)) / room;
+  return out;
+}
+
+// Where the breakdown's picks go (D168), in the view's W units: the one geometry both views draw and the slider
+// follows. Session start is a block of BREAKDOWN.start. By call, the calls' slots are even; by turn, each column is as
+// wide as its calls at one scale, held within min and max (the scale found by halving; min and max give way when the
+// columns can't keep them). Either way a call's slot is at most slotMax. The content is even in the view: flush to
+// both edges when it fills it, else a group centred in it. Returns span ([x0, x1], the content: the slider's track),
+// slot(i) ([x, w]), and place(kind): where each view puts a pick in its slot (D170), as { at(i), nearest(x) }:
+// - 'centre', Every call: at its bar's centre, the first and last within half a slot of the span's ends;
+// - 'end', Over time: at its slot's end, so Session start's block is passed at Home and the last call is the content's
+//   right edge at End (an area's point has no width, so a centred last point would leave half a slot after it).
+export function columnLayout(list, W, cfg = BREAKDOWN) {
+  const cols = callColumns(list, cfg.columns);
+  const byTurn = cols.length < list.length;
+  const first = cols[0].start ? cfg.start : 0, rest = cols.filter((c) => !c.start), room = W - first;
+  let ws;
+  if (!byTurn) ws = rest.map(() => Math.min(cfg.slotMax, room / rest.length));
+  else {
+    const mn = Math.min(cfg.min, room / rest.length), mx = Math.max(cfg.max, room / rest.length);
+    // A call never gets more than slotMax, by turn too: a column is at most its calls' worth (a one-call last turn
+    // stays under the thumb); when the columns can't fill the room so, they're a centred group, as by call.
+    const width = (c, s) => Math.min(mx, c.calls * cfg.slotMax, Math.max(mn, c.calls * s));
+    let lo = 0, hi = room;
+    for (let k = 0; k < 50; k++) { const s = (lo + hi) / 2; if (rest.reduce((a, c) => a + width(c, s), 0) < room) lo = s; else hi = s; }
+    const sum = rest.reduce((a, c) => a + width(c, hi), 0); // halving can overshoot by a hair: never past `room`
+    ws = rest.map((c) => width(c, hi) * (sum > room ? room / sum : 1));
+  }
+  const content = first + ws.reduce((a, w) => a + w, 0), x0 = (W - content) / 2; // centred; 0 when it fills the view
+  let x = x0, j = 0;
+  for (const c of cols) { c.w = c.start ? first : ws[j++]; c.x = x; x += c.w; }
+  const span = [x0, x0 + content];
+  const colOf = (i) => cols.find((c) => i >= c.from && i <= c.to);
+  const slot = (i) => { const c = colOf(i); return [c.x + ((i - c.from) * c.w) / c.calls, c.w / c.calls]; };
+  const place = (kind) => {
+    const at = (i) => { const [x, w] = slot(i); return kind === 'end' ? x + w : x + w / 2; };
+    const nearest = (x) => {
+      let lo = 0, hi = list.length - 1; // the first place at or past x, by halving (places only grow)
+      while (lo < hi) { const m = (lo + hi) >> 1; if (at(m) < x) lo = m + 1; else hi = m; }
+      return lo > 0 && x - at(lo - 1) <= at(lo) - x ? lo - 1 : lo;
+    };
+    return { at, nearest };
+  };
+  return { byTurn, cols, span, slot, place };
+}
+// The breakdown's columns (D156). Up to `cap` picks, a column a call. Past it, Session start, then a column per turn,
+// valued at the turn's end; and past the cap in turns too, neighbouring turns share a column, valued at their highest
+// end. Every pick is in exactly one column: { from, to } (indices in the list), calls, turns ([first, last] or null),
+// start, value, compaction (a call in it came after one). columnLayout gives them their places.
+export function callColumns(list, cap = BREAKDOWN.columns) {
+  const col = (from, to, value) => ({ from, to, calls: to - from + 1, start: Boolean(list[from].start), turns: list[from].start ? null : [list[from].turn, list[to].turn],
+    value, compaction: list.slice(from, to + 1).some((p) => p.after === 'compaction') });
+  if (list.length <= cap) return list.map((p, j) => col(j, j, p.total));
+  const turns = []; // [from, to] of each turn's calls
+  list.forEach((p, j) => { if (p.start) return; if (turns.length && list[turns.at(-1)[0]].turn === p.turn) turns.at(-1)[1] = j; else turns.push([j, j]); });
+  const per = Math.ceil(turns.length / Math.max(1, cap - (list[0].start ? 1 : 0)));
+  const cols = list[0].start ? [col(0, 0, list[0].total)] : [];
+  for (let k = 0; k < turns.length; k += per) {
+    const group = turns.slice(k, k + per);
+    cols.push(col(group[0][0], group.at(-1)[1], Math.max(...group.map(([, to]) => list[to].total))));
+  }
+  return cols;
+}
+
+// The conversation's layers (D155, D159), in stacking order: what Claude Code added first (a fork's or continuation's
+// copied conversation, reminders, a compaction's summary, setup loaded later, anything else), so what the session
+// started with sits at the bottom with setup and what it grew lies on top; then your prompts, Claude's text and tool
+// calls, tool results (every tool's). Fixed, so a kind has the same colour in every session; each tool keeps its row.
+export const LAYERS = ['added', 'prompt', 'text', 'tools'];
+export const layerOf = (kind) => (kind === 'prompt' || kind === 'text' ? kind : kind.startsWith('tool:') ? 'tools' : 'added');
+
+// The Over time view's layers: at every pick, setup at the bottom, then a band per layer the session has, in LAYERS
+// order, each value the top of its band; the last is the pick's total.
 export function contextLayers(ctx, list) {
   const at = list.map((_, i) => inContext(ctx, list, i));
-  const most = new Map();
-  for (const a of at) for (const r of a.conv.rows) most.set(r.kind, Math.max(most.get(r.kind) ?? 0, r.tokens));
-  const kinds = [...most].sort((x, y) => y[1] - x[1]).map(([k]) => k);
+  const layers = LAYERS.filter((l) => at.some((a) => a.conv.rows.some((r) => layerOf(r.kind) === l && r.tokens > 0)));
   const stacks = at.map((a) => {
-    const by = new Map(a.conv.rows.map((r) => [r.kind, r.tokens]));
+    const by = new Map();
+    for (const r of a.conv.rows) by.set(layerOf(r.kind), (by.get(layerOf(r.kind)) ?? 0) + r.tokens);
     let top = a.setup.total;
-    return [top, ...kinds.map((k) => (top += by.get(k) ?? 0))];
+    return [top, ...layers.map((l) => (top += by.get(l) ?? 0))];
   });
-  return { kinds, stacks };
+  return { layers, stacks };
 }
 
 // A breakdown row's bar width in percent (user review, 2026-12-21): any part above zero gets a floor (BAR_MIN), so a
@@ -704,6 +799,22 @@ export function minimap(family, detailOf) {
   });
   const keys = [...new Set(sessions.flatMap((m) => [m.from, m.to]))].sort((a, b) => a - b);
   return { lanes: Math.max(...lane.values()) + 1, maxTurn, sessions, keys };
+}
+
+// Where the turn view's minimap goes (D149): a side strip when the turn list keeps STRIP.listMin beside it at the
+// strip's default width, else the map in the header. The strip is as wide as asked (dragged), within its limits and
+// never past what leaves the list its room: a narrower view shrinks a widened strip before it moves to the header.
+export const STRIP = {
+  listMin: 460, // the turn list's least room beside the strip
+  base: 180,    // the strip's width until dragged; the flip to the header is decided at this width
+  min: 100,     // the narrowest a drag makes it
+  max: 420,     // the widest
+  step: 20,     // one arrow-key press
+};
+export function stripFit(viewW, asked, s = STRIP) {
+  if (viewW - s.base < s.listMin) return { mode: 'header', width: 0, max: 0 };
+  const max = Math.min(s.max, viewW - s.listMin);
+  return { mode: 'strip', width: Math.min(max, Math.max(s.min, asked)), max };
 }
 
 // Maps the minimap's turn axis to px within `room`. Turns get `perTurn` px each when that fits, but
@@ -1048,6 +1159,30 @@ export function matchCount(r) {
   const inPlaces = r.places.reduce((a, p) => a + p.matches, 0);
   const label = n(r.count, 'match', 'matches');
   return inPlaces < r.count || r.places.length === r.count ? label : `${label} in ${n(r.places.length, 'place', 'places')}`;
+}
+
+// ---------- resizable columns (D147) ----------
+
+// The wide tier's session list and panel, as the user dragged them: each within its limits, and together leaving the
+// view (map or turn view) its minimum. When they don't fit, `moving` (the side being dragged) gives way first, so a
+// drag stops where the view's minimum starts; with nothing dragged (the window narrowed) the panel gives way, then
+// the list. Never under either's minimum, even on a window too narrow for all three.
+export const COLUMNS = {
+  rail: { min: 200, max: 400 },  // the session list; 260 until dragged (layout.css)
+  panel: { min: 330, max: 640 }, // until dragged it follows layout.css's clamp(330px, 26vw, 460px)
+  view: 420,                     // the map or turn view's least width
+  gaps: 24,                      // the grid's two 12px gutters, where the grips sit (D153)
+  step: 20,                      // one arrow-key press
+};
+export function fitColumns(room, want, moving = null, cols = COLUMNS) {
+  const w = { rail: Math.min(cols.rail.max, Math.max(cols.rail.min, want.rail)), panel: Math.min(cols.panel.max, Math.max(cols.panel.min, want.panel)) };
+  let over = w.rail + w.panel + cols.gaps + cols.view - room;
+  for (const k of moving === 'rail' ? ['rail', 'panel'] : ['panel', 'rail']) {
+    const cut = Math.max(0, Math.min(over, w[k] - cols[k].min));
+    w[k] -= cut;
+    over -= cut;
+  }
+  return w;
 }
 
 // ---------- theme (D123) ----------
