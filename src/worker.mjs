@@ -6,7 +6,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { createExtractor } from './index.mjs';
 
 const extractor = createExtractor({ configDir: workerData.configDir });
-const CALLS = new Set(['index', 'session', 'search', 'text']);
+const CALLS = new Set(['index', 'session', 'search', 'text', 'context']);
 
 parentPort.on('message', ({ id, method, args }) => {
   try {

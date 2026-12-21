@@ -17,6 +17,16 @@ const START = Date.parse('2026-01-05T09:00:00.000Z');
 
 export const projectKey = (cwd) => cwd.replace(/[^a-zA-Z0-9]/g, '-');
 
+// A string of exactly n characters that starts with a readable label (sizes matter in the context fixture).
+const sized = (label, n) => `${label} ${'lorem ipsum '.repeat(Math.ceil(n / 12) + 1)}`.slice(0, n);
+
+// A tool definition whose name, description and input_schema come to exactly n characters of JSON.
+function toolDef(name, n, extra = {}) {
+  const schema = { type: 'object' };
+  const pad = n - JSON.stringify({ name, description: '', input_schema: schema }).length;
+  return { name, description: sized(name, pad), input_schema: schema, eager_input_streaming: true, ...extra };
+}
+
 class Fixture {
   constructor(name) {
     this.name = name;
@@ -98,15 +108,43 @@ class Session {
     return this;
   }
 
+  // An attachment of a given type: what Claude Code adds to the conversation (instructions, listings,
+  // hook output, reminders).
+  att(type, fields = {}) {
+    this.conv('attachment', { attachment: { type, ...fields } });
+    return this;
+  }
+
+  // The system prompt and tool definitions as sent, written when they change (trap 15).
+  shape(shapeHash, { system, tools }) {
+    return this.record({ type: 'api-request-shape', shapeHash, shape: { system, tools }, timestamp: this.fx.now(), version: VERSION });
+  }
+
+  // A message the first call sent that isn't a transcript line.
+  blob(hash, role, content) {
+    return this.record({ type: 'api-request-blob', hash, message: { role, content } });
+  }
+
   // One assistant message. `tokens` is a number, or one number per line when split.
   // split: write each content block on its own line, sharing the message id (as Claude Code does).
   // writes create files; overwrites write over existing ones (Write's result records which).
   // ctx: how full the context was for this message (input + cache read + cache creation); default 12.
   // reads: files Read first. bash: a command, or { command, error } for a call whose result is an error.
   // tools: other calls, { name, input, error }. An error comes back as is_error with that text.
-  reply({ text, reads = [], edits = [], writes = [], overwrites = [], bash = [], tools = [], tokens = 100, ctx = null, split = false, sidechain = false } = {}) {
+  // shape: write an api-request for this call with that shapeHash, and point the reply at it (requestRef);
+  // tail: the blob hashes it sent.
+  // thinking: a thinking block first. tools[].result: the result's text (default 'ok').
+  reply({ text, thinking, reads = [], edits = [], writes = [], overwrites = [], bash = [], tools = [], tokens = 100, ctx = null, split = false, sidechain = false, shape, tail = [] } = {}) {
     const id = `msg_${this.fx.name}_${++this.fx.messages}`;
+    let requestRef;
+    if (shape) {
+      requestRef = `req_${this.fx.name}_${this.fx.messages}`;
+      const base = this.lastRequest ? { base: this.lastRequest } : {};
+      this.record({ type: 'api-request', id: requestRef, shapeHash: shape, ...base, keep: 0, tail, querySource: 'repl_main_thread', timestamp: this.fx.now() });
+      this.lastRequest = requestRef;
+    }
     const blocks = [];
+    if (thinking) blocks.push({ type: 'thinking', thinking, signature: 'sig' });
     if (text) blocks.push({ type: 'text', text });
     const tool = (name, input) => ({ type: 'tool_use', id: `toolu_${this.fx.name}_${++this.fx.tools}`, name, input });
     for (const file_path of reads) blocks.push(tool('Read', { file_path }));
@@ -117,16 +155,16 @@ class Session {
       const { command, error } = typeof b === 'string' ? { command: b } : b;
       blocks.push({ ...tool('Bash', { command }), error });
     }
-    for (const { name, input = {}, error } of tools) blocks.push({ ...tool(name, input), error });
+    for (const { name, input = {}, error, result } of tools) blocks.push({ ...tool(name, input), error, result });
     const groups = split ? blocks.map((b) => [b]) : [blocks];
     groups.forEach((content, i) => {
       const output_tokens = Array.isArray(tokens) ? tokens[i] : tokens;
       const message = {
-        id, type: 'message', role: 'assistant', model: MODEL, content: content.map(({ overwrite, error, ...b }) => b),
+        id, type: 'message', role: 'assistant', model: MODEL, content: content.map(({ overwrite, error, result, ...b }) => b),
         stop_reason: blocks.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn',
         usage: { input_tokens: 12, ...(ctx ? { cache_read_input_tokens: ctx - 12 } : {}), output_tokens },
       };
-      this.conv('assistant', { message }, { sidechain });
+      this.conv('assistant', { message, ...(requestRef ? { requestRef } : {}) }, { sidechain });
     });
     for (const b of blocks.filter((b) => b.type === 'tool_use')) {
       if (b.error) {
@@ -138,7 +176,7 @@ class Session {
       }
       const result = b.name === 'Write' ? { type: b.overwrite ? 'update' : 'create', filePath: b.input.file_path } : 'ok';
       this.conv('user', {
-        message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: b.id, content: 'ok' }] },
+        message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: b.id, content: b.result ?? 'ok' }] },
         toolUseResult: result,
       }, { sidechain });
     }
@@ -692,6 +730,73 @@ const CASES = {
     const src4 = fx.session('ct-src4');
     src4.prompt('Tidy the changelog').reply({ text: 'Tidied.', tokens: 10 });
     continuation(src4, 'ct-gone', { onDisk: false });
+  },
+
+  // What's in context (D143): setup records before the first call, calls of several kinds, a tool loaded
+  // mid-session (the shape grows), a drop with no compaction, a subagent call, a rewound call, a compaction;
+  // a fork of it, and a session from before the records (itemised: false). Sizes are chosen so most parts
+  // come to round numbers of tokens (4 characters each).
+  context(fx) {
+    const cwd = fx.cwd;
+    const hook = sized('Standup: 3 open PRs', 480);
+    const claudeMd = sized('Project rules', 1600);
+    const style = sized('Style rules', 800);
+    const skills = sized('Skills you can use', 1200);
+    const agents = [sized('explore: reads code', 399), sized('plan: designs changes', 400)];
+    const browser = sized('Browser server: use it for web pages', 400);
+    const widget = sized('Widget panel state', 200);
+    const env = sized('<env>Platform: darwin</env>', 400);
+    const prompt1 = sized('Build the CSV importer', 80);
+    const system = [{ type: 'text', text: sized('You are Claude Code', 1400) }, { type: 'text', text: sized('Tone and style', 1000) }, { type: 'text', text: sized('Environment notes', 2000) }];
+    const tools = [toolDef('Bash', 2000), toolDef('Read', 1200), toolDef('Edit', 800), toolDef('mcp__browser__navigate', 600), toolDef('mcp__browser__click', 600), toolDef('WebFetch', 900, { defer_loading: true })];
+    const s = fx.session('cx-root');
+    s.att('hook_success', { hookEvent: 'SessionStart', hookName: 'SessionStart:startup', command: 'standup', content: hook, exitCode: 0 })
+      .prompt(prompt1)
+      .att('instructions', { files: [{ path: `${cwd}/CLAUDE.md`, type: 'Project', content: claudeMd }, { path: `${cwd}/.claude/rules/style.md`, type: 'Project', content: style }] })
+      .att('skill_listing', { skillCount: 5, names: ['a', 'b', 'c', 'd', 'e'], content: skills, isInitial: true })
+      .att('agent_listing_delta', { addedTypes: ['explore', 'plan', 'review'], addedLines: agents, isInitial: true })
+      .att('mcp_instructions_delta', { addedNames: ['browser'], addedBlocks: [browser], removedNames: [] })
+      .att('environment', { platform: 'darwin' })
+      .att('mystery_widget', { content: widget })
+      .shape('shape-1', { system, tools })
+      .blob('blob-1', 'user', [hook, claudeMd, style, skills, agents.join('\n'), browser, env, widget, prompt1].map((text) => ({ type: 'text', text })))
+      // Turn 1: a Read, then the answer.
+      .reply({ thinking: sized('Plan the read', 118), text: sized('Reading the app', 40), tools: [{ name: 'Read', input: { file_path: `${cwd}/src/app.js` }, result: sized('app.js source', 2000) }], ctx: 3890, shape: 'shape-1', tail: ['blob-1'], tokens: 50 })
+      .reply({ text: sized('The importer reads CSV rows', 100), ctx: 4445, shape: 'shape-1', tokens: 30 })
+      // Turn 2: a hook's output, a tool loaded through ToolSearch (the shape grows), then a drop with no compaction.
+      .prompt(sized('Add a notebook of examples', 120))
+      .att('hook_success', { hookEvent: 'UserPromptSubmit', hookName: 'UserPromptSubmit', command: 'lint-prompt', content: sized('Prompt looks fine', 200), exitCode: 0 })
+      .reply({ tools: [{ name: 'ToolSearch', input: { query: 'ipynb edit' }, result: sized('Loaded NotebookEdit', 80) }], ctx: 4550, shape: 'shape-1', tokens: 20 })
+      .att('deferred_tools_delta', { addedNames: ['NotebookEdit'], addedLines: [sized('NotebookEdit', 40)] })
+      .shape('shape-2', { system, tools: [...tools, toolDef('NotebookEdit', 800)] })
+      .reply({ tools: [{ name: 'NotebookEdit', input: { notebook_path: `${cwd}/examples.ipynb` }, result: sized('Notebook written', 400) }], ctx: 4793, shape: 'shape-2', tokens: 20 })
+      .reply({ text: sized('Wrote the notebook', 60), ctx: 4413, shape: 'shape-2', tokens: 20 });
+    const split = s.cursor;
+    // Turn 3: a subagent's call isn't the session's; a rewound call isn't on the active path.
+    s.prompt(sized('Check the edge cases', 80))
+      .side('Find CSV edge cases', { text: 'Quoted commas, BOMs.', ctx: 9000, tokens: 10 })
+      .reply({ text: sized('Edge cases covered', 120), ctx: 4448, shape: 'shape-2', tokens: 20 });
+    const kept = s.cursor;
+    s.prompt('Rewrite it in Rust').reply({ text: 'Rewriting.', ctx: 99000, shape: 'shape-2', tokens: 10 }).rewind(kept);
+    // Turn 4 after a compaction; turn 5 grows again.
+    s.compact({ trigger: 'manual', preTokens: 4448, postTokens: 4157 })
+      .prompt(sized('Now add a progress bar', 80))
+      .reply({ text: sized('Added a progress bar', 80), ctx: 4157, shape: 'shape-2', tokens: 20 })
+      .prompt(sized('Ship it', 40))
+      .reply({ bash: ['git commit -am "Importer"'], ctx: 4187, shape: 'shape-2', tokens: 20 })
+      .reply({ text: 'Committed.', ctx: 4204, shape: 'shape-2', tokens: 10 });
+
+    // A fork after turn 2: its own setup records, then a prompt.
+    fork(s, 'cx-fork', { at: split })
+      .att('hook_success', { hookEvent: 'SessionStart', hookName: 'SessionStart:resume', command: 'standup', content: sized('Standup again', 200), exitCode: 0 })
+      .shape('shape-f', { system, tools })
+      .prompt(sized('Try a streaming parser instead', 60))
+      .reply({ text: 'Streaming now.', ctx: 3754, shape: 'shape-f', tokens: 20 });
+
+    // From before the records: one setup part, sized by what's left.
+    fx.session('cx-old')
+      .prompt(sized('Explain the old importer', 100))
+      .reply({ text: 'It reads rows one by one.', ctx: 5000, tokens: 20 });
   },
 };
 

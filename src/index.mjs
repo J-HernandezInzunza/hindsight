@@ -250,7 +250,14 @@ export function createExtractor({ configDir, now = () => new Date(), textCap = T
         postTokens: c.postTokens,
       })),
       lastReply: s.a.turns.length && s.a.lastText !== null ? s.a.lastText.slice(0, DETAIL_TEXT_CAP) : null,
+      start: contextOf(s).start,
     };
+  }
+
+  // What each of a session's own calls held (D143): exact totals, parts estimated from text length.
+  function context(id) {
+    const s = model().sessions.find((x) => x.id === id);
+    return s ? { sessionId: s.id, ...contextOf(s) } : null;
   }
 
   // Full-text search (D77): every own turn's prompt, Claude's text and edited files, and every rewound
@@ -319,7 +326,124 @@ export function createExtractor({ configDir, now = () => new Date(), textCap = T
     return t ? out(part(t.text, t.line), t.reply === null ? null : part(t.reply, t.replyLine)) : null;
   }
 
-  return { index, session, search, text, stats };
+  return { index, session, search, text, context, stats };
+}
+
+// Integers in proportion to the weights that add up to total exactly: each gets its share rounded down,
+// and what's left goes one each to the largest remainders, the earlier first on a tie (rule 27).
+export function apportion(weights, total) {
+  const sum = weights.reduce((n, w) => n + w, 0);
+  if (sum <= 0 || total <= 0) return weights.map(() => 0);
+  const raw = weights.map((w) => (w * total) / sum);
+  const out = raw.map(Math.floor);
+  const order = raw.map((r, i) => [r - out[i], i]).sort((x, y) => y[0] - x[0] || x[1] - y[1]);
+  for (let k = 0, left = total - out.reduce((n, v) => n + v, 0); left > 0; k++, left--) out[order[k][1]]++;
+  return out;
+}
+
+// { kind: characters } to { kind: tokens } adding up to total; kinds that round to nothing are left out.
+// Nothing measured but tokens to place: Other.
+function scaleKinds(chars, total) {
+  const keys = Object.keys(chars).filter((k) => chars[k] > 0);
+  if (!keys.length) return total > 0 ? { other: total } : {};
+  const tokens = apportion(keys.map((k) => chars[k]), total);
+  return Object.fromEntries(keys.map((k, i) => [k, tokens[i]]).filter(([, n]) => n > 0));
+}
+
+const CHARS_PER_TOKEN = 4; // only when nothing exact is there to scale against (itemised: false)
+const SETUP_PARTS = new Set(['instructions', 'skill_listing', 'agent_listing_delta', 'mcp_instructions_delta', 'hook_success']);
+const byTokens = (x, y) => y.tokens - x.tokens;
+
+// The setup parts of a session's first call, in characters (D143): system prompt, built-in tools, one part
+// per MCP server (its tools, its instructions), instruction files, the skill and agent listings, hook
+// output, an unknown attachment type as its own part, and Other.
+function setupParts(raw, isCopied) {
+  const parts = [];
+  const part = (kind, label) => {
+    let p = parts.find((x) => x.kind === kind && x.label === label);
+    if (!p) parts.push(p = { kind, label, count: null, chars: 0, items: null });
+    return p;
+  };
+  const item = (p, label, chars) => {
+    p.items ??= [];
+    const it = p.items.find((x) => x.label === label);
+    if (it) it.chars += chars; else p.items.push({ label, chars });
+    p.chars += chars;
+  };
+  part('system', 'System prompt').chars = raw.shape.system;
+  const servers = new Map(); // server -> its tools' characters and count
+  for (const t of raw.shape.tools) {
+    const m = /^mcp__([^_]+(?:_[^_]+)*?)__/.exec(t.name);
+    if (!m) { item(part('tools', 'Built-in tools'), t.name, t.chars); continue; }
+    const sv = servers.get(m[1]) ?? { chars: 0, n: 0 };
+    servers.set(m[1], { chars: sv.chars + t.chars, n: sv.n + 1 });
+  }
+  for (const [name, sv] of servers) item(part('mcp', name), `${sv.n} tool${sv.n === 1 ? '' : 's'}`, sv.chars);
+  let loose = 0; // known types outside the parts: counted in Other when no blob says better
+  for (const a of raw.attachments.filter((x) => !isCopied(x.uuid))) {
+    if (a.type === 'instructions') for (const f of a.items) item(part('instructions', 'CLAUDE.md files'), f.label, f.chars);
+    else if (a.type === 'mcp_instructions_delta') for (const b of a.items) item(part('mcp', b.label), 'Instructions', b.chars);
+    else if (a.type === 'hook_success') item(part('hooks', 'Hook output'), a.label, a.chars);
+    else if (a.type === 'skill_listing' || a.type === 'agent_listing_delta') {
+      const p = a.type === 'skill_listing' ? part('skills', 'Skills listing') : part('agents', 'Agent types');
+      p.chars += a.chars;
+      if (a.count !== null) p.count = (p.count ?? 0) + a.count;
+    } else if (!a.known) part(`attachment:${a.type}`, a.type).chars += a.chars;
+    else if (!SETUP_PARTS.has(a.type)) loose += a.chars;
+  }
+  part('other', 'Other').chars = raw.other ?? loose;
+  return parts.filter((p) => p.chars > 0).map((p) => ({ ...p, items: p.items && p.items.filter((i) => i.chars > 0) }));
+}
+
+// start and calls for one session (D143). The first call's exact total is split over the setup parts, the
+// copied conversation and what the call added (your first prompt); every later call's growth over what
+// came in since the call before. After a compaction or a drop the count starts again: the call's whole
+// conversation, which is its total less the setup so far.
+function contextOf(s) {
+  const { calls: raw, copied } = s.a.context;
+  if (!raw.length) return { start: null, calls: [] };
+  const first = raw[0];
+  const kinds = Object.keys(first.chars).filter((k) => first.chars[k] > 0);
+  let setup;
+  let copiedTokens;
+  let firstAdded;
+  if (s.transcript.start) {
+    const parts = setupParts(s.transcript.start, s.a.isCopied);
+    const leaves = parts.flatMap((p) => (p.items ? p.items : [p]));
+    const tokens = apportion([...leaves.map((l) => l.chars), copied, ...kinds.map((k) => first.chars[k])], first.total);
+    leaves.forEach((l, i) => { l.tokens = tokens[i]; });
+    copiedTokens = tokens[leaves.length];
+    firstAdded = Object.fromEntries(kinds.map((k, i) => [k, tokens[leaves.length + 1 + i]]).filter(([, n]) => n > 0));
+    const shown = parts.map((p) => ({
+      kind: p.kind,
+      label: p.label,
+      ...(p.count !== null ? { count: p.count } : {}),
+      tokens: p.items ? p.items.reduce((n, i) => n + i.tokens, 0) : p.tokens,
+      ...(p.items ? { items: p.items.map((i) => ({ label: i.label, tokens: i.tokens })).sort(byTokens) } : {}),
+    })).sort(byTokens);
+    setup = { total: shown.reduce((n, p) => n + p.tokens, 0), itemised: true, parts: shown };
+  } else {
+    const conversation = Math.min(first.total, Math.round((copied + kinds.reduce((n, k) => n + first.chars[k], 0)) / CHARS_PER_TOKEN));
+    const tokens = apportion([copied, ...kinds.map((k) => first.chars[k])], conversation);
+    copiedTokens = tokens[0];
+    firstAdded = Object.fromEntries(kinds.map((k, i) => [k, tokens[1 + i]]).filter(([, n]) => n > 0));
+    const total = first.total - conversation;
+    setup = { total, itemised: false, parts: [{ kind: 'setup', label: 'Setup', tokens: total }] };
+  }
+  const start = { total: setup.total + copiedTokens, setup, copied: copiedTokens };
+
+  let setupNow = setup.total;
+  const perTurn = new Map();
+  const calls = raw.map((c, i) => {
+    const added = i === 0 ? firstAdded
+      : c.after ? scaleKinds(c.conv, Math.max(0, c.total - setupNow))
+        : scaleKinds(c.chars, c.total - raw[i - 1].total);
+    setupNow += added.setup ?? 0;
+    const turn = s.a.turns[c.turn].local + s.shift;
+    perTurn.set(turn, (perTurn.get(turn) ?? 0) + 1);
+    return { turn, call: perTurn.get(turn), total: c.total, ...(c.after ? { after: c.after } : {}), added };
+  });
+  return { start, calls };
 }
 
 // Is `redo` (a fork's first prompt) a retry of `original` (the parent's turn after the split)?

@@ -80,6 +80,19 @@ test('/api/session/:id returns one session; an unknown id is a 404', async (t) =
   assert.deepEqual(JSON.parse(missing.body), { error: 'no session nope' });
 });
 
+test("/api/context/:id returns a session's calls; unknown is a 404; it needs the token", async (t) => {
+  const s = await start(t);
+  const r = await get(s.url, { path: '/api/context/sf-fork' });
+  assert.equal(r.status, 200);
+  const body = JSON.parse(r.body);
+  assert.equal(body.sessionId, 'sf-fork');
+  assert.deepEqual(body.calls.map((c) => [c.turn, c.call, c.total]), [[3, 1, 12]]);
+  const missing = await get(s.url, { path: '/api/context/nope' });
+  assert.equal(missing.status, 404);
+  assert.deepEqual(JSON.parse(missing.body), { error: 'no session nope' });
+  assert.equal((await get(s.url, { path: '/api/context/sf-fork', token: null })).status, 403);
+});
+
 test('/api/search?q= returns the matching turns; no q finds nothing', async (t) => {
   const s = await start(t);
   const r = await get(s.url, { path: `/api/search?q=${encodeURIComponent('"health check"')}` });

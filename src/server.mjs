@@ -114,6 +114,11 @@ export function startServer({ configDir, webDir, idleMs = DEFAULT_IDLE_MS, maxLi
       const out = await call('text', id, Number(tm[2]), { rewound: url.searchParams.get('rewound') });
       return out === null ? json(res, 404, { error: `no turn ${tm[2]} in ${id}` }) : json(res, 200, out);
     }
+    if (url.pathname.startsWith('/api/context/')) {
+      const id = decodeURIComponent(url.pathname.slice('/api/context/'.length));
+      const out = await call('context', id);
+      return out === null ? json(res, 404, { error: `no session ${id}` }) : json(res, 200, out);
+    }
     if (url.pathname.startsWith('/api/session/')) {
       const id = decodeURIComponent(url.pathname.slice('/api/session/'.length));
       const detail = await call('session', id);

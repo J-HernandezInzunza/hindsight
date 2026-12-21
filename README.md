@@ -143,7 +143,7 @@ knowledge of it in one module, and degrades to showing sessions without fork dat
 npm test               # node --test
 npm run fixtures       # rebuild the synthetic fixtures in test/fixtures/
 node src/cli.mjs serve [--no-open] [--session <id>] [--detach]   # start the view and open it
-node src/cli.mjs json [--session <id> | --search <query>]        # print the data contract
+node src/cli.mjs json [--session <id> | --context <id> | --search <query>]  # print the data contract
 node src/cli.mjs doctor                                           # versions, config dir, counts, read time
 ```
 

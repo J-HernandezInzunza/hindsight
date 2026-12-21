@@ -35,8 +35,8 @@
 .who.is-file { color: var(--ink); }
 /* A disclosure chevron (D125), for anything that folds (the panel's sections, the rail's projects): drawn, not a
    text triangle, pointing right when folded and down when open, turning between. Put it on a summary's ::before. */
-.fold > summary::before, .rail summary::before { content: ''; flex: none; width: 8px; height: 8px; margin: 0 4px 2px 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; color: var(--mute); }
-.fold[open] > summary::before, .rail details[open] summary::before { transform: rotate(45deg); margin-bottom: 5px; }
+.fold > summary::before, .rail summary::before, .cbsetup > summary::before, .cbrows summary .l::before { content: ''; flex: none; width: 8px; height: 8px; margin: 0 4px 2px 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; color: var(--mute); }
+.fold[open] > summary::before, .rail details[open] summary::before, .cbsetup[open] > summary::before, .cbrows details[open] > summary .l::before { transform: rotate(45deg); margin-bottom: 5px; }
 /* An action button (actionBtn, D107, D108): its arrow and key chip are icons, 18px slots centred on the label's line;
    the faster way, when it has one, a quiet second line inside the button. */
 .btn.act { display: inline-grid; justify-items: center; align-content: center; gap: 1px; }
@@ -56,3 +56,8 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .btn.act .sub kbd { margin-left: 2px; height: 16px; }
 .btn.act .sub { display: inline-flex; align-items: center; gap: 4px; }
 .btn.sm { min-height: 28px; padding: 2px 10px; font-size: 12.5px; }
+/* An icon button (D144): the breakdown's views, the ⓘ, a dialog's ×. Pressed: a raised chip in green. */
+.ib { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--mute); cursor: pointer; }
+.ib:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.ib[aria-pressed="true"] { background: var(--node); color: var(--green); box-shadow: 0 0 0 1px var(--line); }
+.ib:focus-visible { outline: 2px solid var(--pick); outline-offset: 1px; }

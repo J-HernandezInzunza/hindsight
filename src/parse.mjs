@@ -5,6 +5,9 @@
 // analyzeSession(transcript, { continuedFrom }) derives one session's structure from them: active
 // path, turns, events, rewinds, compactions and the fork point. Turn numbers here are local: counted
 // over the prompts in this file.
+//
+// Sizes for what's in context (D143) are text lengths in characters, by kind; index.mjs scales them to
+// the exact token totals. Nothing here keeps the text itself.
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
@@ -20,6 +23,68 @@ const KNOWN_TYPES = new Set([
   'launched',
 ]);
 
+// Attachment types seen in real transcripts (2026-12). One outside this list is its own setup part,
+// `attachment:<type>`, not a warning: new types appear often.
+const KNOWN_ATTACHMENTS = new Set([
+  'hook_success', 'hook_non_blocking_error', 'hook_additional_context', 'instructions', 'nested_memory',
+  'skill_listing', 'skill_mention', 'invoked_skills', 'agent_listing_delta', 'mcp_instructions_delta',
+  'deferred_tools_delta', 'deferred_tools_record', 'environment', 'model', 'session_context', 'date',
+  'date_change', 'prompt_snapshot', 'credential_org', 'auto_mode', 'auto_mode_rules', 'auto_mode_exit',
+  'plan_mode', 'plan_mode_exit', 'total_tokens_reminder', 'silent_turn_reminder', 'task_reminder',
+  'critical_system_reminder', 'command_permissions', 'edited_text_file', 'file', 'directory',
+  'already_read_file', 'read_truncation_notice', 'compact_file_reference', 'opened_file_in_ide',
+  'at_mention_reference', 'diagnostics', 'queued_command', 'session_cron_carry', 'thinking_drop',
+  'remote_session_change', 'output_style', 'output_style_instructions', 'fork_briefing',
+  'unknown_command_fallback', 'todo',
+]);
+// Attachments that add setup when they arrive after the first call (D143's `setup` kind).
+const LATE_SETUP = new Set(['instructions', 'nested_memory', 'skill_listing', 'agent_listing_delta', 'mcp_instructions_delta', 'deferred_tools_delta']);
+
+const strs = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+// The text an attachment adds, in characters. Types that carry only flags add 0 here: their rendered text
+// is only in the first call's blobs (D143's Other).
+function attachmentChars(a) {
+  if (a.type === 'instructions') return (Array.isArray(a.files) ? a.files : []).reduce((n, f) => n + (typeof f?.content === 'string' ? f.content.length : 0), 0);
+  if (a.type === 'agent_listing_delta' || a.type === 'deferred_tools_delta') return strs(a.addedLines).join('\n').length;
+  if (a.type === 'mcp_instructions_delta') return strs(a.addedBlocks).join('\n').length;
+  if (typeof a.content === 'string') return a.content.length;
+  if (typeof a.text === 'string') return a.text.length;
+  return 0;
+}
+
+// A tool definition's size as sent: its name, description and input schema. One marked defer_loading
+// isn't loaded into context until searched, so it isn't counted.
+function shapeFacts(shape) {
+  const system = (Array.isArray(shape?.system) ? shape.system : []).reduce((n, b) => n + (typeof b?.text === 'string' ? b.text.length : 0), 0);
+  const tools = (Array.isArray(shape?.tools) ? shape.tools : [])
+    .filter((t) => t && typeof t.name === 'string' && t.defer_loading !== true)
+    .map((t) => ({ name: t.name, chars: JSON.stringify({ name: t.name, description: t.description, input_schema: t.input_schema }).length }));
+  return { system, tools, chars: system + tools.reduce((n, t) => n + t.chars, 0) };
+}
+
+// What an attachment before the first call says about setup: its kind, size, and the names in it.
+function startAttachment(a, uuid) {
+  const chars = attachmentChars(a);
+  const base = { uuid, type: a.type, chars, texts: [] };
+  if (a.type === 'instructions') {
+    const files = (Array.isArray(a.files) ? a.files : []).filter((f) => typeof f?.content === 'string');
+    return { ...base, texts: files.map((f) => f.content), items: files.map((f) => ({ label: typeof f.path === 'string' ? f.path : '?', chars: f.content.length })) };
+  }
+  if (a.type === 'skill_listing') return { ...base, texts: [a.content], count: typeof a.skillCount === 'number' ? a.skillCount : null };
+  if (a.type === 'agent_listing_delta') return { ...base, texts: [strs(a.addedLines).join('\n')], count: strs(a.addedTypes).length };
+  if (a.type === 'mcp_instructions_delta') {
+    const names = strs(a.addedNames);
+    const blocks = strs(a.addedBlocks);
+    return { ...base, texts: blocks, items: blocks.map((b, i) => ({ label: names[i] ?? '?', chars: b.length })) };
+  }
+  if (a.type === 'hook_success') {
+    const event = typeof a.hookEvent === 'string' ? a.hookEvent : 'Hook';
+    const name = typeof a.hookName === 'string' ? a.hookName.replace(new RegExp(`^${event}:`), '') : '?';
+    return { ...base, texts: [a.content], label: `${event} · ${name}` };
+  }
+  return { ...base, texts: [typeof a.content === 'string' ? a.content : a.text] };
+}
+
 export function readTranscript(text) {
   const lines = [];
   const titles = { custom: null, ai: null };
@@ -27,6 +92,13 @@ export function readTranscript(text) {
   let continuedIn = null;
   const malformed = [];
   const unknown = [];
+  // What the first call held (D143): the request shapes, each call's request, the blobs, and every own
+  // attachment and user line before the first own call whose request is in this file.
+  const shapes = new Map(); // shapeHash -> shapeFacts
+  const requests = new Map(); // request id -> { shapeHash, tail }
+  const blobs = new Map(); // hash -> the message's texts (dropped after the read)
+  const before = []; // own attachments and user lines before the first call, in order
+  let firstRequest = null;
 
   text.split('\n').forEach((source, i) => {
     if (!source.trim()) return;
@@ -39,6 +111,16 @@ export function readTranscript(text) {
     if (!KNOWN_TYPES.has(o.type)) {
       const name = typeof o.type === 'string' ? o.type : '(none)';
       if (!unknown.includes(name)) unknown.push(name);
+    }
+
+    if (o.type === 'api-request-shape' && typeof o.shapeHash === 'string') shapes.set(o.shapeHash, shapeFacts(o.shape));
+    if (o.type === 'api-request' && typeof o.id === 'string') requests.set(o.id, { shapeHash: o.shapeHash, tail: strs(o.tail) });
+    if (o.type === 'api-request-blob' && typeof o.hash === 'string' && firstRequest === null) blobs.set(o.hash, messageTexts(o.message));
+    const own = o.isSidechain !== true && !o.forkedFrom;
+    if (firstRequest === null && own) {
+      if (o.type === 'assistant' && requests.has(o.requestRef)) firstRequest = o.requestRef;
+      else if (o.type === 'attachment' && o.attachment && typeof o.uuid === 'string') before.push(startAttachment(o.attachment, o.uuid));
+      else if (o.type === 'user' && typeof o.uuid === 'string') before.push({ uuid: o.uuid, type: null, chars: 0, texts: messageTexts(o.message) });
     }
 
     if (typeof o.cwd === 'string' && firstCwd === null) firstCwd = o.cwd;
@@ -69,8 +151,29 @@ export function readTranscript(text) {
       compaction: o.type === 'system' && o.subtype === 'compact_boundary' ? compactionFacts(o) : null,
       errors: o.type === 'user' ? errorResults(o) : [],
       stops: o.type === 'user' ? interruptions(o) : 0,
+      size: sizeOf(o), // characters this line adds to the conversation, by kind; tool results by call id
+      isAttachment: o.type === 'attachment',
+      // The setup this call sent (system prompt and tools), in characters, when its request is recorded.
+      shapeChars: o.type === 'assistant' && requests.has(o.requestRef) ? shapes.get(requests.get(o.requestRef).shapeHash)?.chars ?? null : null,
     });
   });
+
+  // The first call's setup, measured (D143). Its first message's blobs hold what Claude Code rendered from
+  // the attachments; text no record accounts for is Other.
+  let start = null;
+  const req = firstRequest && requests.get(firstRequest);
+  if (req && shapes.has(req.shapeHash)) {
+    const sent = req.tail.filter((h) => blobs.has(h)).flatMap((h) => blobs.get(h));
+    const joined = sent.join('\n');
+    const found = (t) => typeof t === 'string' && t.length > 0 && joined.includes(t);
+    const sentChars = sent.length ? sent.reduce((n, t) => n + t.length, 0) : null;
+    const accounted = before.reduce((n, b) => n + b.texts.filter(found).reduce((m, t) => m + t.length, 0), 0);
+    start = {
+      shape: shapes.get(req.shapeHash),
+      attachments: before.filter((b) => b.type !== null).map(({ texts, ...b }) => ({ ...b, known: KNOWN_ATTACHMENTS.has(b.type) })),
+      other: sentChars === null ? null : Math.max(0, sentChars - accounted),
+    };
+  }
 
   const warnings = [];
   if (malformed.length) {
@@ -79,7 +182,44 @@ export function readTranscript(text) {
   }
   for (const name of unknown) warnings.push({ code: 'unknown-record', detail: name });
   const uuids = new Set(lines.map((l) => l.uuid));
-  return { lines, uuids, titles, firstCwd, continuedIn, warnings };
+  return { lines, uuids, titles, firstCwd, continuedIn, warnings, start };
+}
+
+// The text blocks of a message (a string, or text blocks), for matching against attachments.
+function messageTexts(m) {
+  const c = m?.content;
+  if (typeof c === 'string') return [c];
+  return Array.isArray(c) ? c.filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text) : [];
+}
+
+// How much a line adds to what later calls hold, in characters by kind (D143): your prompts, Claude's text
+// (thinking and tool calls too), what Claude Code adds (reminders; setup when it's a listing or
+// instructions), a compaction's summary. Tool results are kept by call id, named once the call is known.
+function sizeOf(o) {
+  const size = {};
+  const results = [];
+  const add = (kind, n) => { if (n > 0) size[kind] = (size[kind] ?? 0) + n; };
+  if (o.type === 'attachment' && o.attachment) {
+    add(LATE_SETUP.has(o.attachment.type) ? 'setup' : 'reminder', attachmentChars(o.attachment));
+  } else if (o.type === 'assistant') {
+    for (const b of Array.isArray(o.message?.content) ? o.message.content : []) {
+      if (b?.type === 'text' && typeof b.text === 'string') add('text', b.text.length);
+      else if (b?.type === 'thinking' && typeof b.thinking === 'string') add('text', b.thinking.length);
+      else if (b?.type === 'tool_use') add('text', JSON.stringify({ name: b.name, input: b.input }).length);
+    }
+  } else if (o.type === 'user') {
+    const c = o.message?.content;
+    const kindOf = (t) => (o.isCompactSummary ? 'summary' : o.isMeta || t.trimStart().startsWith('<') ? 'reminder' : t.trimStart().startsWith('[Request interrupted') ? 'other' : 'prompt');
+    if (typeof c === 'string') add(kindOf(c), c.length);
+    for (const b of Array.isArray(c) ? c : []) {
+      if (b?.type === 'text' && typeof b.text === 'string') add(kindOf(b.text), b.text.length);
+      if (b?.type !== 'tool_result') continue;
+      const r = b.content;
+      const n = typeof r === 'string' ? r.length : Array.isArray(r) ? r.reduce((m, x) => m + (typeof x?.text === 'string' ? x.text.length : 0), 0) : 0;
+      results.push({ id: b.tool_use_id, chars: n });
+    }
+  }
+  return { kinds: size, results };
 }
 
 function promptText(o) {
@@ -199,19 +339,54 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
   let branch = null;
   let lastText = null;
   const messages = new Map(); // message id -> { turn, tokens } counted so far
+  // What each own call held (D143), in characters by kind: `buf` since the call before, `conv` the
+  // conversation since the count last started (setup aside), `copied` the conversation a fork copied.
+  const context = { copied: 0, calls: [] }; // calls: { turn (index), total, chars, after, conv }
+  let buf = {};
+  let conv = {};
+  let compacted = false;
+  let shapeNow = null;
+  const toolNames = new Map(); // tool call id -> name, so a result is counted as tool:<name>
+  const tally = (into, l, { copied = false } = {}) => {
+    const add = (k, n) => { if (n > 0) into[k] = (into[k] ?? 0) + n; };
+    for (const [k, n] of Object.entries(l.size.kinds)) add(copied && k === 'setup' ? 'reminder' : k, n);
+    for (const r of l.size.results) add(`tool:${toolNames.get(r.id) ?? '?'}`, r.chars);
+  };
   for (const l of path) {
     const own = !inherited(l);
     if (own && l.branch && !branches.includes(l.branch)) branches.push(l.branch);
     if (own && l.cwd && !cwds.includes(l.cwd)) cwds.push(l.cwd);
     const changed = branch !== null && l.branch && l.branch !== branch ? l.branch : null;
     if (l.branch) branch = l.branch;
-    if (!own) continue;
+    for (const c of l.assistant?.calls ?? []) toolNames.set(c.id, c.name);
+    if (!own) {
+      const copied = {};
+      tally(copied, l, { copied: true });
+      for (const [k, n] of Object.entries(copied)) { context.copied += n; conv[k] = (conv[k] ?? 0) + n; }
+      continue;
+    }
     if (l.prompt !== null) {
       turns.push({ local: countAt.get(l.uuid), ts: l.ts, text: l.prompt, line: l.line, replyLine: null, outputTokens: 0, commits: 0, pushes: 0, files: [], created: [], branchChange: null, reply: null, said: [], context: null, contextByCall: [], toolCalls: 0, tools: {}, calls: new Map(), failed: [], stopped: 0, read: [] });
     }
     const turn = turns.at(-1);
     if (!turn) continue;
     if (changed) turn.branchChange = changed;
+    if (l.compaction) { buf = {}; conv = {}; compacted = true; }
+    const call = l.assistant && l.assistant.context && !(l.assistant.messageId && messages.get(l.assistant.messageId));
+    if (call) {
+      if (l.shapeChars !== null) {
+        if (shapeNow !== null && l.shapeChars > shapeNow) buf.setup = (buf.setup ?? 0) + l.shapeChars - shapeNow; // tools loaded
+        shapeNow = l.shapeChars;
+      }
+      const last = context.calls.at(-1);
+      const after = !last ? null : compacted ? 'compaction' : l.assistant.context < last.total ? 'cleared' : null;
+      for (const [k, n] of Object.entries(buf)) if (k !== 'setup') conv[k] = (conv[k] ?? 0) + n;
+      context.calls.push({ turn: turns.length - 1, total: l.assistant.context, chars: buf, after, conv: after ? { ...conv } : null });
+      buf = {};
+      compacted = false;
+    }
+    // Setup before the first call is the session's start (readTranscript), not the conversation.
+    if (context.calls.length || !l.isAttachment) tally(buf, l);
     if (l.created) {
       const f = relativeTo(l.created, l.cwd);
       if (!turn.created.includes(f)) turn.created.push(f);
@@ -294,6 +469,8 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
     end: ownTimes.at(-1) ?? null,
     lastText,
     lastCopied: lastCopiedLine ? copiedFrom(lastCopiedLine) : null,
+    context,
+    isCopied: (uuid) => byUuid.has(uuid) && inherited(byUuid.get(uuid)),
     copiedFromOf: (uuid) => (byUuid.has(uuid) ? copiedFrom(byUuid.get(uuid)) : null),
     // Local turn count at a line. A rewound line counts as the point its rewind went back to.
     turnAt: (uuid) => {
