@@ -265,7 +265,7 @@ test("text: a turn's prompt and final reply in full, with their length and trans
 
 test('text: a rewound prompt is picked by its time; it has no reply', () => {
   const r = demo.text('demo-checkout', 4, { rewound: t('09:25') });
-  assert.deepEqual(r.prompt, { text: 'Add Apple Pay as a payment option', length: 33, line: 14 });
+  assert.deepEqual(r.prompt, { text: 'Add Apple Pay as a payment option', length: 33, line: 40 }); // its line in the demo's transcript
   assert.equal(r.reply, null);
   assert.equal(demo.text('demo-checkout', 4).prompt.text, 'Add Apple Pay through the same payment form, reusing its validation');
 });

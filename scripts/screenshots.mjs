@@ -21,6 +21,9 @@ const SHOTS = [
   { name: 'fork', size: '1800,900', query: { session: 'demo-stripe', view: 'turns' } },
   // Result 1 in the list: Checkout redesign's turn 3, matched in its prompt, its reply and two files, above a rewound one.
   { name: 'search', size: '1800,900', query: { session: 'demo-checkout' }, search: { q: 'payment', hit: 1 } },
+  // The context breakdown, Over time, at the session's last call: the whole graph, the layers grown from setup to the
+  // 168k peak, the manual compaction's drop, and the turn after it; the rows under it make up the last call's context.
+  { name: 'context', size: '1800,900', query: { session: 'demo-checkout' }, breakdown: { view: 'time', pick: 'last' } },
 ];
 
 const CHROMES = {
@@ -38,7 +41,8 @@ if (!chrome) {
   process.exit(1);
 }
 
-// A fixed timezone keeps the times on the cards the same on every machine.
+// A fixed timezone keeps the times on the cards the same on every machine. Reduced motion (both paths below) turns the
+// app's transitions off, so a shot never lands mid-fade (the panel's edge fades made shots differ run to run).
 const CHROME_ENV = { ...process.env, TZ: 'America/New_York' };
 
 // A neutral path, so no username shows in the header's config dir.
@@ -57,13 +61,7 @@ try {
     for (const [k, v] of Object.entries(shot.query)) url.searchParams.set(k, v);
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'hindsight-chrome-'));
     const file = path.join(OUT, `${shot.name}-${scheme}.png`);
-    if (shot.search) await searchShot(url.href, shot, scheme, profile, file);
-    // Async, not execFileSync: the server runs in this process and must keep answering.
-    else await run(chrome, [
-      '--headless', '--disable-gpu', '--hide-scrollbars', '--no-first-run', `--user-data-dir=${profile}`,
-      `--window-size=${shot.size}`, `--blink-settings=preferredColorScheme=${scheme === 'dark' ? 0 : 1}`,
-      '--virtual-time-budget=5000', `--screenshot=${file}`, url.href,
-    ]);
+    await shoot(url.href, shot, scheme, profile, file);
     fs.rmSync(profile, { recursive: true, force: true });
     process.stdout.write(`${path.relative(ROOT, file)}\n`);
   }
@@ -72,17 +70,12 @@ try {
   fs.rmSync(base, { recursive: true, force: true });
 }
 
-function run(cmd, args) {
-  return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: 'ignore', env: CHROME_ENV });
-    p.on('error', reject);
-    p.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`Chrome exited with code ${code}`))));
-  });
-}
-
-// Opens the page in Chrome driven over the DevTools protocol, types the shot's search, clicks its result (a real
-// click, not Enter: Enter on the result already previewed opens it), and saves the window as it then stands.
-async function searchShot(href, shot, scheme, profile, file) {
+// Opens the page in Chrome driven over the DevTools protocol, does what the shot needs, lets the page settle, and saves
+// the window as it then stands. A search: types it, clicks its result (a real click, not Enter: Enter on the result
+// already previewed opens it). A breakdown: opens the panel's Context breakdown tab, picks the view, and steps the
+// slider to the named pick. Settling (fonts, two frames, a quiet moment) lets the panel's size observers set its edge
+// fades before the capture, which a fixed time budget didn't: shots differed run to run.
+async function shoot(href, shot, scheme, profile, file) {
   const [width, height] = shot.size.split(',').map(Number);
   const p = spawn(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', `--user-data-dir=${profile}`,
     `--window-size=${shot.size}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore', env: CHROME_ENV });
@@ -99,13 +92,12 @@ async function searchShot(href, shot, scheme, profile, file) {
     const cdp = (method, params = {}) => new Promise((resolve) => { waiting.set(++id, resolve); ws.send(JSON.stringify({ id, method, params })); });
     const js = async (expr) => (await cdp('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result.result?.value;
     await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-    await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
     await cdp('Page.navigate', { url: href });
     await until(() => js(`Boolean(document.getElementById('q')) && !document.getElementById('loading')`));
-    await js(`(() => { const q = document.getElementById('q'); q.value = ${JSON.stringify(shot.search.q)}; q.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-    await until(() => js(`document.querySelectorAll('.rv [data-hit]').length > ${shot.search.hit}`));
-    await js(`document.querySelectorAll('.rv [data-hit]')[${shot.search.hit}].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))`);
-    await until(() => js(`Boolean(document.querySelector('#detail [data-open]')) && !document.querySelector('body > .detail')`)); // previewed, its crossfade over
+    if (shot.breakdown) await breakdown(js, shot.breakdown);
+    if (shot.search) await search(js, shot.search);
+    await js(`document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 500)))))`);
     const shotData = await cdp('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(file, Buffer.from(shotData.result.data, 'base64'));
     ws.close();
@@ -115,6 +107,36 @@ async function searchShot(href, shot, scheme, profile, file) {
     p.kill();
     await exited;
   }
+}
+
+async function search(js, { q, hit }) {
+  await js(`(() => { const box = document.getElementById('q'); box.value = ${JSON.stringify(q)}; box.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await until(() => js(`document.querySelectorAll('.rv [data-hit]').length > ${hit}`));
+  await js(`document.querySelectorAll('.rv [data-hit]')[${hit}].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))`);
+  await until(() => js(`Boolean(document.querySelector('#detail [data-open]')) && !document.querySelector('body > .detail')`)); // previewed, its crossfade over
+}
+
+// The panel's Context breakdown, in `view`, at the pick whose name starts with `pick` (the slider's aria-valuetext), or
+// at the last call for 'last'.
+async function breakdown(js, { view, pick }) {
+  await until(() => js(`Boolean(document.querySelector('#detail [data-ptab=breakdown]'))`));
+  await js(`document.querySelector('#detail [data-ptab=breakdown]').click()`);
+  await until(() => js(`Boolean(document.querySelector('#detail [data-cbscrub]')) && !document.querySelector('body > .detail')`));
+  await js(`document.querySelector('#detail [data-cbview=${view}]').click()`);
+  const found = await js(`(() => {
+    const step = (k) => document.querySelector('#detail [data-cbscrub]').dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    if (${JSON.stringify(pick)} === 'last') { step('End'); return true; }
+    step('Home');
+    for (let i = 0; i < 1000; i++) {
+      const s = document.querySelector('#detail [data-cbscrub]');
+      if (s.getAttribute('aria-valuetext').startsWith(${JSON.stringify(pick)})) return true;
+      if (s.getAttribute('aria-valuenow') === s.getAttribute('aria-valuemax')) return false;
+      step('ArrowRight');
+    }
+    return false;
+  })()`);
+  if (!found) throw new Error(`No pick named "${pick}" in the breakdown`);
+  await new Promise((r) => setTimeout(r, 400)); // the rows settle
 }
 
 // Resolves with fn's first truthy value, trying every 100ms for up to 10s.
