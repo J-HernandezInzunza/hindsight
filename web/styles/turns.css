@@ -83,8 +83,9 @@
 /* A fork in brief: the map's card without the session's line through it. */
 .fcard { position: relative; display: grid; gap: 2px; align-content: start; background: var(--bg); border: 1.5px solid var(--line); border-radius: 9px; padding: 7px 10px; font-size: 13px; line-height: 1.35; min-width: 0; }
 /* A fork's pill and card open the same thing: pointing at either lights both, as on the map (D114). */
-.fc:hover > .fcard, .fc:has(:focus-visible) > .fcard { border-color: var(--pick); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 20%, transparent); }
-.fc:hover > .forkpill, .fc:has(:focus-visible) > .forkpill { transform: translateY(-1px) scale(1.05); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 35%, transparent), 0 3px 8px rgb(0 0 0 / .18); }
+.fc:hover > .fcard { border-color: var(--hover); }
+.fc:has(:focus-visible) > .fcard { border-color: var(--pick); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 20%, transparent); }
+.fc:hover > .forkpill, .fc:has(:focus-visible) > .forkpill { transform: translateY(-1px) scale(1.05); box-shadow: 0 0 0 3px var(--hover), 0 3px 8px rgb(0 0 0 / .18); }
 @media (prefers-reduced-motion: reduce) { .fc:hover > .forkpill, .fc:has(:focus-visible) > .forkpill { transform: none; } }
 .fcard .fopen { all: unset; display: grid; gap: 2px; min-width: 0; cursor: pointer; }
 .fcard .fopen::after { content: ''; position: absolute; inset: 0; border-radius: 9px; } /* the whole card opens the fork */
@@ -111,9 +112,10 @@
 .turns > .mark.cont:last-child::before { bottom: auto; height: 25px; }
 .turn { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 4px 0; }
 .tn { position: relative; z-index: 1; height: 26px; border-radius: 13px; background: var(--bg); border: 2.5px solid var(--green); display: grid; place-items: center; font: 600 12px var(--sans); font-variant-numeric: tabular-nums; margin-top: 4px; }
-/* A turn's number is a button that shows the turn in the panel (D94): coral on hover, like the picked turn. */
+/* A turn's number is a button that shows the turn in the panel (D94): ink on hover, with its card; blue once picked. */
 button.tn { padding: 0; color: var(--ink); cursor: pointer; transition: border-color .12s ease, color .12s ease; }
-button.tn:hover, .turn.picked button.tn { border-color: var(--pick); color: var(--pick); }
+button.tn:hover, .zlist .turn:hover > button.tn { border-color: var(--hover); }
+.turn.picked button.tn, .turn.picked:hover > button.tn { border-color: var(--pick); color: var(--pick); }
 button.tn:focus-visible { outline: 2px solid var(--pick); outline-offset: 2px; }
 .tb { border-radius: 8px; padding: 6px 10px; }
 .tb p { margin: 2px 0 0; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -121,9 +123,11 @@ button.tn:focus-visible { outline: 2px solid var(--pick); outline-offset: 2px; }
 .tt .tctx { margin-left: auto; } /* a turn's context total, in the card's top right (D69) */
 /* It opens the turn's Context breakdown (D144), and Session start's pill opens its own. */
 button.tctx { font: 11.5px var(--sans); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; line-height: 18px; cursor: pointer; }
-button.tctx:hover { border-color: var(--pick); color: var(--pick); }
+button.tctx:hover { border-color: var(--hover); }
 .spill { font: 12px var(--sans); color: var(--ink); background: var(--node); border: 2px solid var(--green); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
-.spill:hover, .spill.on { border-color: var(--pick); }
+/* Session start's ▶ and pill open the same pick: they light together (rule 41), in ink; blue once it's picked. */
+.startrow:not(:has(.spill.on)):has(.spill:hover, button.tn:hover) .spill, .startrow:not(:has(.spill.on)):has(.spill:hover, button.tn:hover) button.tn { border-color: var(--hover); } /* picked, they stay blue */
+.spill.on, .startrow .spill.on:hover { border-color: var(--pick); }
 .spill b { font-weight: 600; }
 button.tctx:focus-visible, .spill:focus-visible { outline: 2px solid var(--pick); outline-offset: 2px; }
 .tokbar { height: 5px; border-radius: 3px; background: var(--green); opacity: .55; width: calc(var(--w) * 90px + 2px); }
@@ -132,7 +136,11 @@ button.tctx:focus-visible, .spill:focus-visible { outline: 2px solid var(--pick)
 .turn.endrow .tn, .turn.startrow .tn { background: var(--band); color: var(--lime); }
 .turn.endrow.ask .tn { background: var(--ask); border-color: var(--ask); color: light-dark(#fff, #1d0b07); font-size: 14px; font-weight: 800; }
 .turn.startrow .tn { font-size: 10px; }
-.turn.startrow .tb { padding-top: 9px; }
+/* Session start's row: the ▶ and the pill on one centre line, the pill at the cards' left edge (user review). */
+.turn.startrow { align-items: center; }
+.turn.startrow .tn { margin-top: 0; }
+.turn.startrow .tb { padding: 0; }
+.turn.startrow button.tn.on { border-color: var(--pick); color: var(--pick); }
 /* Speech bubbles (D51, D54): your prompt ("You", on the page colour, up to 10 lines) and Claude's reply
    (on the panel colour, 2 lines), each pointing up-left. Longer text is cut at exactly that many lines,
    with no dots of its own, and a coral "See more" button on its own line below (D55). A bubble with more
@@ -184,15 +192,12 @@ button.tctx:focus-visible, .spill:focus-visible { outline: 2px solid var(--pick)
 .ebub { --bub: var(--bg); --lines: 2; font-size: 13px; margin: 4px 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent); }
 .reply.none { --bub: var(--bg); box-shadow: none; outline: 1px dashed var(--line); outline-offset: 0; color: var(--mute); font-style: italic; }
 /* Each turn is a card (D56): your prompt, Claude's reply and what changed read as one unit. Hovering a
-   turn deepens its card (the turn the minimap marks); hovering a bubble draws its edge in the speaker's
-   colour. The tint is stronger in dark, where 7% barely shows. */
+   turn outlines its whole card in ink, with its number (user review 2026-12-21: hover never looks like the pick, and
+   a bubble is part of its card, so bubbles don't outline themselves). The tint is stronger in dark. */
 .turn:not(.startrow):not(.endrow) { padding: 5px 0; }
 .turn:not(.startrow):not(.endrow) > .tb { padding: 8px 12px 10px;
   background: light-dark(color-mix(in srgb, var(--green) 7%, transparent), color-mix(in srgb, var(--green) 11%, transparent)); transition: background-color .12s ease; }
-.zlist .turn:not(.startrow):not(.endrow):hover > .tb { background: light-dark(color-mix(in srgb, var(--green) 12%, transparent), color-mix(in srgb, var(--green) 16%, transparent)); }
-.zlist .you:hover { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink) 55%, transparent); }
-.zlist .reply:not(.none):not(.ask):hover { box-shadow: 0 0 0 1.5px var(--green); }
-.zlist .reply.ask:hover { box-shadow: 0 0 0 1.5px var(--ask); }
+.zlist .turn:not(.startrow):not(.endrow):not(.picked):hover > .tb { box-shadow: 0 0 0 1.5px var(--hover); }
 /* Marks line up on their box's first line (centre about 19px down), so wrapping never moves the dot. */
 .mark { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 0; align-items: start; }
 /* Markers in a row (two forks at one split) keep apart, like the turns around them. */
@@ -210,7 +215,7 @@ button.tctx:focus-visible, .spill:focus-visible { outline: 2px solid var(--pick)
 .fbtn { position: relative; text-align: left; font: 13px/1.35 var(--sans); color: var(--ink); background: var(--bg); border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; min-height: 40px; }
 /* From the box back to the dot's centre: 12px gap + 20px to the centre of the 40px column. */
 .fbtn::before, .fbox::before { content: ''; position: absolute; right: 100%; top: 16px; width: 32px; border-top: 3px solid var(--coral); }
-.fbtn:hover { border-color: var(--pick); }
+.fbtn:hover { border-color: var(--hover); }
 .fbtn .k { color: var(--coral); font-weight: 600; }
 .fbox { position: relative; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-start; font: 13px/1.35 var(--sans); background: var(--bg); border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 12px; }
 .fbox .k { color: var(--coral); font-weight: 600; }

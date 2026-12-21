@@ -35,8 +35,8 @@
 .who.is-file { color: var(--ink); }
 /* A disclosure chevron (D125), for anything that folds (the panel's sections, the rail's projects): drawn, not a
    text triangle, pointing right when folded and down when open, turning between. Put it on a summary's ::before. */
-.fold > summary::before, .rail summary::before, .cbsetup > summary::before, .cbrows summary .l::before { content: ''; flex: none; width: 8px; height: 8px; margin: 0 4px 2px 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; color: var(--mute); }
-.fold[open] > summary::before, .rail details[open] summary::before, .cbsetup[open] > summary::before, .cbrows details[open] > summary .l::before { transform: rotate(45deg); margin-bottom: 5px; }
+.fold > summary::before, .rail summary::before, .cbsetup > summary::before { content: ''; flex: none; width: 8px; height: 8px; margin: 0 4px 2px 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; color: var(--mute); }
+.fold[open] > summary::before, .rail details[open] summary::before, .cbsetup[open] > summary::before { transform: rotate(45deg); margin-bottom: 5px; }
 /* An action button (actionBtn, D107, D108): its arrow and key chip are icons, 18px slots centred on the label's line;
    the faster way, when it has one, a quiet second line inside the button. */
 .btn.act { display: inline-grid; justify-items: center; align-content: center; gap: 1px; }

@@ -16,7 +16,7 @@ main { padding-block: 16px; }
 #view { grid-row: 2; grid-column: 1; }
 .detail { grid-row: 3; grid-column: 1; }
 .rail, .detail { min-height: 0; overflow: auto; }
-.detail { scrollbar-gutter: stable both-edges; } /* opening a section never narrows the panel's charts; even on both sides */
+.detail { scrollbar-gutter: stable both-edges; scrollbar-width: thin; } /* opening a section never narrows the panel's charts; even on both sides; thin, so the reserved room is small (user review) */
 #view { display: flex; flex-direction: column; min-height: 0; }
 #view > .stage { flex: 1; min-height: 0; display: flex; }
 #view .lin, #view .zv { flex: 1; min-width: 0; }

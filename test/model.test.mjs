@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, sessionCard, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, OVERPAN, layout, MAP, forkDrop, familyStep, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, withForks, foldTurns, elapsed, shortSpan, THEMES, nextTheme, readTheme, onPath, callList, inContext, contextLayers, kindLabel, glanceBars, fmtTokens, groupTotals } from '../web/model.js';
+import { families, lanes, sessionCard, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, OVERPAN, layout, MAP, forkDrop, familyStep, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, withForks, foldTurns, elapsed, shortSpan, THEMES, nextTheme, readTheme, onPath, callList, inContext, contextLayers, kindLabel, glanceBars, fmtTokens, groupTotals, barWidth } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -1269,4 +1269,13 @@ test('glanceBars: Session start, then each turn\'s end, against the fullest; com
   // From before the records, Session start still has its column (one setup part).
   const old = glanceBars(x.session('cx-old'));
   assert.deepEqual(old.bars.map((b) => b.context), [4975, 5000]);
+});
+
+test('barWidth: a part above zero is never a blip (a 4% floor), the rest scales above it, the largest full', () => {
+  assert.equal(barWidth(0, 12000), 0);
+  assert.equal(barWidth(12000, 12000), 100);
+  assert.equal(barWidth(122, 12000), 4.98); // Hook output against Built-in tools: 4% + 96% × 1%
+  assert.equal(barWidth(6000, 12000), 52);
+  assert.ok(barWidth(1, 12000) >= 4);
+  assert.equal(barWidth(5, 0), 0);
 });

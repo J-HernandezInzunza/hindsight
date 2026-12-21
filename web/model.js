@@ -365,6 +365,11 @@ export function contextLayers(ctx, list) {
   return { kinds, stacks };
 }
 
+// A breakdown row's bar width in percent (user review, 2026-12-21): any part above zero gets a floor (BAR_MIN), so a
+// small one (hook output beside the tools) still reads as a bar, and the rest scales above it; the largest is full.
+const BAR_MIN = 4;
+export const barWidth = (n, big) => (n > 0 && big > 0 ? Math.round((BAR_MIN + ((100 - BAR_MIN) * n) / big) * 100) / 100 : 0);
+
 // A token count as text, on shownTokens' rounding so what's shown always reconciles (3.9k, 4.6k, 12k, 1.3M);
 // kTokens in app.js. Formatting the raw count instead rounds halves its own way (4,550 read "4.5k" against 4,600).
 export function fmtTokens(n) {

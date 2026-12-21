@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, MAP, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, onPath, turnList, withForks, foldTurns, fileCounts, isOutside, foldMiddle, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, elapsed, nextTheme, readTheme, shortSpan, queryTerms, splitMatches, groupHits, sessionMatches, matchCount, callList, inContext, contextLayers, kindLabel, glanceBars, fmtTokens, groupTotals } from './model.js';
+import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, MAP, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, onPath, turnList, withForks, foldTurns, fileCounts, isOutside, foldMiddle, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, elapsed, nextTheme, readTheme, shortSpan, queryTerms, splitMatches, groupHits, sessionMatches, matchCount, callList, inContext, contextLayers, kindLabel, glanceBars, fmtTokens, groupTotals, barWidth } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -70,6 +70,7 @@ const state = {
   tabFor: null, // the session the tab was chosen in: another session opens on its overview
   ctx: new Map(), // session id -> its context payload (D143), or the pending fetch
   cbW: 0, // the breakdown slot's width in px at the last render, for Over time's padding
+  cbOpen: new Set(), // the breakdown's parts whose items are open, by kind and label, kept as the pick moves
   ancOpen: false,
   openProjects: new Set(),
   q: '', // rail search
@@ -157,7 +158,13 @@ function ctxOf(id) {
   const c = state.ctx.get(id);
   if (c && !(c instanceof Promise)) return c;
   if (!c) {
-    state.ctx.set(id, getJSON(`/api/context/${encodeURIComponent(id)}`).then((x) => { state.ctx.set(id, x); renderDetail(); }, () => { state.ctx.delete(id); }));
+    state.ctx.set(id, getJSON(`/api/context/${encodeURIComponent(id)}`).then((x) => {
+      // The render replaces what had focus in the panel (the tab a way in landed on): it goes back to the selected tab.
+      const inPanel = Boolean(document.activeElement?.closest?.('#detail'));
+      state.ctx.set(id, x);
+      renderDetail();
+      if (inPanel) document.querySelector('#detail [role="tab"][aria-selected="true"]')?.focus();
+    }, () => { state.ctx.delete(id); }));
   }
   return null;
 }
@@ -609,7 +616,8 @@ function zoomView(fam) {
   const startRow = (ts) => {
     const id = (chain[0] ?? s).id, st = state.details.get(id)?.start;
     const pill = st ? `<button class="spill${state.turn?.turn === 0 && state.turn.id === id ? ' on' : ''}" data-cstart="${esc(id)}" title="What Claude loaded before your first prompt">Session start · <b>${kTokens(st.total)}</b> loaded</button>` : 'Session start';
-    return `<div class="turn startrow" data-s="${esc(id)}" data-edge="start"><span class="tn" aria-hidden="true">▶</span><div class="tb"><div class="tt">${pill}${ts ? `<span>${esc(fmtT(ts))}</span>` : ''}</div></div></div>`;
+    const tn = st ? `<button class="tn" data-cstart="${esc(id)}" aria-label="Show Session start in the panel" title="Show Session start in the panel">▶</button>` : '<span class="tn" aria-hidden="true">▶</span>';
+    return `<div class="turn startrow" data-s="${esc(id)}" data-edge="start">${tn}<div class="tb"><div class="tt">${pill}${ts ? `<span>${esc(fmtT(ts))}</span>` : ''}</div></div></div>`;
   };
   if (!s.parent && !inh.length) rows.push(startRow(turns[0]?.ts));
   if (inh.length) {
@@ -793,7 +801,11 @@ function ringPick() {
   for (const row of document.querySelectorAll('.zlist .turn[data-turn]')) {
     row.classList.toggle('picked', Boolean(t) && row.dataset.s === t.id && Number(row.dataset.turn) === t.turn);
   }
-  for (const b of document.querySelectorAll('.zlist [data-cstart]')) b.classList.toggle('on', t?.turn === 0 && b.dataset.cstart === t.id);
+  for (const b of document.querySelectorAll('.zlist [data-cstart]')) {
+    const on = t?.turn === 0 && b.dataset.cstart === t.id;
+    b.classList.toggle('on', on);
+    if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+  }
 }
 
 // The panel's Zoom button, with the faster way under it (D46).
@@ -1001,7 +1013,7 @@ function turnPanel(s, d, t) {
   const rough = roughPatches(turnList(d, t.turn, t.turn)).filter((x) => x.kind !== 'rewound');
   const rp = rough.length ? `<h3>Rough patches</h3><ol class="rplist">${t.failed.map((f) => `<li><span class="n">Call ${f.at}</span><span><span class="x">${{ error: 'Failed', declined: 'You declined it', blocked: 'Blocked' }[f.why]}</span>: <code>${esc(f.command ?? f.tool)}</code></span></li>`).join('')}${t.stopped ? `<li class="whole">You <span class="x">stopped Claude</span> in this turn${t.stopped > 1 ? `, ${t.stopped}×` : ''}</li>` : ''}</ol>` : '';
   const tr = toolRows(t);
-  const tools = tr.length ? fold('ttools', `Tool calls (${t.toolCalls})`, tr.map((r) => `${r.tool} ${r.n}`).join(' · '), `<ul class="tcalls">${tr.map((r) => {
+  const tools = tr.length ? fold('ttools', `<span title="Each bar: that tool's share of the turn's ${plural(t.toolCalls, 'tool call')}; a full bar would be all of them. Red: calls that failed, were declined or were blocked">Tool calls (${t.toolCalls})</span>`, tr.map((r) => `${r.tool} ${r.n}`).join(' · '), `<ul class="tcalls">${tr.map((r) => {
     // The bar has the row to itself (user review): its length is the tool's share of the turn's calls, the
     // part that went wrong first; the numbers are in the tooltip, and read out.
     const bad = r.error + r.declined + r.blocked;
@@ -1069,14 +1081,14 @@ const tabRow = (only = false) => `<div class="ptabs"><span role="tablist" aria-l
 // The breakdown's views (D144): one entry each, so a new view only adds an entry; each draws in the same slot. The
 // choice is a preference, kept across sessions and reloads.
 const CB_VIEWS = [['calls', 'Every call'], ['time', 'Over time']];
-const PREFS = { view: 'hindsight.cbView', setup: 'hindsight.cbSetupOpen' };
+const PREFS = { view: 'hindsight.cbView' };
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(PREFS[k]); localStorage.setItem(PREFS[k], v); } catch { /* private mode */ } return null; };
 const cbView = () => (CB_VIEWS.some(([v]) => v === pref('view')) ? pref('view') : CB_VIEWS[0][0]);
 
 // Where a pick is, for the headline and the slider.
 function cbWhere(list, i) {
   const c = list[i];
-  if (c.start) return 'Session start, before your first prompt';
+  if (c.start) return 'Before your first prompt'; // the panel's opening already says Session start; one line at 1280
   return `${c.call === c.of ? 'End of turn' : 'Turn'} ${c.turn} · call ${c.call} of ${c.of}`;
 }
 const cbTotal = (list, i) => `<b>${kTokens(list[i].total)}</b> <span>in context</span><div class="kicker">${esc(cbWhere(list, i))}</div>`;
@@ -1089,16 +1101,17 @@ const convColour = (ctx, list, kind) => { const ks = cbLayers(ctx, list).kinds; 
 
 const VIZ_W = 300;
 const VIZ_H = 96; // the slot's height (D144), so switching views moves nothing; in panel.css too
-// Every call: a bar per call, Session start an outlined first column, against the session's fullest; a hairline
-// where each turn starts, an ink line after a compaction. Each column picks its call.
+// Every call: a bar per call, Session start a lighter first column, against the session's fullest; an ink line
+// after a compaction. Each column picks its call.
 function cbCalls(list, i) {
   const n = list.length, w = VIZ_W / n, gap = n > 60 ? 0.5 : n > 20 ? 1 : 1.5, peak = Math.max(...list.map((c) => c.total));
   const cols = list.map((c, j) => {
     const h = (c.total / peak) * VIZ_H;
-    const cls = c.start ? 'st' : c.total === peak ? 'peak' : 'b';
+    const cls = c.start ? 'st' : 'b'; // the fullest isn't set apart here: its height and the headline show it (user review)
     return `<g><title>${esc(cbWhere(list, j))}: ${kTokens(c.total)} in context</title><rect class="slice" data-cbcall="${j}" x="${(j * w).toFixed(2)}" y="0" width="${w.toFixed(2)}" height="${VIZ_H}"/><rect class="${cls}${j === i ? ' hot' : ''}" x="${(j * w + gap / 2).toFixed(2)}" y="${(VIZ_H - h).toFixed(2)}" width="${Math.max(0.6, w - gap).toFixed(2)}" height="${h.toFixed(2)}" rx="1"/></g>`;
   }).join('');
-  const seps = list.map((c, j) => (j > 1 && c.call === 1 ? `<line class="${c.after === 'compaction' ? 'cp' : 'tb'}" x1="${(j * w).toFixed(2)}" x2="${(j * w).toFixed(2)}" y1="0" y2="${VIZ_H}"/>` : '')).join('');
+  // Calls flow on without a break between turns (user review, 2026-12-21); only a compaction draws its ink line.
+  const seps = list.map((c, j) => (c.after === 'compaction' ? `<line class="cp" x1="${(j * w).toFixed(2)}" x2="${(j * w).toFixed(2)}" y1="0" y2="${VIZ_H}"/>` : '')).join('');
   return `<svg class="cstrip cbstrip" viewBox="0 0 ${VIZ_W} ${VIZ_H}" preserveAspectRatio="none" role="img" aria-label="A bar per call, against the session's fullest, ${kTokens(peak)}">${cols}${seps}</svg>`;
 }
 // Over time: the session's context as layers (setup, then the conversation by kind), a line at the pick.
@@ -1118,30 +1131,49 @@ const cbDraw = (ctx, list, i) => (cbView() === 'time' ? cbTime(ctx, list, i) : c
 // The slider's inset for the view: half a column less half the thumb (Every call's bars), or none (Over time's points).
 const cbInset = (n) => `--inset:${cbView() === 'time' ? '0px' : `calc(100% / ${n} / 2 - 8px)`}`;
 
-// The rows under the views, the same in either (D144): setup (open at Session start; after it one folded line, as you
-// last left it), the conversation so far, and what's new since the call before (highlighted above too). Each row a
+// The rows under the views, the same in either (D144): setup (open at Session start; at every other pick one folded
+// line, folded again whenever the pick moves, user review 2026-12-21), the conversation so far, and what's new since the call before (highlighted above too). Each row a
 // swatch in its view colour, a bar against the largest row (no track: the window isn't known, D145), its share in the
 // tooltip. The groups' totals add up to the headline as shown (rule 27).
+// The breakdown's rows, one component wherever they show (rule 42): the breakdown's groups and the overview's Started
+// with. Every row has one layout, so the swatches line up (rule 46). A part with items is itself the toggle (rule 49):
+// a quiet count chip before its size; its items list under its bar, on its ground (rule 52), open as you left them.
+// big: what a full bar is; total: what the share in a bar's tooltip is of; isNew: kinds to highlight.
+function partRows(parts, colourOf, { big, total, isNew = new Set() }) {
+  const bar = (n) => `<span class="barw" title="${Math.round((100 * n) / Math.max(1, total))}% of the ${kTokens(total)} in context here"><i style="width:${barWidth(n, big)}%"></i></span>`;
+  const lbl = (text, colour) => `<span class="l">${colour ? `<i class="sw" style="background:${colour}" aria-hidden="true"></i>` : ''}<span title="${esc(text)}">${esc(text)}</span></span>`;
+  const cells = (p, colour, chip = '') => `${lbl(p.label + (p.count ? ` (${p.count})` : ''), colour)}${chip}<span class="n">${p.shownAs ?? kTokens(p.tokens)}</span>${bar(p.tokens)}`;
+  const row = (p, j) => {
+    const colour = colourOf(p, j);
+    const hl = isNew.has(p.kind) ? ' class="hl"' : '';
+    if (!p.items?.length) return `<li${hl}>${cells(p, colour)}</li>`;
+    const key = `${p.kind}\n${p.label}`, open = state.cbOpen.has(key), n = p.items.length;
+    const noun = { tools: 'tool', instructions: 'file', hooks: 'hook' }[p.kind] ?? 'part';
+    const chip = `<span class="cbcount" aria-hidden="true">${n}<i class="cbarrow"></i></span>`;
+    return `<li class="cbpart${hl ? ' hl' : ''}" style="--part:${colour}"><button class="cbtog" data-cbitems="${esc(key)}" aria-expanded="${open}" aria-label="${esc(p.label)}, ${kTokens(p.tokens)}: ${open ? 'hide' : 'show'} its ${n} ${noun}${n === 1 ? '' : 's'}">${cells(p, colour, chip)}</button>
+      <ul class="cbitemlist"${open ? '' : ' hidden'}>${p.items.map((it) => `<li>${lbl(it.label)}<span class="n">${kTokens(it.tokens)}</span>${bar(it.tokens)}</li>`).join('')}</ul></li>`;
+  };
+  return `<ul class="cbrows">${parts.map(row).join('')}</ul>`;
+}
+
 function cbRows(ctx, list, i) {
   const at = inContext(ctx, list, i), total = list[i].total, c = list[i];
   const shown = groupTotals(at.setup.total, at.conv.total, total);
   const isNew = new Set(c.after ? [] : at.added.map((r) => r.kind));
-  const bar = (n) => `<span class="barw" title="${Math.round((100 * n) / Math.max(1, total))}% of the ${kTokens(total)} in context here"><i style="width:${((100 * n) / Math.max(1, at.big)).toFixed(1)}%"></i></span>`;
-  const lbl = (text, colour) => `<span class="l">${colour ? `<i class="sw" style="background:${colour}" aria-hidden="true"></i>` : ''}<span title="${esc(text)}">${esc(text)}</span></span>`;
-  const row = (p, colour) => (p.items
-    ? `<li><details><summary>${lbl(p.label + (p.count ? ` (${p.count})` : ''), colour)}${bar(p.tokens)}<span class="n">${kTokens(p.tokens)}</span></summary><ul>${p.items.map((it) => `<li>${lbl(it.label)}${bar(it.tokens)}<span class="n">${kTokens(it.tokens)}</span></li>`).join('')}</ul></details></li>`
-    : `<li${isNew.has(p.kind) ? ' class="hl"' : ''}>${lbl(p.label + (p.count ? ` (${p.count})` : ''), colour)}${bar(p.tokens)}<span class="n">${kTokens(p.tokens)}</span></li>`);
-  const setupRows = `<ul class="cbrows">${at.setup.parts.map((p, j) => row(p, shade('green', j, at.setup.parts.length))).join('')}</ul>`;
+  const opts = { big: at.big, total, isNew };
+  // A group of one row: the row is the group, so it reads the group's shown figure (never 1.8k under a 1.7k group).
+  const one = (rows, shownText) => (rows.length === 1 ? [{ ...rows[0], shownAs: shownText }] : rows);
+  const setupRows = partRows(one(at.setup.parts, shown.setup), (p, j) => shade('green', j, at.setup.parts.length), opts);
   const itemised = ctx.start.setup.itemised ? '' : '<div class="kicker">Not itemised: the session is from before Claude Code recorded what it sent.</div>';
   const setupHead = `<span>Setup, sent with every call</span><span class="kicker">${shown.setup}</span>`;
   // Folded, the line still says when this call added to it (tools loaded), as the rows' highlight would.
   const grew = !c.after && c.added.setup ? `<span class="cbnew">+${kTokens(c.added.setup)} new</span>` : '';
   const setup = c.start ? `<div class="cbgrp">${setupHead}</div>${itemised}${setupRows}`
-    : `<details class="cbsetup" data-cbsetup${pref('setup') === '1' ? ' open' : ''}><summary${grew ? ' class="hl"' : ''}>${setupHead.replace('</span><span class="kicker">', `</span>${grew}<span class="kicker">`)}</summary>${itemised}${setupRows}</details>`;
-  const conv = at.conv.rows.length ? `<div class="cbgrp"><span>Conversation so far</span><span class="kicker">${shown.conv}</span></div><ul class="cbrows">${at.conv.rows.map((r) => row(r, convColour(ctx, list, r.kind))).join('')}</ul>` : '';
+    : `<details class="cbsetup" data-cbsetup><summary${grew ? ' class="hl"' : ''}>${setupHead}${grew}</summary>${itemised}${setupRows}</details>`;
+  const conv = at.conv.rows.length ? `<div class="cbgrp"><span>Conversation so far</span><span class="kicker">${shown.conv}</span></div>${partRows(one(at.conv.rows, shown.conv), (r) => convColour(ctx, list, r.kind), opts)}` : '';
   const restarted = c.after ? `<div class="kicker">${c.after === 'compaction' ? 'A compaction came before this call: the conversation is counted again from here.' : 'Claude Code cleared part of the conversation before this call: it is counted again from here.'}</div>` : '';
   const added = c.start ? '' : `<h3>New since the call before</h3>${restarted}${c.after ? '' : `<ul class="cbadded">${at.added.map((r) => `<li><span>${esc(r.label)}</span><span class="n">+${kTokens(r.tokens)}</span></li>`).join('') || '<li><span class="kicker">Nothing new</span></li>'}</ul>`}`;
-  return `<div class="clbl"><span>Each row's bar against the largest, ${kTokens(at.big)}</span><span>hover a row for its share</span></div>${setup}${conv}${added}`;
+  return `${setup}${conv}${added}`; // what the bars measure is in the ⓘ and each bar's tooltip (user review: no caption line)
 }
 
 // The Context breakdown (D144): one component, the total in context as its headline, the view icons, the slot, the
@@ -1176,6 +1208,7 @@ function explainContext() {
     <dl><dt>Setup, sent with every call</dt><dd>What Claude Code loads before your first prompt: the system prompt, tool definitions, CLAUDE.md files, skills, agents, MCP servers and hook output. Every call sends it; tools loaded later join it. This is where trimming plugins, skills or instructions helps.</dd>
     <dt>Conversation so far</dt><dd>Everything the session has added since: your prompts, Claude's replies and tool calls, every tool result, and the reminders Claude Code adds. It grows until a compaction summarises it, or Claude Code clears part of it.</dd>
     <dt>New since the call before</dt><dd>The part of this call the call before didn't have, usually Claude's last tool call and its result. It's highlighted in the rows above.</dd>
+    <dt>The bars</dt><dd>Each row's bar is against the largest row, which is full; any part above zero shows at least a sliver. Hover a bar for its share of everything in context at that call. A part with a count chip opens to list what's in it.</dd>
     <dt><span class="ic">${CB_ICONS.calls}</span> Every call · <span class="ic">${CB_ICONS.time}</span> Over time</dt><dd>Two ways to pick a call: a bar per call, or the session's context as layers. Both top out at the session's fullest call; the slider moves through the calls.</dd>
     <dt>How exact is it?</dt><dd>The total at each call is exact (from the usage Claude Code records). The parts are estimated from the length of their text and scaled to add up to it. The context window's size isn't recorded, so nothing here is a share of it.</dd></dl>`;
   dlg.showModal();
@@ -1300,10 +1333,10 @@ function filesSection(turns, cap, count) {
   return fold('files', `Files changed${count != null ? ` (${count})` : ''}`, [made && `${made} new`, fl.length - made && `${fl.length - made} edited`, out && `${out} outside this folder`].filter(Boolean).join(' · '), fileRows(turns, cap));
 }
 
-// Context at a glance (D61, D64, D144): how full the context was, as a strip of bars from zero: Session start as an
-// outlined first column, then each turn's end; the fullest darker, compactions as ink lines. Under it the fullest
-// and the end, which hovering a bar swaps for that bar's size and its change; then what the session started with:
-// a thin bar of its setup parts and the top three, a way into Session start. Open or folded, as last left.
+// Context at a glance (D61, D64, D144): how full the context was, as a strip of bars from zero: Session start as a
+// lighter first column, then each turn's end; the fullest darker, compactions as ink lines. Under it the fullest
+// and the end, which hovering a bar swaps for that bar's size and its change; then what the session started with, a
+// line with a way into the breakdown (startedWith). Open or folded, as last left.
 const strips = new Map(); // session id -> its strip, for the hover readout
 function contextSection(s, d) {
   const st = glanceBars(d);
@@ -1320,19 +1353,11 @@ function contextSection(s, d) {
   return fold('context', 'Context at a glance', `peak ${kTokens(st.peak)} · ends at ${kTokens(st.end)}${cps}`, `<svg class="cstrip" data-sid="${esc(d.id)}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Context at Session start, then at each turn's end: peaked at ${kTokens(st.peak)}, ended at ${kTokens(st.end)}${cps}">${bars}${lines}</svg>
     <div class="clbl">${stripSummary(st)}</div>${startedWith(s, d)}`);
 }
-// "Started with": the start's parts as one thin bar (setup greens, a fork's copied conversation in ink) and the top
-// three; it opens Session start (D144).
+// "Started with" (user review, 2026-12-21): one line, what the session's first call held before your first prompt, and a
+// way to see what's in it: this panel's Context breakdown tab at the start, staying where you are (the detail lives in
+// the breakdown, not twice).
 function startedWith(s, d) {
-  const st = d.start;
-  const parts = [...st.setup.parts, ...(st.copied ? [{ kind: 'copied', label: kindLabel('copied'), tokens: st.copied }] : [])].filter((p) => p.tokens > 0);
-  const n = st.setup.parts.length;
-  const segs = parts.map((p, i) => `<i style="width:${((100 * p.tokens) / Math.max(1, st.total)).toFixed(2)}%;background:${p.kind === 'copied' ? shade('ink', 0, 2) : shade('green', i, n)}" title="${esc(p.label)}: ${kTokens(p.tokens)}"></i>`).join('');
-  const top = parts.filter((p) => p.kind !== 'other').sort((a, b) => b.tokens - a.tokens).slice(0, 3);
-  const more = parts.length - top.length;
-  return `<div class="glance" data-cstart="${esc(s.id)}" role="button" tabindex="0" title="Estimated from what was sent; adds up to the exact total">
-    <div class="t"><span>Started with <b>${kTokens(st.total)}</b></span><span class="go">What's in it ›</span></div>
-    <div class="stack" aria-hidden="true">${segs}</div>
-    <div class="t"><span>${top.map((p) => `${esc(p.label)} ${kTokens(p.tokens)}`).join(' · ')}${more > 0 ? ` · +${more} more` : ''}</span></div></div>`;
+  return `<div class="swith cbgrp"><span>Started with <b>${kTokens(d.start.total)}</b></span><button class="link go" data-cstart="${esc(s.id)}">See what's in it ›</button></div>`;
 }
 const stripSummary = (st) => `<span><i class="sw" aria-hidden="true"></i>Fullest <b>${kTokens(st.peak)}</b>${st.compactions.length ? ` · compacted ${st.compactions.length}×` : ''}</span><span>At the end <b>${kTokens(st.end)}</b></span>`;
 const signed = (n) => (n === 0 ? '±0' : `<span class="${n > 0 ? 'up' : 'down'}">${n > 0 ? '+' : '−'}${kTokens(Math.abs(n))}</span>`);
@@ -1344,20 +1369,20 @@ document.addEventListener('mouseover', (e) => {
   if (!svg) return;
   const st = strips.get(svg.dataset.sid);
   const rect = e.target.closest('rect.slice');
-  svg.querySelectorAll('rect.hot, rect.slice.on').forEach((r) => r.classList.remove('hot', 'on'));
+  svg.querySelectorAll('rect.hov, rect.slice.on').forEach((r) => r.classList.remove('hov', 'on'));
   const lbl = svg.nextElementSibling;
   if (!st || !rect) { if (st) lbl.innerHTML = stripSummary(st); return; }
   const i = Number(rect.dataset.i);
   rect.classList.add('on');
-  svg.querySelector(`[data-bar="${i}"]`)?.classList.add('hot');
+  svg.querySelector(`[data-bar="${i}"]`)?.classList.add('hov'); // ink: hover is never the pick's blue
   const b = st.bars[i];
   const what = b.start ? 'Session start' : `End of turn ${b.turn}`;
   const change = b.start ? 'before your first prompt' : `${signed(shownChange(b.prev, b.context))} from ${i === 1 ? 'the start' : 'the turn before'}`;
   lbl.innerHTML = `<span><b>${what}</b> · ${kTokens(b.context)} in context · ${change}</span>`;
 });
-// Clicking a bar opens its turn's Context breakdown at the turn's end, the first column Session start (D65, D144):
-// in that session's turn view, the turn is picked and the list scrolls it near the top; elsewhere, the session opens
-// zoomed in at that turn.
+// Clicking a bar opens the Context breakdown at its turn's end, the first column at the start (D65, D144): in that
+// session's turn view, the turn is picked and the list scrolls it near the top; on the map, the panel's breakdown tab
+// moves there and the map stays (user review, 2026-12-21).
 document.addEventListener('click', (e) => {
   const bar = e.target.closest?.('.cstrip[data-sid] rect[data-t]');
   if (!bar) return;
@@ -1371,10 +1396,20 @@ document.addEventListener('click', (e) => {
 function openBreakdown(id, turn, call) {
   // Focus was on what was clicked, which the panel's render replaces: it goes to the panel's tab instead.
   const keep = Boolean(document.activeElement?.closest?.('#detail'));
+  // Session start is a pick only where the turn view has its row (a root, D144); a fork's or continuation's start opens
+  // its own panel's Context breakdown tab at the start, so its Overview tab stays (user review, 2026-12-21).
+  if (turn === 0 && !hasStartRow(id)) {
+    panelFade(() => { state.turn = null; state.tab = 'breakdown'; state.call = 0; state.tabFor = state.sel?.id ?? id; renderDetail(); });
+    return;
+  }
   const go = () => { state.tab = 'breakdown'; state.call = call; state.tabFor = state.sel?.id ?? id; };
   const land = () => { if (keep) document.querySelector('#detail [role="tab"][aria-selected="true"]')?.focus(); };
   if (state.zoom?.id !== id || state.zoom.cmp) {
-    zoomTo(id, turn, { pick: true }).then(() => { go(); renderDetail(); land(); if (turn) flashTurn(turn); });
+    // On the map it stays on the map (user review, 2026-12-21): the panel's breakdown tab at that point, no pick; only
+    // double-click and the zoom button zoom in.
+    const d = state.details.get(id), t = d?.turns.find((x) => x.turn === turn);
+    const at = turn === 0 ? 0 : call ?? (d && t ? callIndex(d, turn, t.contextByCall.length - 1) : null);
+    panelFade(() => { state.tab = 'breakdown'; state.call = at; state.tabFor = state.sel?.id ?? id; renderDetail(); land(); });
     return;
   }
   panelFade(() => { state.turn = { id, turn }; go(); renderDetail(); land(); });
@@ -1431,7 +1466,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('mouseout', (e) => {
   const svg = e.target.closest?.('.cstrip[data-sid]');
   if (!svg || svg.contains(e.relatedTarget)) return;
-  svg.querySelectorAll('rect.hot, rect.slice.on').forEach((r) => r.classList.remove('hot', 'on'));
+  svg.querySelectorAll('rect.hov, rect.slice.on').forEach((r) => r.classList.remove('hov', 'on'));
   const st = strips.get(svg.dataset.sid);
   if (st) svg.nextElementSibling.innerHTML = stripSummary(st);
 });
@@ -3001,6 +3036,10 @@ window.addEventListener('popstate', async (e) => {
   if (Boolean(snap.zoom) !== Boolean(state.zoom)) learnHint(); // Back/Forward between the map and the turns
   state.sel = { id: snap.id, at: snap.at ?? 'whole' };
   state.zoom = snap.zoom && state.byId.has(snap.zoom.id) ? { ...snap.zoom } : null;
+  // The panel goes back with the view (user review, 2026-12-21): no pick, the Overview tab.
+  state.turn = null;
+  state.tab = 'overview';
+  state.call = null;
   state.ancOpen = Boolean(snap.anc);
   // An entry a result was opened from comes back as the results (D78).
   state.results = Boolean(snap.results && state.found);
@@ -3087,6 +3126,9 @@ setInterval(poll, POLL_MS);
 
 // ---------- the Context breakdown's controls (D144) ----------
 
+// Whether the turn view has a Session start row for a session (a root), so Session start can be its own pick.
+const hasStartRow = (id) => !state.byId.get(id)?.parent;
+
 // Picks call i of session id's breakdown. Zoomed in, the pick follows (a call picks its turn; index 0 is Session
 // start); on the map, only the breakdown moves. live (the slider): redrawn in place, never the slider itself, unless
 // the panel's opening changes kind (session, turn, Session start).
@@ -3098,8 +3140,8 @@ function cbPick(id, i, live = false) {
   state.tab = 'breakdown';
   state.call = i;
   const zoomed = Boolean(state.zoom && !state.zoom.cmp);
-  const next = zoomed ? { id, turn: c.start ? 0 : c.turn } : state.turn;
-  const flips = zoomed && (state.turn?.id !== id || (state.turn?.turn === 0) !== (next.turn === 0));
+  const next = !zoomed ? state.turn : c.start && !hasStartRow(id) ? null : { id, turn: c.start ? 0 : c.turn };
+  const flips = zoomed && (state.turn?.id !== next?.id || (state.turn?.turn === 0) !== (next?.turn === 0));
   state.turn = next;
   if (!live || flips) {
     const redraw = () => { renderDetail(); if (live) document.querySelector('#detail [data-cbscrub]')?.focus(); };
@@ -3110,7 +3152,7 @@ function cbPick(id, i, live = false) {
   $('cbviz').innerHTML = cbDraw(ctx, list, i);
   $('cbrest').innerHTML = cbRows(ctx, list, i);
   document.querySelector('#detail [data-cbscrub]')?.setAttribute('aria-valuetext', cbWhere(list, i));
-  if (zoomed && !c.start) {
+  if (zoomed && next && !c.start) {
     const d = state.details.get(id);
     const t = d?.turns.find((x) => x.turn === c.turn);
     const head = document.querySelector('#detail .dhead');
@@ -3151,18 +3193,26 @@ document.addEventListener('click', (e) => {
   }
   if ((m = el('#detail [data-cbcall]'))) { cbPick(m.closest('[data-cb]').dataset.cb, Number(m.dataset.cbcall)); return; }
   if ((m = el('#detail [data-tcall]'))) { openBreakdown(state.turn.id, state.turn.turn, Number(m.dataset.tcall)); return; }
-  if ((m = el('#detail [data-cbsetup] > summary'))) { const det = m.parentElement; setTimeout(() => pref('setup', det.open ? '1' : '0')); return; }
+  if ((m = el('#detail [data-cbitems]'))) {
+    // In place: the row's list shows or hides, nothing else is drawn again.
+    const key = m.dataset.cbitems, open = !state.cbOpen.has(key);
+    if (open) state.cbOpen.add(key); else state.cbOpen.delete(key);
+    m.setAttribute('aria-expanded', String(open));
+    m.setAttribute('aria-label', m.getAttribute('aria-label').replace(open ? ': show' : ': hide', open ? ': hide' : ': show'));
+    m.nextElementSibling.hidden = !open;
+    return;
+  }
   if ((m = el('[data-cstart]'))) { openBreakdown(m.dataset.cstart, 0, 0); return; }
   if ((m = el('.zlist [data-tctx]'))) {
     const row = m.closest('.turn[data-turn]');
     openBreakdown(row.dataset.s, Number(row.dataset.turn), null);
   }
 });
-// "Started with" and the glance strip's columns act as buttons: Enter and Space open them too. Arrow keys move along
+// The glance strip's columns act as buttons: Enter and Space open them too. Arrow keys move along
 // the columns, and between the panel's tabs (one tab stop each, roving).
 document.addEventListener('keydown', (e) => {
   const t = e.target;
-  if ((e.key === 'Enter' || e.key === ' ') && t.matches?.('.glance[data-cstart], .cstrip[data-sid] rect.slice')) {
+  if ((e.key === 'Enter' || e.key === ' ') && t.matches?.('.cstrip[data-sid] rect.slice')) {
     e.preventDefault();
     t.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     return;
@@ -3181,3 +3231,15 @@ document.addEventListener('keydown', (e) => {
 });
 // Esc with the dialog open only closes the dialog, never zooms out under it.
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('cinfo').open) e.stopImmediatePropagation(); }, true);
+
+// The panel's edge fades (panel.css): on at an edge while there's more past it, so a panel cut off by the window reads
+// as scrollable. Checked on scroll, on resize, and whenever its content changes (a render, a fold, a pick).
+function edgeFades() {
+  const el = $('detail');
+  const more = el.scrollHeight > el.clientHeight + 1;
+  el.classList.toggle('fade-top', more && el.scrollTop > 1);
+  el.classList.toggle('fade-bottom', more && el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+}
+$('detail').addEventListener('scroll', edgeFades, { passive: true });
+new ResizeObserver(edgeFades).observe($('detail'));
+new MutationObserver(edgeFades).observe($('detail'), { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
