@@ -422,7 +422,7 @@ const CASES = {
     fork(root, 'fb-a', { at: split }).prompt('Set up a monorepo instead').reply({ text: 'Set up.', tokens: 10 });
   },
 
-  // A long session (D99): its card packs turns closer; two forks leave a turn apart, one later on.
+  // A long session: its card packs turns closer; two forks leave a turn apart, one later on.
   'long-session'(fx) {
     const root = fx.session('ls-main');
     const steps = ['Index the product catalogue', 'Add typo tolerance', 'Rank by sales', 'Add facets by brand and size', 'Wire up the search box',
@@ -655,7 +655,7 @@ const CASES = {
       .interrupt();
   },
 
-  // Rough patches (D95): a failing test run, a call you declined, calls a hook and auto mode blocked, an
+  // Rough patches: a failing test run, a call you declined, calls a hook and auto mode blocked, an
   // MCP error, a deploy you interrupted; files read, one twice and one outside the folder.
   'rough-patches'(fx) {
     fx.session('rp-main')
@@ -742,11 +742,11 @@ const CASES = {
     continuation(src4, 'ct-gone', { onDisk: false });
   },
 
-  // What's in context (D143): setup records before the first call, calls of several kinds, a tool loaded
+  // What's in context: setup records before the first call, calls of several kinds, a tool loaded
   // mid-session (the shape grows), a drop with no compaction, a subagent call, a rewound call, a compaction;
   // a fork of it, and a session from before the records (itemised: false). Sizes are chosen so most parts
   // come to round numbers of tokens (4 characters each).
-  // The context breakdown's shapes (D168 to D170): sessions sized around the layout's limits, so its contract is
+  // The context breakdown's shapes: sessions sized around the layout's limits, so its contract is
   // checked where it bends. Calls per turn as given; each call reads a file and says a little, so the layers have
   // content; context grows a little per call.
   'breakdown-shapes'(fx) {

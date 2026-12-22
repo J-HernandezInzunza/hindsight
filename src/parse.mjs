@@ -6,7 +6,7 @@
 // path, turns, events, rewinds, compactions and the fork point. Turn numbers here are local: counted
 // over the prompts in this file.
 //
-// Sizes for what's in context (D143) are text lengths in characters, by kind; index.mjs scales them to
+// Sizes for what's in context are text lengths in characters, by kind; index.mjs scales them to
 // the exact token totals. Nothing here keeps the text itself.
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -37,12 +37,12 @@ const KNOWN_ATTACHMENTS = new Set([
   'remote_session_change', 'output_style', 'output_style_instructions', 'fork_briefing',
   'unknown_command_fallback', 'todo',
 ]);
-// Attachments that add setup when they arrive after the first call (D143's `setup` kind).
+// Attachments that add setup when they arrive after the first call (`setup` kind).
 const LATE_SETUP = new Set(['instructions', 'nested_memory', 'skill_listing', 'agent_listing_delta', 'mcp_instructions_delta', 'deferred_tools_delta']);
 
 const strs = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 // The text an attachment adds, in characters. Types that carry only flags add 0 here: their rendered text
-// is only in the first call's blobs (D143's Other).
+// is only in the first call's blobs (Other).
 function attachmentChars(a) {
   if (a.type === 'instructions') return (Array.isArray(a.files) ? a.files : []).reduce((n, f) => n + (typeof f?.content === 'string' ? f.content.length : 0), 0);
   if (a.type === 'agent_listing_delta' || a.type === 'deferred_tools_delta') return strs(a.addedLines).join('\n').length;
@@ -92,7 +92,7 @@ export function readTranscript(text) {
   let continuedIn = null;
   const malformed = [];
   const unknown = [];
-  // What the first call held (D143): the request shapes, each call's request, the blobs, and every own
+  // What the first call held: the request shapes, each call's request, the blobs, and every own
   // attachment and user line before the first own call whose request is in this file.
   const shapes = new Map(); // shapeHash -> shapeFacts
   const requests = new Map(); // request id -> { shapeHash, tail }
@@ -158,7 +158,7 @@ export function readTranscript(text) {
     });
   });
 
-  // The first call's setup, measured (D143). Its first message's blobs hold what Claude Code rendered from
+  // The first call's setup, measured. Its first message's blobs hold what Claude Code rendered from
   // the attachments; text no record accounts for is Other.
   let start = null;
   const req = firstRequest && requests.get(firstRequest);
@@ -192,7 +192,7 @@ function messageTexts(m) {
   return Array.isArray(c) ? c.filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text) : [];
 }
 
-// How much a line adds to what later calls hold, in characters by kind (D143): your prompts, Claude's text
+// How much a line adds to what later calls hold, in characters by kind: your prompts, Claude's text
 // (thinking and tool calls too), what Claude Code adds (reminders; setup when it's a listing or
 // instructions), a compaction's summary. Tool results are kept by call id, named once the call is known.
 function sizeOf(o) {
@@ -265,7 +265,7 @@ function assistantFacts(o) {
 
 // Tool results that came back as errors, each with why: `is_error` covers Claude's own failures, calls you
 // declined at the prompt, and calls a hook, auto mode or a permission rule blocked; fixed prefixes tell
-// them apart (D95).
+// them apart.
 const DECLINED = ["The user doesn't want to proceed"];
 const BLOCKED = ['PreToolUse', 'Permission for this action', 'Permission to use'];
 function errorResults(o) {
@@ -339,7 +339,7 @@ export function analyzeSession(transcript, { continuedFrom = null } = {}) {
   let branch = null;
   let lastText = null;
   const messages = new Map(); // message id -> { turn, tokens } counted so far
-  // What each own call held (D143), in characters by kind: `buf` since the call before, `conv` the
+  // What each own call held, in characters by kind: `buf` since the call before, `conv` the
   // conversation since the count last started (setup aside), `copied` the conversation a fork copied.
   const context = { copied: 0, calls: [] }; // calls: { turn (index), total, chars, after, conv }
   let buf = {};

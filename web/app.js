@@ -10,12 +10,12 @@ const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const short = (id) => id.slice(0, 8);
 const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
-// Who said it (D126): the one label wherever a prompt, a reply or a file is quoted, so they can't drift apart. kind:
+// Who said it: the one label wherever a prompt, a reply or a file is quoted, so they can't drift apart. kind:
 // 'you', 'claude', 'asked' (Claude asked you something) or 'file'; more: text after the name (" · turn 40"). Styled
 // once, as .who in components.css.
 const SPEAKERS = { you: 'You', claude: 'Claude', asked: 'Claude asked', file: 'File' };
 const speaker = (kind, more = '') => `<span class="who is-${kind}">${SPEAKERS[kind]}${more}</span>`; // is-: never another rule's class (.you is the prompt bubble)
-// A message quoted in the panel (D127), the same bubble wherever the panel shows one, like the turn view's: who said
+// A message quoted in the panel, the same bubble wherever the panel shows one, like the turn view's: who said
 // it on top (a speaker()), then the text (html). lines: cut it at that many lines, the whole on hover (full), or with
 // more, behind See more (settleExch); 0 shows it all. extra: html under the text. q: Claude asked you something.
 // when, tip: a time on the label's right, and its tooltip.
@@ -41,7 +41,7 @@ const kTokens = fmtTokens;
 const nrm = (v) => (v ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// What a session is called, as text (D43): its name, the branch that names the work, else
+// What a session is called, as text: its name, the branch that names the work, else
 // "Untitled · when it started".
 const label = (s) => title(s).text ?? (s.start ? `Untitled · ${fmtT(s.start)}` : 'Untitled');
 // The same, as HTML: a branch in mono so it reads as a branch, untitled muted. q: search text to mark.
@@ -57,23 +57,23 @@ function mapTitle(s) {
 }
 
 const state = {
-  folded: new Set(['turns']), // panel sections folded (D62), as the user last left them; Turns starts folded (D102)
+  folded: new Set(['turns']), // panel sections folded, as the user last left them; Turns starts folded
   index: null,
   fams: [],
   byId: new Map(),
   details: new Map(), // session id -> detail (or a pending promise)
   sel: null, // { id, at }: at a card's first turn, 'end' for its outcome card, 'whole' for the whole session
   zoom: null, // { id, cmp }
-  turn: null, // { id, turn }: the turn picked in the turn view, whose panel shows (D94); turn 0 is Session start (D144)
-  tab: 'overview', // the panel's tab, session's or turn's: 'overview' or 'breakdown' (D144)
+  turn: null, // { id, turn }: the turn picked in the turn view, whose panel shows; turn 0 is Session start
+  tab: 'overview', // the panel's tab, session's or turn's: 'overview' or 'breakdown'
   call: null, // the pick in the Context breakdown, an index into callList (0: Session start); null: the default
   tabFor: null, // the session the tab was chosen in: another session opens on its overview
-  ctx: new Map(), // session id -> its context payload (D143), or the pending fetch
+  ctx: new Map(), // session id -> its context payload, or the pending fetch
   cbOpen: new Set(), // the breakdown's parts whose items are open, by kind and label, kept as the pick moves
   ancOpen: false,
   openProjects: new Set(),
   q: '', // rail search
-  found: null, // the last search's results ({ q, total, results }), D78
+  found: null, // the last search's results ({ q, total, results })
   results: false, // the results view is showing in the centre
   hit: -1, // the result previewed in the panel
   hl: null, // { id, turn, ts, rewound, terms }: the turn a result opened, marked in the turn list
@@ -81,7 +81,7 @@ const state = {
   showQuiet: false, // show single-turn sessions on their own (isQuiet), hidden by default
   scale: 1, // timeline Scale, 0.5 to 1.5
   turnsScroll: 0, // where the turn list was when Compare opened
-  mapW: STRIP.base, // the minimap side strip's width as dragged; stripFit keeps the turn list its room (D149)
+  mapW: STRIP.base, // the minimap side strip's width as dragged; stripFit keeps the turn list its room
   mapHover: null, // { s, t }: the turn under the pointer in the turn list
   mapHelp: false, // the minimap's legend is open
   stopped: false,
@@ -151,7 +151,7 @@ function invalidate(prev, next) {
   }
 }
 
-// What each of a session's calls held (D143), fetched the first time a breakdown shows it; the panel renders again
+// What each of a session's calls held, fetched the first time a breakdown shows it; the panel renders again
 // when it's in. null while it loads.
 function ctxOf(id) {
   const c = state.ctx.get(id);
@@ -199,7 +199,7 @@ function renderHeader() {
     : hidden ? ` · <button class="link" data-quiet title="Sessions on their own with one turn or none">${plural(hidden, 'single-turn session')} hidden · Show</button>`
       : ` · <button class="link" data-quiet>Hide ${plural(quiet, 'single-turn session')}</button>`;
   $('summary').innerHTML = `${plural(ix.sessions.length, 'session')} in ${plural(ix.projects.length, 'project')} · ${plural(forks, 'fork')} · ${plural(multi, 'family', 'families')} with forks or continuations${toggle}`;
-  // The config dir: cut at its start so its end stays readable; click to copy it (issue #14).
+  // The config dir: cut at its start so its end stays readable; click to copy it.
   $('configdir').firstElementChild.textContent = ix.configDir;
   $('configdir').title = `${ix.configDir} (click to copy)`;
   $('configdir').setAttribute('aria-label', `Config folder ${ix.configDir}. Copy`);
@@ -222,7 +222,7 @@ const projectName = (key) => {
   return p?.cwd ? p.cwd.split(/[\\/]/).filter(Boolean).pop() : key;
 };
 
-// Escapes text and marks the first case-insensitive match of q in it; with quotes, every term (D92).
+// Escapes text and marks the first case-insensitive match of q in it; with quotes, every term.
 function markMatch(text, q) {
   if (q.includes('"')) return marked(text, queryTerms(q));
   const i = q ? text.toLowerCase().indexOf(q) : -1;
@@ -232,7 +232,7 @@ function markMatch(text, q) {
 
 // The rail redraws under the pointer (a search cleared, the index refreshed with projects in a new
 // order): the row the pointer is on, or else the selected row, or else the first row in view, stays at
-// the same place on screen, so the next click lands where it was aimed (D91).
+// the same place on screen, so the next click lands where it was aimed.
 let railPointer = null; // the pointer's last position over the rail
 $('rail').addEventListener('pointermove', (e) => { railPointer = [e.clientX, e.clientY]; });
 $('rail').addEventListener('pointerleave', () => { railPointer = null; });
@@ -312,7 +312,7 @@ function renderFilters(active, nHits) {
 function countLines(nHits) {
   const clear = '<button class="link" data-fclear>Clear</button>';
   const text = state.q.trim();
-  // The turns line stays while the results show (without its link), so the rail doesn't jump (D89).
+  // The turns line stays while the results show (without its link), so the rail doesn't jump.
   const found = state.found?.total ? `<span>${plural(state.found.total, 'turn')} match</span>` : '';
   const show = state.results ? '' : '<button class="link" data-rshow>Show results</button>';
   const names = nHits || !text ? `<span>${nHits} of ${plural(state.index.sessions.length, 'session')}${text ? ' by title or first prompt' : ''}</span>` : '';
@@ -338,8 +338,8 @@ function chipList(st) {
   const c = [];
   if (st.rewinds) c.push(['chip rwc', `↺ ${plural(st.rewinds, 'rewind')}`]);
   if (st.compactions) c.push(['chip cpc', `▤ compacted${st.compactions > 1 ? ` ×${st.compactions}` : ''}`]);
-  // Rough patches (D94, D95): beside the rewind and compaction, in trouble's colour with a "!", so they
-  // don't rest on colour alone (Q84).
+  // Rough patches: beside the rewind and compaction, in trouble's colour with a "!", so they
+  // don't rest on colour alone.
   if (st.failed) c.push(['chip rp', `! ${plural(st.failed, 'failed call')}`]);
   if (st.declined) c.push(['chip rp', `! ${st.declined} declined`]);
   if (st.blocked) c.push(['chip rp', `! ${st.blocked} blocked`]);
@@ -356,11 +356,11 @@ function chips(st) {
 }
 
 // A card says where its session came from only for a continuation or a missing parent; a fork's pill
-// says it instead (D39).
+// says it instead.
 const fromLine = (s) => (s.parent && (s.parent.missing || s.parent.kind === 'continuation') ? splitText(s) : null);
 
 // Absolute layout needs each card's header height up front: estimate it from what the header shows, in its
-// box (8px margin, 2px border, 7px and 6px padding, 207px of text), on an even pixel (rule 26). The title's
+// box (8px margin, 2px border, 7px and 6px padding, 207px of text), on an even pixel. The title's
 // lines from its measured width: one when it fits the 207px (2px to spare for rounding), else the two it's
 // clamped to.
 const measure = document.createElement('canvas').getContext('2d');
@@ -380,13 +380,13 @@ const claudeLast = (s) => (s.last.endsOnQuestion && s.last.assistantTail ? `…$
 function timeline(fam) {
   const sel = state.sel;
   const line = sel ? trail(fam, sel) : new Map();
-  // The pick is blue (on); what the trail runs through on the way to it is coral (path, D128).
+  // The pick is blue (on); what the trail runs through on the way to it is coral (path).
   const whole = (id) => (sel?.at === 'whole' && sel.id === id ? 'on' : onPath(line, sel, id, 'whole') ? 'path' : '');
   const { W, H, items, links: paths, dots: splitDots, ticks } = layout(fam, (id) => state.details.get(id), headHeight);
   const pos = (it) => `left:${it.x}px;top:${it.y}px`;
   const cards = items.map((it) => {
     const s = it.s;
-    // Session start, a continuation's pill and a fork's pill select that whole session (D39).
+    // Session start, a continuation's pill and a fork's pill select that whole session.
     if (it.type === 'start') return `<button class="startpill ${whole(s.id)}" data-whole="${esc(s.id)}" style="${pos(it)}" title="Click to select the whole session, double-click to zoom in" aria-label="Session start: select all of ${esc(label(s))}">Session start</button>`;
     if (it.type === 'cont') return `<button class="contpill ${whole(s.id)}" data-whole="${esc(s.id)}" style="${pos(it)}" title="Click to select the whole continued session, double-click to zoom in" aria-label="Continued in a new session: select all of ${esc(label(s))}">Continued in a new session</button>`;
     if (it.type === 'pill') {
@@ -395,7 +395,7 @@ function timeline(fam) {
         aria-label="${redo ? 'Redo fork' : 'Fork'}: select all of ${esc(label(s))}" title="Click to select the whole fork, double-click to zoom in${redo ? ` (likely a redo: ${esc(splitText(s).slice(2))})` : ''}">${redo ? '↻ Redo fork' : 'Fork'}</button>`;
     }
     if (it.type === 'card') {
-      // One card per session (D99): its header a box on the session's line, which runs on through the card.
+      // One card per session: its header a box on the session's line, which runs on through the card.
       const g = it.g;
       const from = fromLine(s);
       const range = g.from === g.to ? `turn ${g.from}` : `${g.from}–${g.to}`;
@@ -405,7 +405,7 @@ function timeline(fam) {
         <div class="hd" style="height:${it.head - 16}px">${mapTitle(s) ? `<b>${esc(capped(mapTitle(s)))}</b>` : ''}${from ? `<div class="from">${esc(from)}</div>` : ''}
         <div class="k">${plural(g.turns, 'turn')} ${g.kind} <span class="sub">· ${range}</span></div><div class="when">${esc(span(g.start, g.end))}</div>${chips(g)}</div></div>`;
     }
-    // The outcome card: the last exchange, both sides (D35). Last in its column, so it sizes to its content.
+    // The outcome card: the last exchange, both sides. Last in its column, so it sizes to its content.
     const said = claudeLast(s);
     const ques = s.last.endsOnQuestion;
     return `<div class="seg end ${isSelected(sel, s.id, 'end') ? 'on' : ''}" data-sel="${esc(s.id)}" data-from="end" role="button" tabindex="0"
@@ -416,7 +416,7 @@ function timeline(fam) {
           : `<div class="lastp">${s.parent ? 'No turns after forking' : 'No turns'}</div>`}
         <div class="when">${plural(s.turnCount, 'turn')} · ${plural(s.totals.commits, 'commit')} · ${plural(s.totals.files, 'file')}</div></div>`;
   });
-  // A connector lights up on the trail of the selection (D40).
+  // A connector lights up on the trail of the selection.
   const path = (l) => `<path d="${l.d}" class="ln ${inLineage(line, l.id, l.from) ? 'on' : ''}" data-s="${esc(l.id)}" data-from="${l.from}"/>`;
   const links = paths.filter((l) => !l.over).map(path);
   // Over the cards: each card's turn scale (a tick per turn, its number when there's room), the stubs from the
@@ -439,7 +439,7 @@ function timeline(fam) {
     <li><b>▤ Compacted</b>: confirmed from the transcript.</li></ul></div></div>`;
 }
 
-// The map's help sits behind "?" in the scale bar (D89), so the map's box runs the full height, like the
+// The map's help sits behind "?" in the scale bar, so the map's box runs the full height, like the
 // results and the turn view.
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-linhelp]');
@@ -466,13 +466,13 @@ document.addEventListener('input', (e) => { if (e.target.id === 'q') closeLinHel
 
 // Your prompt and Claude's final reply in the turn, as bubbles cut at a few lines; settleBubbles shows a
 // "See more" button on the ones that overflow. Text hindsight cut says so on its own line when open
-// (D57). Inherited rows carry no reply field, so they show only the prompt.
-// A cut bubble's last line offers the rest (D79): `cut` is the part, 'prompt' or 'reply'.
+//. Inherited rows carry no reply field, so they show only the prompt.
+// A cut bubble's last line offers the rest: `cut` is the part, 'prompt' or 'reply'.
 const cutLine = (part) => `<span class="cutline">Cut at 4,000 characters. <button class="link fullbtn" data-full="${part}">Show the full ${part === 'prompt' ? 'prompt' : 'reply'}</button></span>`;
 const bubble = (cls, who, html, { cut = false, extra = '' } = {}) => `<div class="bubble ${cls}"><div class="bt">${speaker(who)}${html}</div>${cut ? cutLine(cut) : ''}${extra}<button class="more" data-more aria-expanded="false" hidden>See more ▾</button></div>`;
 const promptBubble = (t) => bubble('you', 'you', esc(t.prompt), { cut: t.truncated && 'prompt' });
-// ask: { tail } when the session was left on this turn's question (D57). The bubble then carries the
-// whole message: its start, and the question in the ask colour (violet, Q84); cut, the question repeats under the start
+// ask: { tail } when the session was left on this turn's question. The bubble then carries the
+// whole message: its start, and the question in the ask colour (violet); cut, the question repeats under the start
 // (.qend) so both show without expanding.
 function replyBubble(t, ask) {
   if (t.reply === undefined) return '';
@@ -485,7 +485,7 @@ function replyBubble(t, ask) {
   return bubble('reply ask', 'asked', html, { cut: t.replyTruncated && 'reply', extra });
 }
 
-// Claude's messages before its last in the turn (D85), folded under the prompt: small bubbles on a rail,
+// Claude's messages before its last in the turn, folded under the prompt: small bubbles on a rail,
 // two lines each with See more, the list scrolling past a set height. During a search the fold shows
 // how many matches it holds, and opens when the strip goes to one.
 function earlierFold(t) {
@@ -535,7 +535,7 @@ function chainOf(s) {
 // Selected connectors last, so they draw over the others where lines meet.
 const sortOn = (paths) => [...paths.filter((p) => !p.includes('ln on')), ...paths.filter((p) => p.includes('ln on'))];
 
-// The path to a session in the turn view's header (D110), root first: each ancestor a button that zooms to it. The
+// The path to a session in the turn view's header, root first: each ancestor a button that zooms to it. The
 // parent always shows; past two, the ones between fold behind "…", which names them on hover and shows them on
 // click. Each name gives way to the room on its own, the root's before the parent's.
 function crumbs(chain) {
@@ -569,7 +569,7 @@ function zoomView(fam) {
   // Every row says where it is on the minimap (hovering it shows the spot there): data-s is whose line,
   // data-at the point on the turn axis (eventAt), data-edge a start or end pill.
   const at = (sid, u) => `data-s="${esc(sid)}" data-at="${u}"`;
-  // The forks that left after one turn, in the map's grammar (D113): a coral dot on the line, the line running right,
+  // The forks that left after one turn, in the map's grammar: a coral dot on the line, the line running right,
   // and each fork turning down its own rounded corner into its pill and its card; the cards share the width evenly
   // and are one height. A card is the fork in brief, with no line through it (it would say the fork has forks):
   // its turns, range and dates on one line, what it tried (or its name) on one, its chips and Compare. Past
@@ -611,7 +611,7 @@ function zoomView(fam) {
   const rows = [];
   const inh = d.inherited;
   // ▶ where the conversation starts, like the ■ where it ends, and the minimap's pills.
-  // Session start is its own pick (D144): the pill says what the first call loaded before your first prompt.
+  // Session start is its own pick: the pill says what the first call loaded before your first prompt.
   const startRow = (ts) => {
     const id = (chain[0] ?? s).id, st = state.details.get(id)?.start;
     const pill = st ? `<button class="spill${state.turn?.turn === 0 && state.turn.id === id ? ' on' : ''}" data-cstart="${esc(id)}" title="What Claude loaded before your first prompt">Session start · <b>${kTokens(st.total)}</b> loaded</button>` : 'Session start';
@@ -621,7 +621,7 @@ function zoomView(fam) {
   if (!s.parent && !inh.length) rows.push(startRow(turns[0]?.ts));
   if (inh.length) {
     const src = state.byId.get(inh[inh.length - 1].sessionId);
-    // ↑ fills in the turns above; ↓ folds them away again (D114).
+    // ↑ fills in the turns above; ↓ folds them away again.
     rows.push(`<div class="ancbar">${actionBtn({ label: `${state.ancOpen ? 'Hide' : 'Show'} ${plural(inh.length, 'earlier turn')} inherited from ${esc(src ? label(src).slice(0, 40) : 'its parent')}`, attrs: `data-anc aria-expanded="${state.ancOpen}"`, arrow: state.ancOpen ? 'down' : 'up' })}</div>`);
     if (state.ancOpen) {
       rows.push(startRow(inh[0]?.ts));
@@ -662,8 +662,8 @@ function zoomView(fam) {
   if (cont) {
     rows.push(`<div class="mark cont" ${at(cont.id, eventAt.split(cont.parent.afterTurn))}><span class="dot"></span><div class="frow"><button class="fbtn cont" data-zoom="${esc(cont.id)}"><span class="k">Continued in a new session</span> <b>${esc(label(cont).slice(0, 60))}</b> <span class="meta">${cont.turnCount ? plural(cont.turnCount, 'turn') : 'no turns of its own'}</span></button></div></div>`);
   } else {
-    // A session that ended on Claude's question ends on a coral ? instead of ■ (D44); the question itself
-    // is in the last reply bubble just above (D57).
+    // A session that ended on Claude's question ends on a coral ? instead of ■; the question itself
+    // is in the last reply bubble just above.
     rows.push(s.last.endsOnQuestion
       ? `<div class="turn endrow ask" data-s="${esc(s.id)}" data-edge="end"><span class="tn" aria-label="Left on a question">?</span><div class="tb"><div class="tt">Left on a question · ${esc(fmtT(s.end))}</div></div></div>`
       : `<div class="turn endrow" data-s="${esc(s.id)}" data-edge="end"><span class="tn">■</span><div class="tb"><div class="tt">${s.end ? `Last active ${esc(fmtT(s.end))}` : 'No turns of its own'}</div></div></div>`);
@@ -680,7 +680,7 @@ function zoomView(fam) {
     ${strip ? `<div class="mmap vmap" id="mmap" style="--bw:${fit.width}px" aria-label="Map of this family"><div class="grip" data-grip="strip" role="separator" aria-orientation="vertical" aria-label="Map width (arrow keys)" aria-valuemin="${STRIP.min}" aria-valuemax="${fit.max}" aria-valuenow="${fit.width}" tabindex="0" title="Drag to resize"></div><div class="mcap"></div><div class="mlegend-slot"></div><div class="mcv"></div></div>` : ''}</div></div></div>`;
 }
 
-// The turn view header (D47). Left, under the title: what kind of session, chips counting what
+// The turn view header. Left, under the title: what kind of session, chips counting what
 // happened in it (forks off it, rewinds, compactions; the map's chips, only when there are any), and its
 // branch. Right: how it ended, its turns with their span, and when it was last active.
 function zfacts(s, d, fam) {
@@ -696,7 +696,7 @@ function zfacts(s, d, fam) {
     f.compactions ? `<span class="chip cpc">▤ compacted${f.compactions > 1 ? ` ×${f.compactions}` : ''}</span>` : '',
   ].join('');
   // What matters most about it at a glance, together on the left: what it is and, when it ended on Claude's question,
-  // that (D116); then what happened in it, and its branch.
+  // that; then what happened in it, and its branch.
   const asked = f.question ? '<span class="qk ask">? Left on a question</span>' : '';
   const parts = [kind, asked, chips && `<span class="zchips">${chips}</span>`, f.branch ? `<span class="mono">${esc(f.branch)}</span>` : ''].filter(Boolean);
   return parts.length ? `<div class="zfacts">${parts.join('<span class="sep" aria-hidden="true">·</span>')}</div>` : '';
@@ -711,7 +711,7 @@ function compareView(s, fam) {
   let R;
   let badge;
   let base;
-  // A column's footer (D98): its turns and commits, its rough patches in trouble's colour, when it was last
+  // A column's footer: its turns and commits, its rough patches in trouble's colour, when it was last
   // active; under it, how that way ended, a question in violet.
   const foot = (rows, extra) => {
     const rc = roughCounts(rows);
@@ -743,8 +743,8 @@ function compareView(s, fam) {
   const Lw = words(L.rows[0]?.prompt);
   const Rw = words(R.rows[0]?.prompt);
   const diff = (t, other) => esc(t).split(/(\s+)/).map((w) => (w.trim() && !other.has(bare(w)) ? `<mark>${w}</mark>` : w)).join('');
-  // A turn's number opens it in its own session's turn view (rule 33); a discarded turn has none to open. Its
-  // chips are the map's: rough patches, commits, pushes, files (D98).
+  // A turn's number opens it in its own session's turn view; a discarded turn has none to open. Its
+  // chips are the map's: rough patches, commits, pushes, files.
   const num = (r, k, id) => (id && r.turn !== undefined
     ? `<button class="tn2" data-cmp-open="${esc(id)}" data-turn="${r.turn}" title="Open turn ${r.turn} in its turn view" aria-label="Open turn ${r.turn} in its turn view">${r.turn}</button>`
     : `<span class="tn2">${base + k + 1}</span>`);
@@ -766,8 +766,8 @@ function compareView(s, fam) {
 
 // ---------- detail panel ----------
 
-// The panel follows the selection (D37): the whole session (its card, Session start, a fork's pill, a rail
-// row, and always while zoomed: D41, D100), or its outcome card.
+// The panel follows the selection: the whole session (its card, Session start, a fork's pill, a rail
+// row, and always while zoomed), or its outcome card.
 function renderDetail() {
   const s = state.sel && state.byId.get(state.sel.id);
   if (!s) { $('detail').innerHTML = '<p class="meta">Select a session.</p>'; return; }
@@ -775,7 +775,7 @@ function renderDetail() {
   if (!d) { $('detail').innerHTML = `<div class="kicker">${esc(label(s))}</div><p class="meta">Loading…</p>`; return; }
   const fam = famOf(s.id);
   const at = state.zoom ? 'whole' : state.sel.at;
-  // Another session opens on its overview; within one, the tab stays as you left it, from turn to turn (D144).
+  // Another session opens on its overview; within one, the tab stays as you left it, from turn to turn.
   if (state.tabFor !== s.id) { state.tab = 'overview'; state.call = null; state.tabFor = s.id; }
   const startPick = state.zoom && state.turn?.turn === 0 && state.details.get(state.turn.id)?.start ? state.byId.get(state.turn.id) : null;
   const picked = state.zoom && state.turn && state.details.get(state.turn.id)?.turns?.find((t) => t.turn === state.turn.turn);
@@ -789,7 +789,7 @@ function renderDetail() {
   ringPick();
 }
 
-// The turn view's ring follows the pick: a turn, or Session start's pill (D144).
+// The turn view's ring follows the pick: a turn, or Session start's pill.
 function ringPick() {
   const t = state.zoom ? state.turn : null;
   for (const row of document.querySelectorAll('.zlist .turn[data-turn]')) {
@@ -802,14 +802,14 @@ function ringPick() {
   }
 }
 
-// The panel's Zoom button, with the faster way under it (D46).
-// How many forks at one split the turn view lays out side by side; past it, a row of pills (D113).
+// The panel's Zoom button, with the faster way under it.
+// How many forks at one split the turn view lays out side by side; past it, a row of pills.
 const SPLIT_COLS = 4;
 
-// One button for an action, the same look and behaviour everywhere (D107, D108). Its arrow (back: ← before the
-// label; forward: → after it; up or down: ↑ or ↓ before it, for showing or folding what's above, D114) and its key (a chip after the label, announced as aria-keyshortcuts) are icons on the
+// One button for an action, the same look and behaviour everywhere. Its arrow (back: ← before the
+// label; forward: → after it; up or down: ↑ or ↓ before it, for showing or folding what's above) and its key (a chip after the label, announced as aria-keyshortcuts) are icons on the
 // label's centre line. The faster way is a quiet second line under it: what else does it ("or double-click it on
-// the map"), or its key ("or press Esc", D118). kind: 'pri' (green) or '' (white); tip: the tooltip, which names the
+// the map"), or its key ("or press Esc"). kind: 'pri' (green) or '' (white); tip: the tooltip, which names the
 // key too; wide: the panel's full-width row.
 const KEYS = { Esc: 'Escape' };
 function actionBtn({ label, attrs = '', kind = '', arrow = null, key = null, faster = null, tip = null, wide = false }) {
@@ -823,10 +823,10 @@ function actionBtn({ label, attrs = '', kind = '', arrow = null, key = null, fas
 const zoomBtn = (text) => actionBtn({ label: text, kind: 'pri', attrs: 'data-zin', arrow: 'forward', faster: 'or double-click it on the map', wide: true });
 const cwdOf = (s) => s.cwds[0] ?? projectOf(s.projectKey)?.cwd ?? s.projectKey;
 const foot = (s) => `<div class="foot"><div><code>${esc(short(s.id))}</code> · ${esc(cwdOf(s))}${s.branches.length ? ` · <code>${esc(s.branches[s.branches.length - 1])}</code>` : ''}</div></div>`;
-// Resume and Fork again (D48): the plain command first, which finds the session from any folder; under
+// Resume and Fork again: the plain command first, which finds the session from any folder; under
 // it, quieter, the same from where the session ended (its folder, or its worktree from the main
 // checkout), which can fail if that folder is gone.
-// A command in a box the width of the panel, with a clipboard in its top right that copies it (D73).
+// A command in a box the width of the panel, with a clipboard in its top right that copies it.
 const CLIP = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="9" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 5v7a2 2 0 0 0 2 2h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 const TICK = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const cmdRow = (c, cls = '') => `<div class="cmd ${cls}"><code>${esc(c)}</code><button class="cpy" data-copy="${esc(c)}" aria-label="Copy the command" title="Copy">${CLIP}</button></div>`;
@@ -843,7 +843,7 @@ const work = (commits, files) => [commits && plural(commits, 'commit'), files &&
 const sessLink = (id, text) => (state.byId.has(id) ? `<a href="#" class="slink" data-pick="${esc(id)}">${esc(text ?? label(state.byId.get(id)))}</a>` : esc(short(id)));
 
 
-// Files changed in some turns (D58, D59): the session's folder's files first, up to cap, the rest behind a
+// Files changed in some turns: the session's folder's files first, up to cap, the rest behind a
 // "+N more" button; then the files outside the folder, always listed. "new" when one of the turns created
 // the file, after its name, and ×N on every file (N of them changed it; 1 included), on the right. A long path is
 // cut in the middle, so the file name stays whole; the full path is on hover.
@@ -866,7 +866,7 @@ function fileRows(turns, cap = Infinity) {
 }
 
 
-// A session's Turns (D93, D94, D100): each row a button that opens the turn, its prompt clamped to 2 lines and
+// A session's Turns: each row a button that opens the turn, its prompt clamped to 2 lines and
 // the start of Claude's reply under it; rewound prompts struck in the slot they held; compactions inline; a
 // row where each fork left, its coral dot in the number column, that picks the fork.
 function turnButtons(rows, shown = null) {
@@ -910,7 +910,7 @@ function turnButtons(rows, shown = null) {
 // Whether a turn's final message ends on a question, as the session's end is judged (endsOnQuestion).
 const asks = (t) => Boolean(t.reply) && !t.replyTruncated && t.reply.trimEnd().endsWith('?');
 
-// Rough patches (D94): what went wrong in a range, each with its turn.
+// Rough patches: what went wrong in a range, each with its turn.
 const WHY = { error: ['failed call', 'failed calls'], declined: ['declined by you', 'declined by you'], blocked: ['blocked', 'blocked'] };
 function roughSection(rows) {
   const items = roughPatches(rows);
@@ -935,7 +935,7 @@ function roughSection(rows) {
   return fold('rough', `Rough patches (${items.length})`, summary, `<ol class="rplist">${items.map(li).join('')}</ol>`);
 }
 
-// How a fork split (D94, D104-D106), as a thread: what you and Claude said at the turn it split after, on the
+// How a fork split, as a thread: what you and Claude said at the turn it split after, on the
 // session's green line; the split's coral dot; then each way, side by side and of one height, led by what you sent
 // next and how long after Claude's reply. The parent's line goes straight on into its green card; the fork leaves
 // right, round a corner, into its coral one, as on the map. How each way ended is the cards' quiet footer. Other
@@ -960,7 +960,7 @@ function splitBlock(s, fam) {
       ${r ? bubble(speaker(asked ? 'asked' : 'claude'), `${r.text}${r.cut ? '…' : ''}`, { q: asked, cls: 'cl' }) : ''}
       ${info.sharedAt ? `<div class="when">${esc(fmtT(info.sharedAt))}</div>` : ''}</div>`
     : `<div class="nothread">Forked from ${sessLink(parent.id)} before its first turn: nothing was shared.</div>`;
-  // An unnamed fork is called by its first prompt (D43), which its bubble already shows: then it carries no name.
+  // An unnamed fork is called by its first prompt, which its bubble already shows: then it carries no name.
   const forkName = title(s).kind === 'prompt' ? '' : `<span class="name">${esc(label(s))}</span>`;
   const redo = info.redo ? `<span class="tag t-likely" title="${info.redo === 'same' ? 'The same prompt as the parent’s next' : 'It edits the parent’s next prompt'}">↻ likely redo</span>` : '';
   const parentWay = `<div class="way parent"><div class="hd"><span class="name">${sessLink(parent.id)}</span><span class="role"><span class="r">Parent</span></span></div>
@@ -973,9 +973,9 @@ function splitBlock(s, fam) {
     <div class="ways">${parentWay}${forkWay}</div>${also ? `<div class="also">${also}</div>` : ''}</div>`;
 }
 
-// One turn (D94), picked in the turn view: what the list beside it can't show. Its numbers, rough
+// One turn, picked in the turn view: what the list beside it can't show. Its numbers, rough
 // patches, tool calls by tool, files edited and read, context per call; not the conversation again.
-// Claude's reply to the turn, as the last exchange shows it (D140): left on a question at the session's end, the
+// Claude's reply to the turn, as the last exchange shows it: left on a question at the session's end, the
 // question in violet; cut at four lines. Words a search found are marked, as in the list beside it.
 function turnReply(s, d, t, terms) {
   if (t.reply === undefined) return '';
@@ -995,14 +995,14 @@ function turnPanel(s, d, t) {
   const top = `${turnOpening(d, t)}
     <h2 class="ptitle" title="${esc(label(s))}">${labelHtml(s)}</h2>
     ${actionBtn({ label: 'Session overview', attrs: 'data-turn-off', arrow: 'back', wide: true, faster: state.found ? 'and ends the search' : null })}${tabRow()}`;
-  // The breakdown at the turn's last call, or the call picked in it (D144).
+  // The breakdown at the turn's last call, or the call picked in it.
   if (state.tab === 'breakdown') {
     const end = callIndex(d, t.turn, t.contextByCall.length - 1);
     const ctx = ctxOf(s.id);
     const mine = ctx && Number.isInteger(state.call) && callList(ctx)[state.call]?.turn === t.turn;
     return `${top}${breakdown(s, mine ? state.call : end)}`;
   }
-  // What the turn did that no section below shows (tool calls have their own heading, D140).
+  // What the turn did that no section below shows (tool calls have their own heading).
   const done = [t.commits && plural(t.commits, 'commit'), t.pushes && plural(t.pushes, 'push', 'pushes')].filter(Boolean).join(' · ');
   const rough = roughPatches(turnList(d, t.turn, t.turn)).filter((x) => x.kind !== 'rewound');
   const rp = rough.length ? fold('trough', 'Rough patches', [t.failed.length && plural(t.failed.length, 'call'), t.stopped && 'you stopped Claude'].filter(Boolean).join(' · '), `<ol class="rplist">${t.failed.map((f) => `<li><span class="n">Call ${f.at}</span><span><span class="x">${{ error: 'Failed', declined: 'You declined it', blocked: 'Blocked' }[f.why]}</span>: <code>${esc(f.command ?? f.tool)}</code></span></li>`).join('')}${t.stopped ? `<li class="whole">You <span class="x">stopped Claude</span> in this turn${t.stopped > 1 ? `, ${t.stopped}×` : ''}</li>` : ''}</ol>`) : emptyFold('trough', 'Rough patches', 'No failed, declined or blocked calls, and you didn\'t stop Claude.');
@@ -1017,10 +1017,10 @@ function turnPanel(s, d, t) {
   const fileRow = (f, what) => `<li><span class="p" title="${esc(f)}">${esc(f)}</span><span class="n">${what}</span></li>`;
   const files = t.files.length || t.read.length ? fold('tfiles', 'Files', [t.files.length && `${t.files.length} edited`, t.read.length && `${t.read.length} read`].filter(Boolean).join(' · '),
     `<ul class="files">${t.files.map((f) => fileRow(f, t.created.includes(f) ? 'new' : 'edited')).join('')}${t.read.map((f) => fileRow(f, 'read')).join('')}</ul>`) : emptyFold('tfiles', 'Files', 'No files edited or read in this turn.');
-  // The same opening as every panel, and as the search result it may have come from (D130 to D133): the turn and
+  // The same opening as every panel, and as the search result it may have come from: the turn and
   // the tokens written, its time in the chip; the session's name; the way back to the session's panel where the others
-  // have their button, saying under it when it also ends a search (D139). Turns are stepped in the list, or by the
-  // search strip's ‹ › (which picks them, D135).
+  // have their button, saying under it when it also ends a search. Turns are stepped in the list, or by the
+  // search strip's ‹ › (which picks them).
   return `${top}
     <h3>Prompt and reply</h3><div class="exch">${msgBubble(speaker('you'), `${marked(t.prompt, terms)}${t.truncated ? '…' : ''}`, { lines: EXCH_LINES.you, more: true })}
     ${turnReply(s, d, t, terms)}</div>${done ? `<div class="kicker">${done}</div>` : ''}
@@ -1048,7 +1048,7 @@ function turnContext(d, t, top) {
     ${at.during ? cp(at.during, 'during this turn') : ''}${at.after ? cp(at.after, `after this turn, before turn ${t.turn + 1}`) : ''}`);
 }
 
-// ---------- what's in context (D143, D144) ----------
+// ---------- what's in context ----------
 
 // A call's place in callList: 1 + the calls of the turns before, + c (from 0) in its own; c = -1 is the call before
 // the turn (the end of the one before, or Session start).
@@ -1067,12 +1067,12 @@ const CB_ICONS = {
   info: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/></svg>',
 };
 
-// The panel's tabs (D144), with the ⓘ for the dialog at the row's end. only: Session start, which is only a
+// The panel's tabs, with the ⓘ for the dialog at the row's end. only: Session start, which is only a
 // breakdown, gets the one tab.
 const TABS = [['overview', 'Overview'], ['breakdown', 'Context breakdown']];
 const tabRow = (only = false) => `<div class="ptabs"><span role="tablist" aria-label="What the panel shows">${(only ? TABS.slice(1) : TABS).map(([t, l]) => `<button role="tab" data-ptab="${t}" aria-selected="${only || state.tab === t}" tabindex="${only || state.tab === t ? 0 : -1}">${l}</button>`).join('')}</span><button class="ib info" data-cinfo aria-label="What the context breakdown shows" title="What the context breakdown shows">${CB_ICONS.info}</button></div>`;
 
-// The breakdown's views (D144): one entry each, so a new view only adds an entry; each draws in the same slot. The
+// The breakdown's views: one entry each, so a new view only adds an entry; each draws in the same slot. The
 // choice is a preference, kept across sessions and reloads.
 const CB_VIEWS = [['calls', 'Every call'], ['time', 'Over time']];
 const PREFS = { view: 'hindsight.cbView', rail: 'hindsight.railW', panel: 'hindsight.panelW' };
@@ -1087,7 +1087,7 @@ function cbWhere(list, i) {
 }
 const cbTotal = (list, i) => `<b>${kTokens(list[i].total)}</b> <span>in context</span><div class="kicker">${esc(cbWhere(list, i))}</div>`;
 
-// Colours shared by the views and the rows (D155, tokens.css): a colour per layer, the same in every session: setup, your
+// Colours shared by the views and the rows (tokens.css): a colour per layer, the same in every session: setup, your
 // prompts, Claude's text, tool results, what Claude Code added. A layer's rows are shades of its colour, the first (its
 // largest) the layer's own, so a band and its biggest row match; blue stays the pick's.
 const shade = (layer, i, n) => `color-mix(in srgb, var(--l-${layer}) ${Math.round(100 - (50 * i) / Math.max(1, n - 1))}%, transparent)`; // 100% to 50%
@@ -1111,7 +1111,7 @@ const VIZ_W = 300;
 // line takes the pointer, and the column after it says so in its own tooltip too.
 const CP_TIP = 'Compacted before it: the conversation is counted again from here';
 const cpLine = (x, h) => `<line class="cp" x1="${x.toFixed(2)}" x2="${x.toFixed(2)}" y1="0" y2="${h}"><title>${CP_TIP}</title></line>`;
-const VIZ_H = 96; // the slot's height (D144), so switching views moves nothing; in panel.css too
+const VIZ_H = 96; // the slot's height, so switching views moves nothing; in panel.css too
 // Every call: a bar per call, Session start a lighter first column, against the session's fullest; an ink line
 // after a compaction. Past BREAKDOWN.columns picks, a column per turn (callColumns, columnLayout). The picked call's
 // column is the hot one; a column of several calls is tinted instead, with a full-height line at the call's place in
@@ -1134,8 +1134,8 @@ function cbCalls(list, i) {
   const seps = cols.map((c) => (c.compaction ? cpLine(c.x, VIZ_H) : '')).join('');
   return `<svg class="cstrip cbstrip" viewBox="0 0 ${VIZ_W} ${VIZ_H}" preserveAspectRatio="none" role="img" aria-label="${byTurn ? 'A column per turn' : 'A bar per call'}, against the session's fullest, ${kTokens(peak)}">${inView(bars + seps)}${needle}</svg>`;
 }
-// Over time: the session's context as layers (setup, then the conversation's fixed layers, D155), on the same layout
-// as Every call (columnLayout), each pick at its slot's end (D170): Session start's layers held flat across its block,
+// Over time: the session's context as layers (setup, then the conversation's fixed layers), on the same layout
+// as Every call (columnLayout), each pick at its slot's end: Session start's layers held flat across its block,
 // then each call, the last on the content's right edge, so the area is even in the card and ends at the last call.
 // Picked, Session start's block is tinted like a picked turn; a call gets a solid blue line, the full height. Each pick
 // owns its slot, for hover and click.
@@ -1144,7 +1144,7 @@ function cbTime(ctx, list, i) {
   const { cols, span, slot, place } = columnLayout(list, VIZ_W), { at } = place(VIEW_PLACE.time);
   const peak = Math.max(...list.map((c) => c.total));
   const pts = [[span[0], 0], ...list.map((_, j) => [at(j), j])]; // Session start (always first) from the content's start
-  // Each pick's band tops, from layerHeights (D160): a layer above zero at least the floor; setup and what Claude Code
+  // Each pick's band tops, from layerHeights: a layer above zero at least the floor; setup and what Claude Code
   // added (the session's start) never give way to it.
   const keep = [0, ...(layers.includes('added') ? [1 + layers.indexOf('added')] : [])];
   const tops = stacks.map((st) => { let top = VIZ_H; return layerHeights(st.map((v, k) => v - (k ? st[k - 1] : 0)), peak, VIZ_H, keep).map((h) => (top -= h)); });
@@ -1154,14 +1154,14 @@ function cbTime(ctx, list, i) {
   return `<svg class="area" viewBox="0 0 ${VIZ_W} ${VIZ_H}" preserveAspectRatio="none" role="img" aria-label="Context over time, by part, against the session's fullest, ${kTokens(peak)}">${inView(band(-1, 0, 'var(--l-setup)') + layers.map((l, j) => band(j, j + 1, `var(--l-${l})`)).join(''))}${pick}${slices}</svg>`;
 }
 const cbDraw = (ctx, list, i) => (cbView() === 'time' ? cbTime(ctx, list, i) : cbCalls(list, i));
-// Where each view puts a pick in its slot (columnLayout's place, D170): Every call at its bar's centre, Over time at the
+// Where each view puts a pick in its slot (columnLayout's place): Every call at its bar's centre, Over time at the
 // slot's end (an area's point has no width). The slider follows the view on screen.
 const VIEW_PLACE = { calls: 'centre', time: 'end' };
 // The charts' own shapes stay inside the view; the svg itself draws past it (panel.css), so a pick's line on the
 // content's edge (Over time's last call) keeps its full width instead of half of it.
 const inView = (shapes) => `<defs><clipPath id="cbclip"><rect width="${VIZ_W}" height="${VIZ_H}"/></clipPath></defs><g clip-path="url(#cbclip)">${shapes}</g>`;
 const viewPlace = (list) => columnLayout(list, VIZ_W).place(VIEW_PLACE[cbView()]);
-// The slider under the views (D159, D168, D170): our own, drawn in the views' coordinates (columnLayout), so it can't
+// The slider under the views: our own, drawn in the views' coordinates (columnLayout), so it can't
 // drift from them. Its track is the content's span; the thumb sits at the pick's place in the view on screen; the fill
 // runs from the track's start to the thumb. Keys and pointer: below.
 const scrubVars = (list, i) => {
@@ -1175,13 +1175,13 @@ function setScrub(r, list, i) {
   r.setAttribute('aria-valuetext', cbWhere(list, i));
 }
 
-// The rows under the views, the same in either (D144): setup (open at Session start; at every other pick one folded
+// The rows under the views, the same in either: setup (open at Session start; at every other pick one folded
 // line, folded again whenever the pick moves, user review 2026-12-21), the conversation so far, and what's new since the call before (highlighted above too). Each row a
-// swatch in its view colour, a bar against the largest row (no track: the window isn't known, D145), its share in the
-// tooltip. The groups' totals add up to the headline as shown (rule 27).
-// The breakdown's rows, one component wherever they show (rule 42): the breakdown's groups and the overview's Started
-// with. Every row has one layout, so the swatches line up (rule 46). A part with items is itself the toggle (rule 49):
-// a quiet count chip before its size; its items list under its bar, on its ground (rule 52), open as you left them.
+// swatch in its view colour, a bar against the largest row (no track: the window isn't known), its share in the
+// tooltip. The groups' totals add up to the headline as shown.
+// The breakdown's rows, one component wherever they show: the breakdown's groups and the overview's Started
+// with. Every row has one layout, so the swatches line up. A part with items is itself the toggle:
+// a quiet count chip before its size; its items list under its bar, on its ground, open as you left them.
 // big: what a full bar is; total: what the share in a bar's tooltip is of; isNew: kinds to highlight.
 function partRows(parts, colourOf, { big, total, isNew = new Set() }) {
   const bar = (n) => `<span class="barw" title="${Math.round((100 * n) / Math.max(1, total))}% of the ${kTokens(total)} in context here"><i style="width:${barWidth(n, big)}%"></i></span>`;
@@ -1223,7 +1223,7 @@ function cbRows(ctx, list, i) {
   return `${setup}${conv}${added}`; // what the bars measure is in the ⓘ and each bar's tooltip (user review: no caption line)
 }
 
-// The Context breakdown (D144): one component, the total in context as its headline, the view icons, the slot, the
+// The Context breakdown: one component, the total in context as its headline, the view icons, the slot, the
 // slider (Session start to the last call); the rows under it.
 function breakdown(s, i) {
   const ctx = ctxOf(s.id);
@@ -1239,7 +1239,7 @@ function breakdown(s, i) {
   </div><div class="cbrest" id="cbrest">${cbRows(ctx, list, i)}</div>`;
 }
 
-// Session start, its own pick (D144): what the first call held before your first prompt; only the breakdown.
+// Session start, its own pick: what the first call held before your first prompt; only the breakdown.
 function startPanel(s, d) {
   const k = kTokens(d.start.total);
   return `${dhead(`Session start · <b class="kb">${k}</b> loaded before your first prompt`, `Session start · ${k} loaded before your first prompt`, d.turns[0] ? fmtT(d.turns[0].ts) : '')}
@@ -1247,7 +1247,7 @@ function startPanel(s, d) {
     ${actionBtn({ label: 'Session overview', attrs: 'data-turn-off', arrow: 'back', wide: true, faster: state.found ? 'and ends the search' : null })}${tabRow(true)}${breakdown(s, 0)}`;
 }
 
-// What the ⓘ explains (D144): what a call is, each section, the views, and how exact it is.
+// What the ⓘ explains: what a call is, each section, the views, and how exact it is.
 function explainContext() {
   const dlg = $('cinfo');
   dlg.innerHTML = `<button class="ib x" data-cinfox aria-label="Close" title="Close (Esc)">✕</button><h2 id="cinfoh">Reading the context breakdown</h2>
@@ -1261,13 +1261,13 @@ function explainContext() {
   dlg.showModal();
 }
 
-// A panel's first line, the same on every panel (D130, D131): what it is (facts, html; text: the same as text, for
+// A panel's first line, the same on every panel: what it is (facts, html; text: the same as text, for
 // its tooltip), and when, in a chip at the right end. One line always: the facts give way with an ellipsis.
 const dhead = (facts, text, when, tip = when) => `<div class="dhead"><div class="kicker" title="${esc(text)}">${facts}</div>${when ? `<span class="dwhen" title="${esc(tip)}">${esc(when)}</span>` : ''}</div>`;
 
-// The last exchange starts short, the reply a little longer than the prompt (D131); See more shows the rest.
+// The last exchange starts short, the reply a little longer than the prompt; See more shows the rest.
 const EXCH_LINES = { you: 2, claude: 4 };
-// A search preview's bubbles: four lines at least, either side (D136).
+// A search preview's bubbles: four lines at least, either side.
 const HIT_LINES = 4;
 // Claude's last reply. Left on a question, the question is in the ask colour and, when the reply is cut, repeats
 // under it (.qend), as in the turn view's replyBubble.
@@ -1288,7 +1288,7 @@ function settleExch() {
     const over = t.scrollHeight > t.clientHeight + 1;
     const more = b.querySelector('[data-xmore]');
     more.hidden = !over;
-    // A search's words past the cut: the button says so, so a match is never hidden without a word (D134).
+    // A search's words past the cut: the button says so, so a match is never hidden without a word.
     const bottom = t.getBoundingClientRect().bottom - 2;
     // No count: marks are per word, so they wouldn't agree with the turn's match count above.
     const marks = [...t.querySelectorAll('mark')], past = (m) => m.getBoundingClientRect().top >= bottom;
@@ -1344,14 +1344,14 @@ function storyRow(e, s) {
   }
 }
 
-// How long the panel's lists get before they fold: How it went (the first 5 lines and how it ended, D60) and
-// Turns (the first 3 and the last, D101) fold their middle behind "+N more"; Files changed lists its first 5.
+// How long the panel's lists get before they fold: How it went (the first 5 lines and how it ended) and
+// Turns (the first 3 and the last) fold their middle behind "+N more"; Files changed lists its first 5.
 const CAPS = { story: 6, turns: 4, files: 5 };
 
-// A panel section that folds (D62): open by default and kept as the user last left it; folded, its
+// A panel section that folds: open by default and kept as the user last left it; folded, its
 // heading line keeps a short summary in view.
 const fold = (key, title, summary, body) => `<details class="fold" data-fold="${key}"${state.folded.has(key) ? '' : ' open'}><summary><h3>${title}</h3>${summary ? `<span class="kicker">${summary}</span>` : ''}</summary>${body}</details>`;
-// The same section with nothing in it (D151): every panel shows its sections, so they sit in one order everywhere;
+// The same section with nothing in it: every panel shows its sections, so they sit in one order everywhere;
 // an empty one is folded, says None, and opens to a line saying what would be there. Its own key, so opening it
 // never changes how the full section is kept.
 const emptyFold = (key, title, what) => `<details class="fold" data-fold="${key}:none"><summary><h3>${title}</h3><span class="kicker">None</span></summary><div class="kicker">${what}</div></details>`;
@@ -1367,7 +1367,7 @@ function storySummary(ev, s) {
     end?.kind === 'continued' ? 'continued in a new session' : end?.question ? 'ended on a question' : ''].filter(Boolean).join(' · ');
 }
 
-// Forks off a session, folding (D71): its heading counts them; folded, how many are likely redos and how
+// Forks off a session, folding: its heading counts them; folded, how many are likely redos and how
 // many ended on Claude's question.
 function forksSummary(forks) {
   const redo = forks.filter((c) => c.parent.redo).length;
@@ -1385,7 +1385,7 @@ function filesSection(turns, cap, count) {
   return fold('files', `Files changed${count != null ? ` (${count})` : ''}`, [made && `${made} new`, fl.length - made && `${fl.length - made} edited`, out && `${out} outside this folder`].filter(Boolean).join(' · '), fileRows(turns, cap));
 }
 
-// Context at a glance (D61, D64, D144): how full the context was, as a strip of bars from zero: Session start as a
+// Context at a glance: how full the context was, as a strip of bars from zero: Session start as a
 // lighter first column, then each turn's end; the fullest darker, compactions as ink lines. Under it the fullest
 // and the end, which hovering a bar swaps for that bar's size and its change; then what the session started with, a
 // line with a way into the breakdown (startedWith). Open or folded, as last left.
@@ -1397,7 +1397,7 @@ function contextSection(s, d) {
   const W = 300, H = 34, n = st.bars.length, w = W / n, gap = n > 60 ? 0.5 : n > 20 ? 1 : 1.5;
   const x = (i) => i * w;
   // Each bar sits centred in a full-height slice (its whole column, half the gap on each side) that takes
-  // the pointer, so a short bar is as easy to hover and click as a tall one (D70); the bars don't.
+  // the pointer, so a short bar is as easy to hover and click as a tall one; the bars don't.
   const slices = st.bars.map((b, i) => `<rect class="slice" data-i="${i}" data-t="${b.start ? 0 : b.turn}" tabindex="${i ? -1 : 0}" role="button" aria-label="${b.start ? 'Session start' : `End of turn ${b.turn}`}: ${kTokens(b.context)} in context. Open what's in it" x="${x(i).toFixed(2)}" y="0" width="${w.toFixed(2)}" height="${H}"><title>${b.start ? 'Session start' : `End of turn ${b.turn}`}: ${kTokens(b.context)} in context. Click for what's in it</title></rect>`).join('');
   const bars = slices + st.bars.map((b, i) => `<rect class="${b.start ? 'st' : b.context === st.peak ? 'peak' : 'b'}" data-bar="${i}" x="${(x(i) + gap / 2).toFixed(2)}" y="${(H - (b.context / st.peak) * H).toFixed(2)}" width="${Math.max(0.6, w - gap).toFixed(2)}" height="${((b.context / st.peak) * H).toFixed(2)}" rx="1"/>`).join('');
   const lines = st.compactions.map((k) => cpLine(x(k), H)).join(''); // between column k - 1 and column k
@@ -1432,7 +1432,7 @@ document.addEventListener('mouseover', (e) => {
   const change = b.start ? 'before your first prompt' : `${signed(shownChange(b.prev, b.context))} from ${i === 1 ? 'the start' : 'the turn before'}`;
   lbl.innerHTML = `<span><b>${what}</b> · ${kTokens(b.context)} in context · ${change}</span>`;
 });
-// Clicking a bar opens the Context breakdown at its turn's end, the first column at the start (D65, D144): in that
+// Clicking a bar opens the Context breakdown at its turn's end, the first column at the start: in that
 // session's turn view, the turn is picked and the list scrolls it near the top; on the map, the panel's breakdown tab
 // moves there and the map stays (user review, 2026-12-21).
 document.addEventListener('click', (e) => {
@@ -1443,12 +1443,12 @@ document.addEventListener('click', (e) => {
   openBreakdown(id, turn, null);
 });
 
-// Every way into the breakdown but the tab (D144): picks Session start (turn 0) or a turn, on its Context breakdown
+// Every way into the breakdown but the tab: picks Session start (turn 0) or a turn, on its Context breakdown
 // tab at call (an index into callList; null: the turn's end), zooming in first when the session isn't.
 function openBreakdown(id, turn, call) {
   // Focus was on what was clicked, which the panel's render replaces: it goes to the panel's tab instead.
   const keep = Boolean(document.activeElement?.closest?.('#detail'));
-  // Session start is a pick only where the turn view has its row (a root, D144); a fork's or continuation's start opens
+  // Session start is a pick only where the turn view has its row (a root); a fork's or continuation's start opens
   // its own panel's Context breakdown tab at the start, so its Overview tab stays (user review, 2026-12-21).
   if (turn === 0 && !hasStartRow(id)) {
     panelFade(() => { state.turn = null; state.tab = 'breakdown'; state.call = 0; state.tabFor = state.sel?.id ?? id; renderDetail(); });
@@ -1478,7 +1478,7 @@ function flashTurn(turn) {
   setTimeout(() => tb.classList.remove('flash'), 1400);
 }
 
-// One turn's panel (D94). A row in a range's Turns list opens the turn view at that turn and picks it; in the
+// One turn's panel. A row in a range's Turns list opens the turn view at that turn and picks it; in the
 // turn view, clicking a turn (not one of its buttons or links) picks it, and so do the search strip's ‹ › for the
 // turn they land on; "Session overview" lets go.
 // Opens a session's turn view at a turn and picks it; keyboard users land on the turn, not on the page.
@@ -1502,8 +1502,8 @@ document.addEventListener('click', (e) => {
   if (open && state.sel) { openTurn(state.sel.id, Number(open.dataset.openTurn)); return; }
   const cmp = e.target.closest?.('[data-cmp-open]');
   if (cmp) { openTurn(cmp.dataset.cmpOpen, Number(cmp.dataset.turn)); return; }
-  // Session overview lets go of the turn and, come from a search, ends it too, as the strip's Done does (D135); in a
-  // crossfade, so the panel changes as smoothly as zooming (D137, D138).
+  // Session overview lets go of the turn and, come from a search, ends it too, as the strip's Done does; in a
+  // crossfade, so the panel changes as smoothly as zooming.
   if (e.target.closest?.('#detail [data-turn-off]')) {
     panelFade(() => { state.turn = null; state.tab = 'overview'; state.call = null; return state.found ? endSearch() : renderDetail(); });
     return;
@@ -1542,13 +1542,13 @@ function wholePanel(s, d, fam) {
   const proj = projectOf(s.projectKey);
   const dd = (l, v, cls = '') => `<dt>${l}</dt><dd class="${cls}" title="${esc(v)}">${esc(v)}</dd>`;
   const outcome = (c) => [plural(c.turnCount, 'turn'), plural(c.totals.commits, 'commit'), c.last.endsOnQuestion && 'left on a question'].filter(Boolean).join(', ');
-  // The same opening on the map and zoomed in (D90, D109): what it is and the tokens Claude wrote, its span in a chip
-  // on the same line (D130); its name. Its turns are on its card and in the turn view, not here (D131). Zooming changes only the button, so
-  // nothing below shifts. When it was last active is on the map's outcome card and its panel, not here (D115).
+  // The same opening on the map and zoomed in: what it is and the tokens Claude wrote, its span in a chip
+  // on the same line; its name. Its turns are on its card and in the turn view, not here. Zooming changes only the button, so
+  // nothing below shifts. When it was last active is on the map's outcome card and its panel, not here.
   const zoomed = state.zoom?.id === s.id;
   const f = headerFacts(s, d, fam);
-  // A fork's split and how both ways went since (D94); its rough patches, and its Turns (with where forks left),
-  // which the card no longer splits into ranges for (D100). Turns comes late and folded (D102): How it went
+  // A fork's split and how both ways went since; its rough patches, and its Turns (with where forks left),
+  // which the card no longer splits into ranges for. Turns comes late and folded: How it went
   // already gives the lay of the land, so the full list is for looking something up. Zoomed in, the turn view
   // is the Turns.
   const split = p?.kind === 'fork' && !p.missing && state.byId.has(p.id) ? splitBlock(s, fam) : '';
@@ -1561,7 +1561,7 @@ function wholePanel(s, d, fam) {
   const top = `${dhead(facts, tokens ? `${kind} · ${tokens} tokens written` : kind, f.span && shortSpan(f.span[0], f.span[1]), f.span && span(f.span[0], f.span[1]))}
     <h2 class="ptitle" title="${esc(label(s))}">${labelHtml(s)}</h2>
     ${zoomed ? actionBtn({ label: 'Zoom out to the timeline', attrs: 'data-zout', arrow: 'back', key: 'Esc', wide: true }) : zoomBtn('Zoom into turns')}${d.start ? tabRow() : ''}`;
-  // The breakdown at the session's last call, or the call picked in it (D144).
+  // The breakdown at the session's last call, or the call picked in it.
   if (state.tab === 'breakdown' && d.start) return `${top}${breakdown(s, state.call)}`;
   return `${top}
     ${split}${fold('story', 'How it went', storySummary(ev, s), storyList(ev, s))}${roughSection(rows)}${contextSection(s, d)}
@@ -1613,7 +1613,7 @@ async function render() {
   if ($('warnings').open) renderWarnings();
 }
 
-// A session picked from the rail or a link: the whole session (D41).
+// A session picked from the rail or a link: the whole session.
 function pick(id) {
   if (!state.byId.has(id)) return;
   state.zoom = null;
@@ -1629,7 +1629,7 @@ function pick(id) {
 // frame (stretched) and which the turn view (pinned, unstretched). Without the API, or with reduced
 // motion, the view just changes. update() returns the element to name afterwards.
 async function morph(from, update, dir) {
-  // Nothing on screen to zoom from (the search results, a session with no cards): the panel's crossfade (D138).
+  // Nothing on screen to zoom from (the search results, a session with no cards): the panel's crossfade.
   if (!from) {
     await panelFade(async () => {
       const to = await update();
@@ -1662,7 +1662,7 @@ async function morph(from, update, dir) {
   await t.updateCallbackDone;
 }
 
-// The panel's crossfade whenever what it shows changes without a zoom (D137, D138): a copy of the old panel over it
+// The panel's crossfade whenever what it shows changes without a zoom: a copy of the old panel over it
 // fades out (.18s); the rest of the page changes at once. Not a view transition: those cover the whole page and take
 // every click while they play, which broke double-click (select, then zoom or open). update may be async.
 async function panelFade(update) {
@@ -1713,8 +1713,8 @@ let zoomQueue = Promise.resolve();
 const queued = (fn) => (...args) => (zoomQueue = zoomQueue.then(() => fn(...args)).catch(() => {}));
 
 // Zooms into a session's turns. at: where it was asked from ('end' for its outcome card, or a turn), so the list
-// opens there (D29); otherwise at the top. pick: at is a turn to pick, picked in the same update, so the panel goes
-// straight to it (D138).
+// opens there; otherwise at the top. pick: at is a turn to pick, picked in the same update, so the panel goes
+// straight to it.
 const zoomTo = queued(async (id, at, { pick = false } = {}) => {
   const s = state.byId.get(id);
   if (!s) return;
@@ -1759,12 +1759,12 @@ const zoomOut = queued(async () => {
   remember();
 });
 
-// What a card or connector stands for: its whole session (a session's card, D99), 'end' (an outcome card),
+// What a card or connector stands for: its whole session (a session's card), 'end' (an outcome card),
 // or a turn (a connector into a session's start, 0).
 const atOf = (el) => (el.dataset.from === 'end' || el.dataset.from === 'whole' ? el.dataset.from : Number(el.dataset.from));
 
 // Selects a session (whole: its card or a pill) or its outcome card ('end'). A new session is a history step;
-// the other of the same session updates the current step (D41).
+// the other of the same session updates the current step.
 function select(id, at) {
   const changed = state.sel?.id !== id;
   state.sel = { id, at };
@@ -1777,7 +1777,7 @@ function select(id, at) {
   });
 }
 
-// Outlines show the selection; connectors show its trail (D40). Lit connectors move to the end of
+// Outlines show the selection; connectors show its trail. Lit connectors move to the end of
 // their layer, so they draw over the others where lines meet.
 function markSelection() {
   const sel = state.sel;
@@ -1800,12 +1800,12 @@ function markSelection() {
 }
 
 // A preview on hover or focus: the trail in the connectors and, for a whole session (a pill), its
-// cards outlined (D40, D41). null clears it.
+// cards outlined. null clears it.
 function preview(sel) {
   const fam = sel && famOf(sel.id);
   const line = fam ? trail(fam, sel) : new Map();
   document.querySelectorAll('.lin .ln').forEach((n) => n.classList.toggle('hl', inLineage(line, n.dataset.s, atOf(n))));
-  // What a click would pick, framed as one (D129): a whole session's pill, card and outcome card together, or an
+  // What a click would pick, framed as one: a whole session's pill, card and outcome card together, or an
   // outcome card alone; in the pick's blue, dashed, behind them. Whatever is picked now, the frame says what changes.
   const wrap = document.querySelector('.lin .zin-wrap');
   wrap?.querySelector(':scope > .hframe')?.remove();
@@ -1874,7 +1874,7 @@ function settleBubbles() {
     if (qend) qend.hidden = more.hidden;
   }
 }
-// A fork's pill in a busy split (past SPLIT_COLS) opens its card under the row, and closes it again (D113).
+// A fork's pill in a busy split (past SPLIT_COLS) opens its card under the row, and closes it again.
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-fpill]');
   if (!b) return;
@@ -1883,7 +1883,7 @@ document.addEventListener('click', (e) => {
   row.querySelectorAll('[data-fpill]').forEach((p) => p.setAttribute('aria-expanded', String(open && p === b)));
   row.querySelectorAll('.fcard').forEach((c) => { c.hidden = !(open && c.dataset.fcard === b.dataset.fpill); });
 });
-// "…" in the turn view's path shows the sessions folded behind it (D110).
+// "…" in the turn view's path shows the sessions folded behind it.
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-crumbs-more]');
   if (!b) return;
@@ -1915,7 +1915,7 @@ document.addEventListener('click', (e) => {
   b.remove();
 });
 
-// The panel's bubbles too (D131).
+// The panel's bubbles too.
 document.addEventListener('click', (e) => {
   const b = e.target.closest('#detail .sbub.xb.has-more');
   if (!b || (!e.target.closest('[data-xmore]') && String(window.getSelection()))) return;
@@ -2048,7 +2048,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // Hovering or focusing a card or a pill previews its trail and outlines its session's cards; so does a link to a
-// session in the panel, as if you pointed at that session on the map (D106). Leaving clears it.
+// session in the panel, as if you pointed at that session on the map. Leaving clears it.
 for (const [type, on] of [['mouseover', true], ['focusin', true], ['mouseout', false], ['focusout', false]]) {
   document.addEventListener(type, (e) => {
     const el = e.target.closest?.('.lin .seg, .lin [data-whole], #detail [data-pick]');
@@ -2058,7 +2058,7 @@ for (const [type, on] of [['mouseover', true], ['focusin', true], ['mouseout', f
   });
 }
 
-// ---------- search (D77, D78) ----------
+// ---------- search ----------
 
 // Typing filters the rail by name at once; after a pause the server searches every turn, and the
 // results take the centre. A click previews a result in the panel; Open or a double-click zooms into it.
@@ -2110,7 +2110,7 @@ const qHtml = (q) => (q.includes('"') ? `<b>${esc(q)}</b>` : `<q>${esc(q)}</q>`)
 const marked = (text, terms) => splitMatches(text, terms).map(([p, m]) => (m ? `<mark>${esc(p)}</mark>` : esc(p))).join('');
 const WHO = { prompt: 'You', reply: 'Claude', file: 'File' };
 
-// A result's card (D84): up to CARD_PLACES of the turn's places, each with who said it, then "+N more
+// A result's card: up to CARD_PLACES of the turn's places, each with who said it, then "+N more
 // places" to show the rest in the card. The toggle sits beside the card's button, not inside it.
 const CARD_PLACES = 3;
 const openCards = new Set(); // results whose card shows every place it has
@@ -2177,9 +2177,9 @@ function resultsView() {
       ${g.hits.map(({ r, i }) => hitRow(r, i, terms)).join('')}</div>`;
   }).join('');
   const allShut = groups.length && groups.every((g) => shutGroups.has(g.sessionId));
-  // The turn view's header (D110, D112), so going between them nothing moves: the way back beside "Search" and the
+  // The turn view's header, so going between them nothing moves: the way back beside "Search" and the
   // query; top right, the counts and Collapse all, where the turn view has its Collapse all. Its facts row is empty,
-  // and the back button fills the height beside it, as in the turn view (D117). Only the list under it scrolls, so a
+  // and the back button fills the height beside it, as in the turn view. Only the list under it scrolls, so a
   // scrollbar doesn't narrow it.
   const counts = !f.total ? 'No turns match' : `<b>${plural(f.total, 'turn')}</b> ${cut ? `· ${n(f.results.length)} shown` : `in ${plural(groups.length, 'session')}`}`;
   return `<div class="stage"><div class="rv"><div class="zhead z2 rhead">${actionBtn({ label: 'Back', kind: 'pri', attrs: `data-rback aria-label="Back to the ${state.zoom ? 'turns' : 'map'}"`, arrow: 'back', key: 'Esc', tip: `Back to the ${state.zoom ? 'turns' : 'map'}` })}
@@ -2204,7 +2204,7 @@ function renderPreview() {
   const s = r && state.byId.get(r.sessionId);
   if (!s) { $('detail').innerHTML = `<p class="meta">${state.found.total ? 'Click a result to read it here.' : 'Results show here when a turn matches.'}</p>`; return; }
   const terms = queryTerms(state.found.q);
-  // The same opening as the turn panel the result opens into (D133), so opening it moves nothing above the button.
+  // The same opening as the turn panel the result opens into, so opening it moves nothing above the button.
   const top = `${dhead(`Turn ${r.turn} · ${esc(projectName(s.projectKey))}`, `Turn ${r.turn} · ${projectName(s.projectKey)}`, fmtT(r.ts))}<h2 class="ptitle" title="${esc(label(s))}">${labelHtml(s)}</h2>
     ${actionBtn({ label: 'Open this turn', kind: 'pri', attrs: `data-open="${state.hit}"`, arrow: 'forward', faster: 'or double-click the result', wide: true })}${placeList(r, terms)}`;
   const d = state.details.get(s.id);
@@ -2229,7 +2229,7 @@ function renderPreview() {
     // Only the turn's last reply is in the detail, cut at 4,000; a match elsewhere shows as the snippet.
     const earlier = t && r.where.includes('reply') && !has(t.reply);
     const past = t && r.where[0] === 'prompt' && t.truncated && !has(t.prompt);
-    // Only what holds the match (D136): the prompt, Claude's words further in, its last reply, the files; each bubble
+    // Only what holds the match: the prompt, Claude's words further in, its last reply, the files; each bubble
     // at four lines, opened when the match is past them (settleExch).
     const hit = (who, text, cut) => msgBubble(who, `${marked(text, terms)}${cut ? '…' : ''}`, { lines: HIT_LINES, more: true, cls: 'hitopen' });
     const bubbles = !t ? [] : [
@@ -2248,7 +2248,7 @@ function renderPreview() {
   settleExch();
 }
 
-// The panel's list of every place in the turn (D84); clicking one opens the turn at it.
+// The panel's list of every place in the turn; clicking one opens the turn at it.
 function placeList(r, terms) {
   if (r.count < 2) return '';
   const after = pastPlaces(r);
@@ -2270,11 +2270,11 @@ function openHit(i, place = 0) {
   state.results = false;
   state.hit = i;
   state.hl = hlOf(r);
-  // The panel stays on the turn the preview showed, in the same layout (D133); a rewound prompt isn't a turn to pick.
+  // The panel stays on the turn the preview showed, in the same layout; a rewound prompt isn't a turn to pick.
   zoomTo(r.sessionId, r.turn, { pick: !r.rewound }).then(() => markTarget(true, place));
 }
 
-// Marks the words in every turn of this session that matched, like the browser's find (D82), and
+// Marks the words in every turn of this session that matched, like the browser's find, and
 // rings the turn a result opened. scroll: go to that turn's first match (and load its full text when
 // the match is past the cut).
 let curMark = null; // the match the strip is on
@@ -2314,7 +2314,7 @@ function markTarget(scroll = false, place = 0) {
 
 // A matching turn whose prompt or reply is cut, with matches the page doesn't show yet (fewer marks than
 // the result counted), loads its full text on its own, so the strip counts what the results counted
-// (D87). At most KEEP_TEXTS turns, the one the result opened first; goToPlace has started its own load
+//. At most KEEP_TEXTS turns, the one the result opened first; goToPlace has started its own load
 // already when the place it went to is past the cut.
 function autoFull(h) {
   const opened = rowOf(h);
@@ -2331,14 +2331,14 @@ function autoFull(h) {
   }
 }
 
-// Puts the strip on a result's place (D84): its first match is the nth in its bubble, counting the
+// Puts the strip on a result's place: its first match is the nth in its bubble, counting the
 // matches of the places before it in the same text. Past the 4,000-character cut, the full text loads
-// first (D79). A file, which the turn shows only as a chip, goes to the turn.
+// first. A file, which the turn shows only as a chip, goes to the turn.
 function goToPlace(row, r, k) {
   const p = r?.places[k];
   if (!p?.shown) { goToMark(null, row); return; }
   let nth = r.places.slice(0, k).filter((x) => x.where === p.where && x.shown).reduce((a, x) => a + x.matches, 0);
-  // Claude's matches run through its earlier messages first, then its last (D85).
+  // Claude's matches run through its earlier messages first, then its last.
   const early = p.where === 'reply' && !r.rewound ? [...row.querySelectorAll(':scope > .tb > .elist mark')] : [];
   if (nth < early.length) { goToMark(early[nth], row); return; }
   nth -= early.length;
@@ -2357,12 +2357,12 @@ const ringRow = (row) => {
   (row.querySelector('.tb, .rwbox') ?? row).classList.add('found');
 };
 // The matches on the page, in reading order; a bubble showing its full text counts that, not its cut.
-// Marks in a closed fold of earlier messages count too: the strip opens it to go to one (D85).
+// Marks in a closed fold of earlier messages count too: the strip opens it to go to one.
 const marksOf = (root = document.querySelector('.zlist')) => (root ? [...root.querySelectorAll(root.classList?.contains('zlist') ? '.marked mark' : 'mark')].filter((m) => m.getClientRects().length || m.closest('.elist[hidden]')) : []);
 
 // Puts the strip on a match: opens its bubble if the match is folded away, rings its turn, and scrolls it
 // a third of the way down the list (in a full-text scroller, to its middle first). Centring the turn
-// instead hid matches in turns taller than the list, under the strip (D81).
+// instead hid matches in turns taller than the list, under the strip.
 function goToMark(m, row = m?.closest('.marked')) {
   const list = document.querySelector('.zlist');
   if (!list) return;
@@ -2372,7 +2372,7 @@ function goToMark(m, row = m?.closest('.marked')) {
     ringRow(row);
     const r = state.found?.results[Number(row.dataset.hit)];
     if (r) { state.hit = Number(row.dataset.hit); state.hl = hlOf(r); }
-    // The panel follows the strip (D135): the match's turn, picked; a rewound prompt isn't a turn, so the session.
+    // The panel follows the strip: the match's turn, picked; a rewound prompt isn't a turn, so the session.
     const turn = row.matches('.turn[data-turn]') ? { id: row.dataset.s, turn: Number(row.dataset.turn) } : null;
     if (turn?.id !== state.turn?.id || turn?.turn !== state.turn?.turn) { state.turn = turn; panelFade(renderDetail); }
   }
@@ -2418,7 +2418,7 @@ function markIn(el, terms) {
 }
 
 document.addEventListener('click', (e) => {
-  // .rv: a turn in the turn view carries data-hit too (the result it matched), and picks itself (D138).
+  // .rv: a turn in the turn view carries data-hit too (the result it matched), and picks itself.
   const t = e.target.closest('.rv [data-hit],[data-open],[data-rback]');
   if (!t) return;
   if (t.dataset.rback !== undefined) { hideResults(); return; }
@@ -2435,7 +2435,7 @@ document.addEventListener('click', (e) => {
   if (panel.getBoundingClientRect().top >= innerHeight) panel.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
 });
 
-// The panel's note for a prompt match past the 4,000 characters it holds (D79): the match first, then
+// The panel's note for a prompt match past the 4,000 characters it holds: the match first, then
 // how far in it is and how long the prompt is.
 const n = (v) => v.toLocaleString('en-US');
 function pastCut(r, terms) {
@@ -2446,7 +2446,7 @@ function pastCut(r, terms) {
 
 const hlOf = (r) => ({ id: r.sessionId, turn: r.turn, ts: r.ts, rewound: r.rewound, where: r.where, terms: queryTerms(state.found.q) });
 
-// ---------- full text past the cut (D79) ----------
+// ---------- full text past the cut ----------
 
 // Loaded on demand from /api/text, the last few kept. A bubble showing it scrolls inside (360px), so a
 // long paste doesn't stretch the turn list; the loading line shows at least LOAD_FLOOR ms, so it never
@@ -2554,10 +2554,10 @@ document.addEventListener('click', (e) => {
   showFull(row, t.dataset.full, state.hl?.id === row.dataset.s ? state.hl.terms : []);
 }, true);
 
-// ---------- search mode (D80) ----------
+// ---------- search mode ----------
 
 // Over a turn a result opened: which of the matches on the page it's on, ‹ › to step them top to bottom
-// across this session's turns (D82), back to the results, or Done to leave the search and stay here.
+// across this session's turns, back to the results, or Done to leave the search and stay here.
 // The count fills in once the words are marked (updateStrip).
 function searchStrip(s) {
   const h = state.hl;
@@ -2684,7 +2684,7 @@ document.addEventListener('click', (e) => {
 // ---------- minimap ----------
 
 // Where the zoomed view's minimap goes: a side strip beside the turn list when the list keeps its room beside it
-// (stripFit, D149), else a map in the header. Both draw minimap() (model.js), whose lanes are the
+// (stripFit), else a map in the header. Both draw minimap() (model.js), whose lanes are the
 // canvas's columns, with the canvas's colours: green lines, the lineage in coral, coral split dots,
 // ↺ rewinds as dashed rings and ▤ compactions as squares.
 const stripNow = () => stripFit($('view').clientWidth, state.mapW);
@@ -2752,7 +2752,7 @@ function drawMinimap() {
     pt = (lane, u) => [x0 + lane * gap, STRIP_PAD + at(u)];
   } else {
     W = Math.max(240, box.clientWidth - 18);
-    const row = Math.max(8, Math.min(14, 64 / n)); // compact in the header (D90)
+    const row = Math.max(8, Math.min(14, 64 / n)); // compact in the header
     H = 20 + (n - 1) * row;
     // Fills the width: no per-turn cap across.
     const at = turnScale(mm.keys, W - PAD * 2, { perTurn: Infinity, minGap: 24 });
@@ -2762,7 +2762,7 @@ function drawMinimap() {
   const along = ([x, y], d) => (vertical ? [x, y + d] : [x + d, y]);
   const seg = (a, b) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`;
   // A fork's connector: across from the parent's line to the fork's, then turning down along the turn
-  // axis through a MAP_R corner, like the canvas's (D66). The fork's own line starts past the corner.
+  // axis through a MAP_R corner, like the canvas's. The fork's own line starts past the corner.
   const MAP_R = 4;
   const elbow = (a, b) => {
     const dx = Math.sign(b[0] - a[0]), dy = Math.sign(b[1] - a[1]);
@@ -2976,7 +2976,7 @@ const endScrub = () => {
 document.addEventListener('pointerup', endScrub);
 document.addEventListener('pointercancel', endScrub);
 
-// Drag a grip to move its edge (D147, D149): the strip's and the panel's left edges, the session list's right edge.
+// Drag a grip to move its edge: the strip's and the panel's left edges, the session list's right edge.
 let gripDrag = null;
 document.addEventListener('pointerdown', (e) => {
   const grip = e.target.closest?.('[data-grip]');
@@ -3020,7 +3020,7 @@ new ResizeObserver(() => {
   else redrawMap();
 }).observe($('view'));
 
-// ---------- zoom toast (D46) ----------
+// ---------- zoom toast ----------
 
 // After a single click on the map, a toast says what double-click does: at most once per page load and
 // hint.MAX times in all, never once you've zoomed with double-click, Esc or Back/Forward. Its state is a
@@ -3123,10 +3123,10 @@ window.addEventListener('popstate', async (e) => {
   state.tab = 'overview';
   state.call = null;
   state.ancOpen = Boolean(snap.anc);
-  // An entry a result was opened from comes back as the results (D78).
+  // An entry a result was opened from comes back as the results.
   state.results = Boolean(snap.results && state.found);
   if (state.results && Number.isInteger(snap.hit)) state.hit = snap.hit;
-  // In the panel's crossfade (D138): back to the results from a turn a result opened, the panel goes back to its preview.
+  // In the panel's crossfade: back to the results from a turn a result opened, the panel goes back to its preview.
   await panelFade(async () => {
     await render();
     if (state.results) { const rv = document.querySelector('.rbody'); if (rv) rv.scrollTop = snap.rscroll ?? 0; return; }
@@ -3149,7 +3149,7 @@ document.addEventListener('dblclick', (e) => {
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 
-// ---------- resizable columns (D147) ----------
+// ---------- resizable columns ----------
 
 // On the wide tier, the grips in the grid's gutters set the session list's and the panel's widths (--rail-w,
 // --panel-w, read by layout.css). Only a side the user dragged gets a width; the other keeps layout.css's. Each width
@@ -3186,7 +3186,7 @@ for (const side of ['rail', 'panel']) {
 fitCols();
 addEventListener('resize', () => fitCols());
 
-// ---------- theme (D123) ----------
+// ---------- theme ----------
 
 // The header's theme button: its icon shows the theme in use; a click steps System → Light → Dark, kept in the
 // browser (theme.js applies it before the first paint). Everything follows through light-dark(), the minimap too.
@@ -3217,7 +3217,7 @@ renderTheme();
 
 // ---------- start ----------
 
-// The page's frame and its loader show at once while the transcripts are read in the server's worker (D120). The
+// The page's frame and its loader show at once while the transcripts are read in the server's worker. The
 // loader is a frosted layer over the page; the first view renders under it. It stays at least MIN_LOADING_MS from
 // the page's first paint, so a quick read doesn't flash it (keep its logo's loop, --lm-cycle in loading.css, drawn
 // by then), and fades out over LOADER_OUT_MS (its transition in loading.css), leaving the page.
@@ -3245,7 +3245,7 @@ try {
 }
 setInterval(poll, POLL_MS);
 
-// ---------- the Context breakdown's controls (D144) ----------
+// ---------- the Context breakdown's controls ----------
 
 // Whether the turn view has a Session start row for a session (a root), so Session start can be its own pick.
 const hasStartRow = (id) => !state.byId.get(id)?.parent;
@@ -3285,7 +3285,7 @@ function cbPick(id, i, live = false) {
   ringPick();
 }
 
-// The slider (D159): arrow keys step one pick, Home and End go to the first and last.
+// The slider: arrow keys step one pick, Home and End go to the first and last.
 document.addEventListener('keydown', (e) => {
   const r = e.target.closest?.('#detail [data-cbscrub]');
   const d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
@@ -3297,7 +3297,7 @@ document.addEventListener('keydown', (e) => {
   cbPick(id, e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : Math.max(0, Math.min(list.length - 1, i + d)), true);
 });
 
-// Pressed or dragged: the pick whose place is nearest (D162). Grabbing the thumb keeps where on it you took hold, so a
+// Pressed or dragged: the pick whose place is nearest. Grabbing the thumb keeps where on it you took hold, so a
 // press never moves it; pressing the track goes to the pick nearest there. The drag is kept here, not on the element:
 // a pick that changes the panel's opening draws the panel again, slider included, and the drag goes on over the new one.
 let scrubDrag = null; // { id, grab: px from the thumb's centre to where it was taken, x: where pressed, moved } while held
@@ -3345,7 +3345,7 @@ document.addEventListener('click', (e) => {
   if (el('[data-cinfo]')) { explainContext(); return; }
   if (el('#cinfo [data-cinfox]') || e.target === $('cinfo')) { $('cinfo').close(); return; }
   if ((m = el('#detail [data-cbview]'))) {
-    // Only the slot changes (rule 44): the icons' state and the view; nothing else in the panel moves.
+    // Only the slot changes: the icons' state and the view; nothing else in the panel moves.
     pref('view', m.dataset.cbview);
     const box = m.closest('[data-cb]');
     for (const b of box.querySelectorAll('[data-cbview]')) b.setAttribute('aria-pressed', String(b === m));
@@ -3398,7 +3398,7 @@ document.addEventListener('keydown', (e) => {
 // Esc with the dialog open only closes the dialog, never zooms out under it.
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('cinfo').open) e.stopImmediatePropagation(); }, true);
 
-// Edge fades (D152, .fades in components.css): on at an edge while there's more past it, so a scroller reads as
+// Edge fades (.fades in components.css): on at an edge while there's more past it, so a scroller reads as
 // scrollable, and off at the end it's scrolled to. Checked on scroll, when the scroller or any part directly in it
 // changes size (a bubble's See more, a chart redrawn: no DOM change says so), and when its content changes.
 function fadeEdges(el) {

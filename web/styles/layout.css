@@ -6,12 +6,12 @@
    460px: on a shorter window the page scrolls instead of crushing the regions.
    Wide (1100px and up): rail, view and detail side by side, filling the window; the detail grows with
    the window (26vw, 330 to 460px) so wider screens don't give all their room to the view. The 12px gutters
-   between them are columns of their own holding the resize grips (D147, D153); a dragged width arrives as --rail-w or
+   between them are columns of their own holding the resize grips; a dragged width arrives as --rail-w or
    --panel-w (app.js, fitted by fitColumns).
    Medium (760 to 1099px): rail and view side by side, filling the window; the detail below them.
    Narrow (under 760px): one column; the rail and view each get a fixed share. */
 :root { --row-h: max(460px, calc(100dvh - var(--head-h, 72px) - 32px)); }
-/* The backdrop (D153): the header's green runs on under the top of the regions and fades into the ground, so the header
+/* The backdrop: the header's green runs on under the top of the regions and fades into the ground, so the header
    and the work area read as one surface; the regions sit over it as cards, each with the same edge and lift. */
 main { padding-block: 16px; background: linear-gradient(var(--band), var(--band) 56px, var(--ground) 300px); }
 .rail, .lin, .zv, .rv, .detail { border: 1px solid var(--edge); box-shadow: var(--lift); }
@@ -21,7 +21,7 @@ main { padding-block: 16px; background: linear-gradient(var(--band), var(--band)
 #view { grid-row: 2; grid-column: 1; }
 .detail { grid-row: 3; grid-column: 1; }
 .rail, .detail { min-height: 0; overflow: auto; }
-.rail { display: flex; flex-direction: column; overflow: hidden; } /* the search bar stays; the list under it scrolls (D154) */
+.rail { display: flex; flex-direction: column; overflow: hidden; } /* the search bar stays; the list under it scrolls */
 #raillist { flex: 1; min-height: 0; overflow: auto; }
 .detail { scrollbar-gutter: stable both-edges; scrollbar-width: thin; } /* opening a section never narrows the panel's charts; even on both sides; thin, so the reserved room is small (user review) */
 #view { display: flex; flex-direction: column; min-height: 0; }

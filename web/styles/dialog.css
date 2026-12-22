@@ -7,7 +7,7 @@
 #warnings table { border-collapse: collapse; font-size: 13px; width: 100%; }
 #warnings td, #warnings th { text-align: left; padding: 4px 8px; border-top: 1px solid var(--line); }
 
-/* What the context breakdown shows (D144), opened from the ⓘ on the tab row; Esc, the × or a click outside closes it. */
+/* What the context breakdown shows, opened from the ⓘ on the tab row; Esc, the × or a click outside closes it. */
 dialog.explain { width: min(460px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; background: var(--node); color: var(--ink); font-size: 13.5px; }
 dialog.explain::backdrop { background: rgb(0 0 0 / .35); }
 dialog.explain h2 { font-size: 16px; margin: 0 32px 10px 0; }

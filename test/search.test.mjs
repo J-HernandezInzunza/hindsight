@@ -1,4 +1,4 @@
-// Full-text search (D77): prompts, Claude's replies and edited files, every word in one turn, each turn
+// Full-text search: prompts, Claude's replies and edited files, every word in one turn, each turn
 // found once in the session that owns it, rewound prompts marked. Uses the demo-storefront fixture.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,7 +46,7 @@ test('search: a quoted phrase matches only as written', () => {
   assert.equal(demo.search('"form payment"').total, 0);
 });
 
-test('search: a quoted word matches whole words only, in any case (D92)', () => {
+test('search: a quoted word matches whole words only, in any case', () => {
   assert.deepEqual(hits(demo.search('"pay"')), [['demo-checkout', 4, false], ['demo-checkout', 4, true]]);
   assert.deepEqual(hits(demo.search('"PAY"')), hits(demo.search('"pay"')));
   // "." and "/" end a word, so a quoted word still finds a path; "payments" isn't "payment".
@@ -57,7 +57,7 @@ test('search: a quoted word matches whole words only, in any case (D92)', () => 
   assert.equal(demo.search('".tsx"').total, demo.search('.tsx').total);
 });
 
-test('search: a quoted phrase matches across a line break or extra spaces (D92)', (tt) => {
+test('search: a quoted phrase matches across a line break or extra spaces', (tt) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hindsight-phrase-'));
   tt.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(dir, 'projects', 'p'), { recursive: true });
@@ -128,7 +128,7 @@ test('search: every text block of a reply is searched, not only the last', () =>
   assert.deepEqual(tr.lines[1].assistant.texts, ['First, the webhook retries.', 'Then the queue.']);
 });
 
-// ---------- every place in a turn (D84) ----------
+// ---------- every place in a turn ----------
 
 test('search: every match in the turn is counted; nearby matches share a place, one per snippet', () => {
   const x = open('long-prompt');
@@ -147,7 +147,7 @@ test('search: every match in the turn is counted; nearby matches share a place, 
   assert.equal(new Set(r.places.map((p) => p.snippet)).size, 10, 'no two places repeat a snippet');
 });
 
-test("search: each of Claude's messages gives its own places, all shown in the turn (D85)", (tt) => {
+test("search: each of Claude's messages gives its own places, all shown in the turn", (tt) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hindsight-places-'));
   tt.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(dir, 'projects', 'p'), { recursive: true });
@@ -216,7 +216,7 @@ test('splitMatches: marks every term in any case, merging overlaps, and keeps th
   assert.deepEqual(splitMatches('', ['a']), []);
 });
 
-test('splitMatches: a quoted term marks whole words, across any whitespace (D92)', () => {
+test('splitMatches: a quoted term marks whole words, across any whitespace', () => {
   assert.deepEqual(splitMatches('Pay for payment, pay.', ['"pay"']),
     [['Pay', true], [' for payment, ', false], ['pay', true], ['.', false]]);
   assert.deepEqual(splitMatches('the payment\n  form', ['"payment form"']), [['the ', false], ['payment\n  form', true]]);
@@ -245,7 +245,7 @@ test('matchCount: names the places when they hold more than one match each, so r
   assert.equal(matchCount(r(504, [11, 13, 12, 12, 12, 13, 12, 12, 12, 13])), '504 matches');
 });
 
-// ---------- full text (D79) ----------
+// ---------- full text ----------
 const fixtureFile = (name, id) => {
   const dir = path.join(FIXTURES, name, 'projects');
   return path.join(dir, fs.readdirSync(dir)[0], `${id}.jsonl`);

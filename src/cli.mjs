@@ -35,7 +35,7 @@ function fail(message, code) {
 const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 const [command, ...rest] = process.argv.slice(2);
 
-// Where a detached server records its URL and pid, so the next `serve --detach` reuses it (#13). One
+// Where a detached server records its URL and pid, so the next `serve --detach` reuses it. One
 // file per config dir and install (a server from another plugin version isn't reused), in the OS temp
 // dir, never in the Claude config dir. It holds the token, so only its owner can read it.
 const STATE = path.join(os.tmpdir(), `hindsight-${crypto.createHash('sha256').update(`${path.resolve(configDir)}\n${WEB_DIR}`).digest('hex').slice(0, 16)}.json`);

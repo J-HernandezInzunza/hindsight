@@ -1,4 +1,4 @@
-/* The loader (D120): a frosted layer over the whole page while the transcripts are read and the first view renders
+/* The loader: a frosted layer over the whole page while the transcripts are read and the first view renders
    under it, the logo drawing itself on a glass card. When the page is ready the layer fades and the page is there.
    Timing: MIN_LOADING_MS and LOADER_OUT_MS in app.js; the layer's fade below; the logo's loop in --lm-cycle. */
 
