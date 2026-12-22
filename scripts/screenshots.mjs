@@ -2,17 +2,21 @@
 // npm run screenshots: retakes docs/images/{timeline,turns,fork}-{light,dark}.png from the demo-* fixtures, so the
 // README's images follow every UI change. Uses the installed Chrome (or CHROME_PATH); no dependencies. A shot with
 // search runs it in the page first (over the DevTools protocol, with Node's own WebSocket): type it, pick a result.
+// `-- --scale 2 --out <dir>` takes the same shots at twice the pixel density into another directory (defaults: 1, docs/images).
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { startServer } from '../src/server.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FIXTURES = path.join(ROOT, 'test', 'fixtures');
-const OUT = path.join(ROOT, 'docs', 'images');
+const { values: opts } = parseArgs({ options: { scale: { type: 'string', default: '1' }, out: { type: 'string' } } });
+const SCALE = Number(opts.scale);
+const OUT = opts.out ? path.resolve(opts.out) : path.join(ROOT, 'docs', 'images');
 // Each shot: its file name, the window size, and the page's query. All at 1800 wide: the map then fits the
 // demo family's three columns with nothing cut at the edge, and the turn view's minimap shows as the side strip.
 const SHOTS = [
@@ -91,7 +95,7 @@ async function shoot(href, shot, scheme, profile, file) {
     ws.onmessage = (m) => { const d = JSON.parse(m.data); waiting.get(d.id)?.(d); waiting.delete(d.id); };
     const cdp = (method, params = {}) => new Promise((resolve) => { waiting.set(++id, resolve); ws.send(JSON.stringify({ id, method, params })); });
     const js = async (expr) => (await cdp('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result.result?.value;
-    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: SCALE, mobile: false });
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
     await cdp('Page.navigate', { url: href });
     await until(() => js(`Boolean(document.getElementById('q')) && !document.getElementById('loading')`));

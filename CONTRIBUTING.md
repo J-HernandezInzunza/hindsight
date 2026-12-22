@@ -69,7 +69,9 @@ It serves the demo fixtures from `/tmp/hindsight-demo`, so no username shows in 
 captures each shot at 1800×900 with your installed Chrome, in Eastern time, with reduced motion so no
 shot lands mid-transition. A shot that needs the page driven (a search, the context breakdown at a
 given call) says so in `SHOTS` in `scripts/screenshots.mjs`; add new shots there. Set `CHROME_PATH` if
-Chrome isn't found. CI warns on a pull request that changes `web/` without new images.
+Chrome isn't found. For sharper copies elsewhere, `npm run screenshots -- --scale 2 --out <dir>` takes
+the same shots at twice the pixel density (3600×1800) into `<dir>`, leaving `docs/images` alone. CI
+warns on a pull request that changes `web/` without new images.
 
 ## CI
 
