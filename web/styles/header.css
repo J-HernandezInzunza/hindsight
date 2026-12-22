@@ -1,11 +1,11 @@
 /* The page header: the green band with the logo, the name, the summary and the config dir. */
 
-/* The header (D68): the mark spanning two lines, the name on the first, the summary under it from the
+/* The header (D68): the mark beside two lines, the name on the first, the summary under it from the
    same left edge, and the config dir on the right, on the summary's line. No taller than the old one-row
    header on a wide window, and shorter wherever that one wrapped. */
 header { background: var(--band); color: #fff; padding-block: 8px; }
 .head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "mark name name" "mark lede right"; column-gap: 12px; row-gap: 0; align-items: center; }
-.head .mark { grid-area: mark; display: block; align-self: stretch; width: auto; height: auto; aspect-ratio: 1; } /* as tall as the name and the summary together (D122) */
+.head .mark { grid-area: mark; display: block; align-self: start; width: 48px; height: 48px; margin-top: 2px; } /* one size at every width: the summary's wrapping never resizes it (D148) */
 .head .lede, .head .headright { align-self: baseline; } /* the summary and the path share a baseline */
 h1 { grid-area: name; font: 700 20px/22px var(--sans); letter-spacing: -.02em; margin: 0; }
 .lede { grid-area: lede; color: #cfe3d9; margin: 0; font-size: 12.5px; line-height: 16px; min-width: 0; }

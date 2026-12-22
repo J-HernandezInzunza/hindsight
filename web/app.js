@@ -2,7 +2,7 @@
 // Reads only the data contract from the local server. Every piece of text from a transcript is
 // escaped before it reaches the page.
 
-import { families, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, MAP, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, onPath, turnList, withForks, foldTurns, fileCounts, isOutside, foldMiddle, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, elapsed, nextTheme, readTheme, shortSpan, queryTerms, splitMatches, groupHits, sessionMatches, matchCount, callList, inContext, contextLayers, kindLabel, glanceBars, fmtTokens, groupTotals, barWidth } from './model.js';
+import { families, stripFit, STRIP, fitColumns, COLUMNS, title, splitText, forksLaterFirst, continuationOf, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, layout, MAP, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, onPath, turnList, withForks, foldTurns, fileCounts, isOutside, foldMiddle, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, elapsed, nextTheme, readTheme, shortSpan, queryTerms, splitMatches, groupHits, sessionMatches, matchCount, callList, columnLayout, layerHeights, inContext, contextLayers, layerOf, kindLabel, glanceBars, fmtTokens, groupTotals, barWidth } from './model.js';
 
 const POLL_MS = 30_000;
 
@@ -69,7 +69,6 @@ const state = {
   call: null, // the pick in the Context breakdown, an index into callList (0: Session start); null: the default
   tabFor: null, // the session the tab was chosen in: another session opens on its overview
   ctx: new Map(), // session id -> its context payload (D143), or the pending fetch
-  cbW: 0, // the breakdown slot's width in px at the last render, for Over time's padding
   cbOpen: new Set(), // the breakdown's parts whose items are open, by kind and label, kept as the pick moves
   ancOpen: false,
   openProjects: new Set(),
@@ -82,7 +81,7 @@ const state = {
   showQuiet: false, // show single-turn sessions on their own (isQuiet), hidden by default
   scale: 1, // timeline Scale, 0.5 to 1.5
   turnsScroll: 0, // where the turn list was when Compare opened
-  mapW: 180, // the minimap side strip's width, set by dragging its edge
+  mapW: STRIP.base, // the minimap side strip's width as dragged; stripFit keeps the turn list its room (D149)
   mapHover: null, // { s, t }: the turn under the pointer in the turn list
   mapHelp: false, // the minimap's legend is open
   stopped: false,
@@ -247,7 +246,7 @@ function railAnchor() {
 }
 function keepRailAnchor(a) {
   const el = a && document.querySelector(`#raillist ${a.key}`);
-  if (el) $('rail').scrollTop += el.getBoundingClientRect().top - a.top;
+  if (el) $('raillist').scrollTop += el.getBoundingClientRect().top - a.top;
 }
 
 function renderRail() {
@@ -670,7 +669,7 @@ function zoomView(fam) {
       : `<div class="turn endrow" data-s="${esc(s.id)}" data-edge="end"><span class="tn">■</span><div class="tb"><div class="tt">${s.end ? `Last active ${esc(fmtT(s.end))}` : 'No turns of its own'}</div></div></div>`);
   }
   // The minimap: a side strip when there's room for it, else a map in the header (drawMinimap).
-  const strip = mapMode() === 'strip';
+  const fit = stripNow(), strip = fit.mode === 'strip';
   return `<div class="stage"><div class="zv split">
     <div class="zhead z2">${actionBtn({ label: 'Zoom out', kind: 'pri', attrs: 'data-zout', arrow: 'back', key: 'Esc', tip: 'Zoom out to the timeline' })}
     <nav class="zcrumbs" aria-label="Where this session came from">${crumbs(chain)}</nav><h3 class="ztitle" title="${esc(label(s))}">${labelHtml(s)}</h3>
@@ -678,7 +677,7 @@ function zoomView(fam) {
     <div class="zline">${zfacts(s, d, fam) || '<span></span>'}${s.end ? `<span class="lastact">Last active ${esc(fmtT(s.end))}</span>` : ''}</div>
     ${strip ? '' : '<div class="mmap hmap" id="mmap" aria-label="Map of this family"></div>'}</div>
     ${searchStrip(s)}<div class="zbody"><div class="zlist"><div class="turns">${rows.join('')}</div></div>
-    ${strip ? `<div class="mmap vmap" id="mmap" style="--bw:${state.mapW}px" aria-label="Map of this family"><div class="grip" role="separator" aria-orientation="vertical" aria-label="Map width (arrow keys)" aria-valuemin="100" aria-valuemax="420" aria-valuenow="${state.mapW}" tabindex="0" title="Drag to resize"></div><div class="mcap"></div><div class="mlegend-slot"></div><div class="mcv"></div></div>` : ''}</div></div></div>`;
+    ${strip ? `<div class="mmap vmap" id="mmap" style="--bw:${fit.width}px" aria-label="Map of this family"><div class="grip" data-grip="strip" role="separator" aria-orientation="vertical" aria-label="Map width (arrow keys)" aria-valuemin="${STRIP.min}" aria-valuemax="${fit.max}" aria-valuenow="${fit.width}" tabindex="0" title="Drag to resize"></div><div class="mcap"></div><div class="mlegend-slot"></div><div class="mcv"></div></div>` : ''}</div></div></div>`;
 }
 
 // The turn view header (D47). Left, under the title: what kind of session, chips counting what
@@ -788,11 +787,6 @@ function renderDetail() {
   $('detail').innerHTML = html;
   settleExch();
   ringPick();
-  const viz = $('cbviz');
-  if (viz?.clientWidth && viz.clientWidth !== state.cbW) {
-    state.cbW = viz.clientWidth;
-    if (cbView() === 'time') { const box = viz.closest('[data-cb]'), ctx = ctxOf(box.dataset.cb); if (ctx) viz.innerHTML = cbDraw(ctx, callList(ctx), Number(box.querySelector('[data-cbscrub]').value)); }
-  }
 }
 
 // The turn view's ring follows the pick: a turn, or Session start's pill (D144).
@@ -920,7 +914,7 @@ const asks = (t) => Boolean(t.reply) && !t.replyTruncated && t.reply.trimEnd().e
 const WHY = { error: ['failed call', 'failed calls'], declined: ['declined by you', 'declined by you'], blocked: ['blocked', 'blocked'] };
 function roughSection(rows) {
   const items = roughPatches(rows);
-  if (!items.length) return '';
+  if (!items.length) return emptyFold('rough', 'Rough patches', 'No failed, declined or blocked calls, rewinds or stops.');
   const code = (c) => (c.command ? `<code>${esc(c.command)}</code>` : `<code>${esc(c.tool)}</code>`);
   const li = (it) => {
     let body;
@@ -1011,7 +1005,7 @@ function turnPanel(s, d, t) {
   // What the turn did that no section below shows (tool calls have their own heading, D140).
   const done = [t.commits && plural(t.commits, 'commit'), t.pushes && plural(t.pushes, 'push', 'pushes')].filter(Boolean).join(' · ');
   const rough = roughPatches(turnList(d, t.turn, t.turn)).filter((x) => x.kind !== 'rewound');
-  const rp = rough.length ? `<h3>Rough patches</h3><ol class="rplist">${t.failed.map((f) => `<li><span class="n">Call ${f.at}</span><span><span class="x">${{ error: 'Failed', declined: 'You declined it', blocked: 'Blocked' }[f.why]}</span>: <code>${esc(f.command ?? f.tool)}</code></span></li>`).join('')}${t.stopped ? `<li class="whole">You <span class="x">stopped Claude</span> in this turn${t.stopped > 1 ? `, ${t.stopped}×` : ''}</li>` : ''}</ol>` : '';
+  const rp = rough.length ? fold('trough', 'Rough patches', [t.failed.length && plural(t.failed.length, 'call'), t.stopped && 'you stopped Claude'].filter(Boolean).join(' · '), `<ol class="rplist">${t.failed.map((f) => `<li><span class="n">Call ${f.at}</span><span><span class="x">${{ error: 'Failed', declined: 'You declined it', blocked: 'Blocked' }[f.why]}</span>: <code>${esc(f.command ?? f.tool)}</code></span></li>`).join('')}${t.stopped ? `<li class="whole">You <span class="x">stopped Claude</span> in this turn${t.stopped > 1 ? `, ${t.stopped}×` : ''}</li>` : ''}</ol>`) : emptyFold('trough', 'Rough patches', 'No failed, declined or blocked calls, and you didn\'t stop Claude.');
   const tr = toolRows(t);
   const tools = tr.length ? fold('ttools', `<span title="Each bar: that tool's share of the turn's ${plural(t.toolCalls, 'tool call')}; a full bar would be all of them. Red: calls that failed, were declined or were blocked">Tool calls (${t.toolCalls})</span>`, tr.map((r) => `${r.tool} ${r.n}`).join(' · '), `<ul class="tcalls">${tr.map((r) => {
     // The bar has the row to itself (user review): its length is the tool's share of the turn's calls, the
@@ -1019,10 +1013,10 @@ function turnPanel(s, d, t) {
     const bad = r.error + r.declined + r.blocked;
     const tip = [`${r.tool}: ${r.n} of ${plural(t.toolCalls, 'call')}`, r.error && `${r.error} failed`, r.declined && `${r.declined} declined`, r.blocked && `${r.blocked} blocked`].filter(Boolean).join(' · ');
     return `<li title="${esc(tip)}"><code>${esc(r.tool)}</code><span class="barw" role="img" aria-label="${esc(tip)}"><i class="f" style="width:${(100 * bad / t.toolCalls).toFixed(1)}%"></i><i style="width:${(100 * (r.n - bad) / t.toolCalls).toFixed(1)}%"></i></span></li>`;
-  }).join('')}</ul>`) : '';
+  }).join('')}</ul>`) : emptyFold('ttools', 'Tool calls', 'Claude answered without calling a tool.');
   const fileRow = (f, what) => `<li><span class="p" title="${esc(f)}">${esc(f)}</span><span class="n">${what}</span></li>`;
   const files = t.files.length || t.read.length ? fold('tfiles', 'Files', [t.files.length && `${t.files.length} edited`, t.read.length && `${t.read.length} read`].filter(Boolean).join(' · '),
-    `<ul class="files">${t.files.map((f) => fileRow(f, t.created.includes(f) ? 'new' : 'edited')).join('')}${t.read.map((f) => fileRow(f, 'read')).join('')}</ul>`) : '';
+    `<ul class="files">${t.files.map((f) => fileRow(f, t.created.includes(f) ? 'new' : 'edited')).join('')}${t.read.map((f) => fileRow(f, 'read')).join('')}</ul>`) : emptyFold('tfiles', 'Files', 'No files edited or read in this turn.');
   // The same opening as every panel, and as the search result it may have come from (D130 to D133): the turn and
   // the tokens written, its time in the chip; the session's name; the way back to the session's panel where the others
   // have their button, saying under it when it also ends a search (D139). Turns are stepped in the list, or by the
@@ -1039,7 +1033,7 @@ function turnPanel(s, d, t) {
 // the section names; so does one inside the turn or right after it.
 function turnContext(d, t, top) {
   const c = t.contextByCall;
-  if (!c.length) return '';
+  if (!c.length) return emptyFold('tctx', 'Context, per call', 'No calls to Claude recorded for this turn.');
   const W = 300, H = 34, w = W / c.length, gap = c.length > 20 ? 1 : 1.5;
   // Each call's column takes the pointer, whole height, and names the call and its size (user review: the
   // explaining goes in hovers, not under the heading).
@@ -1081,8 +1075,8 @@ const tabRow = (only = false) => `<div class="ptabs"><span role="tablist" aria-l
 // The breakdown's views (D144): one entry each, so a new view only adds an entry; each draws in the same slot. The
 // choice is a preference, kept across sessions and reloads.
 const CB_VIEWS = [['calls', 'Every call'], ['time', 'Over time']];
-const PREFS = { view: 'hindsight.cbView' };
-const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(PREFS[k]); localStorage.setItem(PREFS[k], v); } catch { /* private mode */ } return null; };
+const PREFS = { view: 'hindsight.cbView', rail: 'hindsight.railW', panel: 'hindsight.panelW' };
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(PREFS[k]); if (v === null) localStorage.removeItem(PREFS[k]); else localStorage.setItem(PREFS[k], v); } catch { /* private mode */ } return null; };
 const cbView = () => (CB_VIEWS.some(([v]) => v === pref('view')) ? pref('view') : CB_VIEWS[0][0]);
 
 // Where a pick is, for the headline and the slider.
@@ -1093,43 +1087,93 @@ function cbWhere(list, i) {
 }
 const cbTotal = (list, i) => `<b>${kTokens(list[i].total)}</b> <span>in context</span><div class="kicker">${esc(cbWhere(list, i))}</div>`;
 
-// Colours shared by the views and the rows (rule 35): setup in greens, the conversation in inks; blue stays the pick's.
-const shade = (base, i, n) => `color-mix(in srgb, var(--${base}) ${Math.round(85 - (40 * i) / Math.max(1, n - 1))}%, transparent)`; // 85% to 45%: the last of a long list still shows on the dark panel
+// Colours shared by the views and the rows (D155, tokens.css): a colour per layer, the same in every session: setup, your
+// prompts, Claude's text, tool results, what Claude Code added. A layer's rows are shades of its colour, the first (its
+// largest) the layer's own, so a band and its biggest row match; blue stays the pick's.
+const shade = (layer, i, n) => `color-mix(in srgb, var(--l-${layer}) ${Math.round(100 - (50 * i) / Math.max(1, n - 1))}%, transparent)`; // 100% to 50%
 const layersOf = new WeakMap(); // ctx -> contextLayers, computed once per payload
 const cbLayers = (ctx, list) => { if (!layersOf.has(ctx)) layersOf.set(ctx, contextLayers(ctx, list)); return layersOf.get(ctx); };
-const convColour = (ctx, list, kind) => { const ks = cbLayers(ctx, list).kinds; return shade('ink', Math.max(0, ks.indexOf(kind)), ks.length); };
+// Each layer's kinds in the session, largest first (at its largest), so a row's shade never changes with the pick.
+const membersOf = new WeakMap(); // ctx -> Map(layer -> kinds)
+function layerMembers(ctx, list) {
+  if (membersOf.has(ctx)) return membersOf.get(ctx);
+  const most = new Map();
+  list.forEach((_, i) => { for (const r of inContext(ctx, list, i).conv.rows) most.set(r.kind, Math.max(most.get(r.kind) ?? 0, r.tokens)); });
+  const m = new Map();
+  for (const [k] of [...most].sort((a, b) => b[1] - a[1])) m.set(layerOf(k), [...(m.get(layerOf(k)) ?? []), k]);
+  membersOf.set(ctx, m);
+  return m;
+}
+const convColour = (ctx, list, kind) => { const l = layerOf(kind), ks = layerMembers(ctx, list).get(l) ?? [kind]; return shade(l, Math.max(0, ks.indexOf(kind)), ks.length); };
 
 const VIZ_W = 300;
+// A compaction's ink line in a chart (the glance strip, Every call), named on hover like the columns around it: the
+// line takes the pointer, and the column after it says so in its own tooltip too.
+const CP_TIP = 'Compacted before it: the conversation is counted again from here';
+const cpLine = (x, h) => `<line class="cp" x1="${x.toFixed(2)}" x2="${x.toFixed(2)}" y1="0" y2="${h}"><title>${CP_TIP}</title></line>`;
 const VIZ_H = 96; // the slot's height (D144), so switching views moves nothing; in panel.css too
 // Every call: a bar per call, Session start a lighter first column, against the session's fullest; an ink line
-// after a compaction. Each column picks its call.
+// after a compaction. Past BREAKDOWN.columns picks, a column per turn (callColumns, columnLayout). The picked call's
+// column is the hot one; a column of several calls is tinted instead, with a full-height line at the call's place in
+// it, so you see where in the turn you are. Each column picks its call (a turn's column, the turn's end).
 function cbCalls(list, i) {
-  const n = list.length, w = VIZ_W / n, gap = n > 60 ? 0.5 : n > 20 ? 1 : 1.5, peak = Math.max(...list.map((c) => c.total));
-  const cols = list.map((c, j) => {
-    const h = (c.total / peak) * VIZ_H;
-    const cls = c.start ? 'st' : 'b'; // the fullest isn't set apart here: its height and the headline show it (user review)
-    return `<g><title>${esc(cbWhere(list, j))}: ${kTokens(c.total)} in context</title><rect class="slice" data-cbcall="${j}" x="${(j * w).toFixed(2)}" y="0" width="${w.toFixed(2)}" height="${VIZ_H}"/><rect class="${cls}${j === i ? ' hot' : ''}" x="${(j * w + gap / 2).toFixed(2)}" y="${(VIZ_H - h).toFixed(2)}" width="${Math.max(0.6, w - gap).toFixed(2)}" height="${h.toFixed(2)}" rx="1"/></g>`;
+  const peak = Math.max(...list.map((c) => c.total));
+  const { byTurn, cols, place } = columnLayout(list, VIZ_W), { at } = place(VIEW_PLACE.calls);
+  const picked = cols.find((c) => i >= c.from && i <= c.to);
+  const gap = cols.length > 60 ? 0.5 : cols.length > 20 ? 1 : 1.5;
+  const tip = (c) => (c.calls === 1 ? `${cbWhere(list, c.from)}: ${kTokens(list[c.from].total)} in context`
+    : c.turns[0] === c.turns[1] ? `Turn ${c.turns[0]} · ${c.calls} calls: ${kTokens(c.value)} at its end`
+      : `Turns ${c.turns[0]}–${c.turns[1]} · ${c.calls} calls: up to ${kTokens(c.value)}`) + (c.compaction ? `. ${CP_TIP}` : '');
+  const y = (v) => VIZ_H - (v / peak) * VIZ_H;
+  const bars = cols.map((c) => {
+    const hot = c !== picked ? '' : c.calls > 1 ? ' hotturn' : ' hot';
+    return `<g><title>${esc(tip(c))}</title><rect class="slice" data-cbcall="${c.to}" x="${c.x.toFixed(2)}" y="0" width="${c.w.toFixed(2)}" height="${VIZ_H}"/><rect class="${c.start ? 'st' : 'b'}${hot}" x="${(c.x + gap / 2).toFixed(2)}" y="${y(c.value).toFixed(2)}" width="${Math.max(0.6, c.w - gap).toFixed(2)}" height="${(VIZ_H - y(c.value)).toFixed(2)}" rx="1"/></g>`;
   }).join('');
+  const needle = picked.calls > 1 ? `<line class="cbat" x1="${at(i).toFixed(2)}" x2="${at(i).toFixed(2)}" y1="0" y2="${VIZ_H}"/>` : '';
   // Calls flow on without a break between turns (user review, 2026-12-21); only a compaction draws its ink line.
-  const seps = list.map((c, j) => (c.after === 'compaction' ? `<line class="cp" x1="${(j * w).toFixed(2)}" x2="${(j * w).toFixed(2)}" y1="0" y2="${VIZ_H}"/>` : '')).join('');
-  return `<svg class="cstrip cbstrip" viewBox="0 0 ${VIZ_W} ${VIZ_H}" preserveAspectRatio="none" role="img" aria-label="A bar per call, against the session's fullest, ${kTokens(peak)}">${cols}${seps}</svg>`;
+  const seps = cols.map((c) => (c.compaction ? cpLine(c.x, VIZ_H) : '')).join('');
+  return `<svg class="cstrip cbstrip" viewBox="0 0 ${VIZ_W} ${VIZ_H}" preserveAspectRatio="none" role="img" aria-label="${byTurn ? 'A column per turn' : 'A bar per call'}, against the session's fullest, ${kTokens(peak)}">${inView(bars + seps)}${needle}</svg>`;
 }
-// Over time: the session's context as layers (setup, then the conversation by kind), a line at the pick.
+// Over time: the session's context as layers (setup, then the conversation's fixed layers, D155), on the same layout
+// as Every call (columnLayout), each pick at its slot's end (D170): Session start's layers held flat across its block,
+// then each call, the last on the content's right edge, so the area is even in the card and ends at the last call.
+// Picked, Session start's block is tinted like a picked turn; a call gets a solid blue line, the full height. Each pick
+// owns its slot, for hover and click.
 function cbTime(ctx, list, i) {
-  const { kinds, stacks } = cbLayers(ctx, list);
-  const n = list.length, peak = Math.max(...list.map((c) => c.total));
-  const pad = (8 * VIZ_W) / (state.cbW || 380); // the thumb's half width, in the slot's units (its width measured at the last render)
-  const x = (j) => (n === 1 ? VIZ_W / 2 : pad + (j * (VIZ_W - 2 * pad)) / (n - 1)), y = (v) => VIZ_H - (v / peak) * VIZ_H;
-  // Each pick's point, at its column's centre, held flat out to the slot's edges so the layers fill it.
-  const pts = [[0, 0], ...list.map((_, j) => [x(j), j]), [VIZ_W, n - 1]];
-  const band = (lo, hi, fill) => `<path d="M${pts.map(([px, j]) => `${px.toFixed(2)},${y(stacks[j][hi]).toFixed(2)}`).join('L')}L${[...pts].reverse().map(([px, j]) => `${px.toFixed(2)},${(lo < 0 ? VIZ_H : y(stacks[j][lo])).toFixed(2)}`).join('L')}Z" fill="${fill}"/>`;
-  const edge = (j) => (j <= 0 ? 0 : j >= n ? VIZ_W : (x(j - 1) + x(j)) / 2); // each pick's slice runs halfway to its neighbours
-  const slices = list.map((c, j) => `<rect class="slice" data-cbcall="${j}" x="${edge(j).toFixed(2)}" y="0" width="${(edge(j + 1) - edge(j)).toFixed(2)}" height="${VIZ_H}"><title>${esc(cbWhere(list, j))}: ${kTokens(c.total)} in context</title></rect>`).join('');
-  return `<svg class="area" viewBox="0 0 ${VIZ_W} ${VIZ_H}" preserveAspectRatio="none" role="img" aria-label="Context over time, by part, against the session's fullest, ${kTokens(peak)}">${band(-1, 0, shade('green', 0, 2))}${kinds.map((k, j) => band(j, j + 1, convColour(ctx, list, k))).join('')}<line class="pk" x1="${x(i).toFixed(2)}" x2="${x(i).toFixed(2)}" y1="0" y2="${VIZ_H}"/>${slices}</svg>`;
+  const { layers, stacks } = cbLayers(ctx, list);
+  const { cols, span, slot, place } = columnLayout(list, VIZ_W), { at } = place(VIEW_PLACE.time);
+  const peak = Math.max(...list.map((c) => c.total));
+  const pts = [[span[0], 0], ...list.map((_, j) => [at(j), j])]; // Session start (always first) from the content's start
+  // Each pick's band tops, from layerHeights (D160): a layer above zero at least the floor; setup and what Claude Code
+  // added (the session's start) never give way to it.
+  const keep = [0, ...(layers.includes('added') ? [1 + layers.indexOf('added')] : [])];
+  const tops = stacks.map((st) => { let top = VIZ_H; return layerHeights(st.map((v, k) => v - (k ? st[k - 1] : 0)), peak, VIZ_H, keep).map((h) => (top -= h)); });
+  const band = (lo, hi, fill) => `<path d="M${pts.map(([px, j]) => `${px.toFixed(2)},${tops[j][hi].toFixed(2)}`).join('L')}L${[...pts].reverse().map(([px, j]) => `${px.toFixed(2)},${(lo < 0 ? VIZ_H : tops[j][lo]).toFixed(2)}`).join('L')}Z" fill="${fill}"/>`;
+  const slices = list.map((c, j) => { const [x, w] = slot(j); return `<rect class="slice" data-cbcall="${j}" x="${x.toFixed(2)}" y="0" width="${w.toFixed(2)}" height="${VIZ_H}"><title>${esc(cbWhere(list, j))}: ${kTokens(c.total)} in context</title></rect>`; }).join('');
+  const pick = list[i].start ? `<rect class="pkblock" x="${cols[0].x.toFixed(2)}" y="0" width="${cols[0].w.toFixed(2)}" height="${VIZ_H}"/>` : `<line class="pk" x1="${at(i).toFixed(2)}" x2="${at(i).toFixed(2)}" y1="0" y2="${VIZ_H}"/>`;
+  return `<svg class="area" viewBox="0 0 ${VIZ_W} ${VIZ_H}" preserveAspectRatio="none" role="img" aria-label="Context over time, by part, against the session's fullest, ${kTokens(peak)}">${inView(band(-1, 0, 'var(--l-setup)') + layers.map((l, j) => band(j, j + 1, `var(--l-${l})`)).join(''))}${pick}${slices}</svg>`;
 }
 const cbDraw = (ctx, list, i) => (cbView() === 'time' ? cbTime(ctx, list, i) : cbCalls(list, i));
-// The slider's inset for the view: half a column less half the thumb (Every call's bars), or none (Over time's points).
-const cbInset = (n) => `--inset:${cbView() === 'time' ? '0px' : `calc(100% / ${n} / 2 - 8px)`}`;
+// Where each view puts a pick in its slot (columnLayout's place, D170): Every call at its bar's centre, Over time at the
+// slot's end (an area's point has no width). The slider follows the view on screen.
+const VIEW_PLACE = { calls: 'centre', time: 'end' };
+// The charts' own shapes stay inside the view; the svg itself draws past it (panel.css), so a pick's line on the
+// content's edge (Over time's last call) keeps its full width instead of half of it.
+const inView = (shapes) => `<defs><clipPath id="cbclip"><rect width="${VIZ_W}" height="${VIZ_H}"/></clipPath></defs><g clip-path="url(#cbclip)">${shapes}</g>`;
+const viewPlace = (list) => columnLayout(list, VIZ_W).place(VIEW_PLACE[cbView()]);
+// The slider under the views (D159, D168, D170): our own, drawn in the views' coordinates (columnLayout), so it can't
+// drift from them. Its track is the content's span; the thumb sits at the pick's place in the view on screen; the fill
+// runs from the track's start to the thumb. Keys and pointer: below.
+const scrubVars = (list, i) => {
+  const { span } = columnLayout(list, VIZ_W), pct = (x) => `${((100 * x) / VIZ_W).toFixed(3)}%`;
+  return `--a:${pct(span[0])};--b:${pct(span[1])};--p:${pct(viewPlace(list).at(i))}`;
+};
+const scrubHtml = (list, i) => `<div class="cbscrub" data-cbscrub role="slider" tabindex="0" aria-label="Pick Session start or a call" aria-valuemin="0" aria-valuemax="${list.length - 1}" aria-valuenow="${i}" aria-valuetext="${esc(cbWhere(list, i))}" style="${scrubVars(list, i)}"><span class="cbtrack"></span><span class="cbfill"></span><span class="cbthumb"></span></div>`;
+function setScrub(r, list, i) {
+  r.setAttribute('style', scrubVars(list, i));
+  r.setAttribute('aria-valuenow', i);
+  r.setAttribute('aria-valuetext', cbWhere(list, i));
+}
 
 // The rows under the views, the same in either (D144): setup (open at Session start; at every other pick one folded
 // line, folded again whenever the pick moves, user review 2026-12-21), the conversation so far, and what's new since the call before (highlighted above too). Each row a
@@ -1163,8 +1207,11 @@ function cbRows(ctx, list, i) {
   const opts = { big: at.big, total, isNew };
   // A group of one row: the row is the group, so it reads the group's shown figure (never 1.8k under a 1.7k group).
   const one = (rows, shownText) => (rows.length === 1 ? [{ ...rows[0], shownAs: shownText }] : rows);
-  const setupRows = partRows(one(at.setup.parts, shown.setup), (p, j) => shade('green', j, at.setup.parts.length), opts);
-  const itemised = ctx.start.setup.itemised ? '' : '<div class="kicker">Not itemised: the session is from before Claude Code recorded what it sent.</div>';
+  const setupRows = partRows(one(at.setup.parts, shown.setup), (p, j) => shade('setup', j, at.setup.parts.length), opts);
+  // Not itemised, setup is the first call less the estimated conversation; when a fork's or continuation's copied
+  // conversation covers it all, setup reads 0, though it was sent: say where it went.
+  const inCopied = !ctx.start.setup.total && ctx.start.copied > 0;
+  const itemised = ctx.start.setup.itemised ? '' : `<div class="kicker">Not itemised: the session is from before Claude Code recorded what it sent${inCopied ? ', so its setup can\'t be told apart from the copied conversation, which counts it' : ''}.</div>`;
   const setupHead = `<span>Setup, sent with every call</span><span class="kicker">${shown.setup}</span>`;
   // Folded, the line still says when this call added to it (tools loaded), as the rows' highlight would.
   const grew = !c.after && c.added.setup ? `<span class="cbnew">+${kTokens(c.added.setup)} new</span>` : '';
@@ -1188,7 +1235,7 @@ function breakdown(s, i) {
     <div class="cbtop"><div class="cbtot" id="cbtot">${cbTotal(list, i)}</div>
       <span class="cbicons" role="group" aria-label="How to show it">${CB_VIEWS.map(([v, l]) => `<button class="ib" data-cbview="${v}" aria-pressed="${cbView() === v}" aria-label="${l}" title="${l}">${CB_ICONS[v]}</button>`).join('')}</span></div>
     <div class="cbviz" id="cbviz">${cbDraw(ctx, list, i)}</div>
-    <input type="range" class="cbscrub" style="${cbInset(list.length)}" min="0" max="${list.length - 1}" value="${i}" data-cbscrub aria-label="Pick Session start or a call" aria-valuetext="${esc(cbWhere(list, i))}">
+    ${scrubHtml(list, i)}
   </div><div class="cbrest" id="cbrest">${cbRows(ctx, list, i)}</div>`;
 }
 
@@ -1304,6 +1351,10 @@ const CAPS = { story: 6, turns: 4, files: 5 };
 // A panel section that folds (D62): open by default and kept as the user last left it; folded, its
 // heading line keeps a short summary in view.
 const fold = (key, title, summary, body) => `<details class="fold" data-fold="${key}"${state.folded.has(key) ? '' : ' open'}><summary><h3>${title}</h3>${summary ? `<span class="kicker">${summary}</span>` : ''}</summary>${body}</details>`;
+// The same section with nothing in it (D151): every panel shows its sections, so they sit in one order everywhere;
+// an empty one is folded, says None, and opens to a line saying what would be there. Its own key, so opening it
+// never changes how the full section is kept.
+const emptyFold = (key, title, what) => `<details class="fold" data-fold="${key}:none"><summary><h3>${title}</h3><span class="kicker">None</span></summary><div class="kicker">${what}</div></details>`;
 
 // What the story holds, for its folded summary: forks, rewinds, compactions, commits and pushes, and
 // how it ended (on a question, or continued in another session).
@@ -1328,6 +1379,7 @@ function forksSummary(forks) {
 // how many of them are outside the folder.
 function filesSection(turns, cap, count) {
   const fl = fileCounts(turns);
+  if (!fl.length) return emptyFold('files', 'Files changed', 'Claude didn\'t change any files.');
   const made = fl.filter(([, , m]) => m).length;
   const out = fl.filter(([f]) => isOutside(f)).length;
   return fold('files', `Files changed${count != null ? ` (${count})` : ''}`, [made && `${made} new`, fl.length - made && `${fl.length - made} edited`, out && `${out} outside this folder`].filter(Boolean).join(' · '), fileRows(turns, cap));
@@ -1340,7 +1392,7 @@ function filesSection(turns, cap, count) {
 const strips = new Map(); // session id -> its strip, for the hover readout
 function contextSection(s, d) {
   const st = glanceBars(d);
-  if (!st) return '';
+  if (!st) return emptyFold('context', 'Context at a glance', 'No calls to Claude recorded for this session.');
   strips.set(d.id, st);
   const W = 300, H = 34, n = st.bars.length, w = W / n, gap = n > 60 ? 0.5 : n > 20 ? 1 : 1.5;
   const x = (i) => i * w;
@@ -1348,7 +1400,7 @@ function contextSection(s, d) {
   // the pointer, so a short bar is as easy to hover and click as a tall one (D70); the bars don't.
   const slices = st.bars.map((b, i) => `<rect class="slice" data-i="${i}" data-t="${b.start ? 0 : b.turn}" tabindex="${i ? -1 : 0}" role="button" aria-label="${b.start ? 'Session start' : `End of turn ${b.turn}`}: ${kTokens(b.context)} in context. Open what's in it" x="${x(i).toFixed(2)}" y="0" width="${w.toFixed(2)}" height="${H}"><title>${b.start ? 'Session start' : `End of turn ${b.turn}`}: ${kTokens(b.context)} in context. Click for what's in it</title></rect>`).join('');
   const bars = slices + st.bars.map((b, i) => `<rect class="${b.start ? 'st' : b.context === st.peak ? 'peak' : 'b'}" data-bar="${i}" x="${(x(i) + gap / 2).toFixed(2)}" y="${(H - (b.context / st.peak) * H).toFixed(2)}" width="${Math.max(0.6, w - gap).toFixed(2)}" height="${((b.context / st.peak) * H).toFixed(2)}" rx="1"/>`).join('');
-  const lines = st.compactions.map((k) => { const at = x(k).toFixed(2); return `<line class="cp" x1="${at}" x2="${at}" y1="0" y2="${H}"/>`; }).join(''); // between column k - 1 and column k
+  const lines = st.compactions.map((k) => cpLine(x(k), H)).join(''); // between column k - 1 and column k
   const cps = st.compactions.length ? ` · compacted ${st.compactions.length}×` : '';
   return fold('context', 'Context at a glance', `peak ${kTokens(st.peak)} · ends at ${kTokens(st.end)}${cps}`, `<svg class="cstrip" data-sid="${esc(d.id)}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Context at Session start, then at each turn's end: peaked at ${kTokens(st.peak)}, ended at ${kTokens(st.end)}${cps}">${bars}${lines}</svg>
     <div class="clbl">${stripSummary(st)}</div>${startedWith(s, d)}`);
@@ -1503,7 +1555,7 @@ function wholePanel(s, d, fam) {
   const rows = d.turns.length ? turnList(d, d.turns[0].turn, d.turns[d.turns.length - 1].turn) : [];
   const marks = [d.rewinds.length && plural(d.rewinds.length, 'rewind'), d.compactions.length && plural(d.compactions.length, 'compaction'), forks.length && plural(forks.length, 'fork')].filter(Boolean).join(' · ');
   const listed = withForks(rows, forks);
-  const turns = zoomed || !d.turns.length ? '' : fold('turns', `Turns (${d.turns.length})`, marks, `<div class="fhint">Click a turn to open it</div>${turnButtons(listed, foldTurns(listed, CAPS.turns))}`);
+  const turns = zoomed ? '' : !d.turns.length ? emptyFold('turns', 'Turns', 'No turns of its own.') : fold('turns', `Turns (${d.turns.length})`, marks, `<div class="fhint">Click a turn to open it</div>${turnButtons(listed, foldTurns(listed, CAPS.turns))}`);
   const kind = `${what[0].toUpperCase()}${what.slice(1)}`, tokens = s.totals.outputTokens && kTokens(s.totals.outputTokens);
   const facts = tokens ? `${kind} · <b class="kb">${tokens}</b> tokens<span class="wr"> written</span>` : kind; // .wr: not on a narrow panel
   const top = `${dhead(facts, tokens ? `${kind} · ${tokens} tokens written` : kind, f.span && shortSpan(f.span[0], f.span[1]), f.span && span(f.span[0], f.span[1]))}
@@ -1514,7 +1566,7 @@ function wholePanel(s, d, fam) {
   return `${top}
     ${split}${fold('story', 'How it went', storySummary(ev, s), storyList(ev, s))}${roughSection(rows)}${contextSection(s, d)}
     ${filesSection(d.turns, CAPS.files, s.totals.files)}
-    ${forks.length ? fold('forks', `Forks off it (${forks.length})`, forksSummary(forks), `<ul class="flist">${forks.map((c) => `<li>${sessLink(c.id)}${c.parent.redo ? ' <span class="tag t-likely">↻ likely redo</span>' : ''} <span class="meta">${c.parent.afterTurn ? `after turn ${c.parent.afterTurn}` : 'before turn 1'} · ${esc(outcome(c))}</span></li>`).join('')}</ul>`) : ''}
+    ${forks.length ? fold('forks', `Forks off it (${forks.length})`, forksSummary(forks), `<ul class="flist">${forks.map((c) => `<li>${sessLink(c.id)}${c.parent.redo ? ' <span class="tag t-likely">↻ likely redo</span>' : ''} <span class="meta">${c.parent.afterTurn ? `after turn ${c.parent.afterTurn}` : 'before turn 1'} · ${esc(outcome(c))}</span></li>`).join('')}</ul>`) : emptyFold('forks', 'Forks off it', 'No session was forked from this one.')}
     ${turns}<h3>Pick it up</h3>${cmds(s)}
     <dl>${dd('Id', s.id, 'mono')}${dd('Project', proj?.cwd ?? s.projectKey)}${dd('Branch', s.branches.join(' → ') || '–', 'mono')}</dl>
     ${warns.length ? `<p class="dwarn">${plural(warns.length, 'format warning')} in this session: ${warns.map((w) => esc(`${w.code} (${w.detail})`)).join(', ')}</p>` : ''}`;
@@ -1522,12 +1574,15 @@ function wholePanel(s, d, fam) {
 
 // ---------- render ----------
 
+let unwatchResults = () => {}; // stops watching the last results list's edge fades (watchFades)
 async function render() {
   if (state.results || state.zoom) state.linHelp = false; // the map's notes don't outlive the map
   renderHeader();
   renderRail();
   if (state.results && state.found) {
     $('view').innerHTML = resultsView();
+    unwatchResults();
+    unwatchResults = watchFades(document.querySelector('.rbody'));
     renderPreview();
     return;
   }
@@ -1968,13 +2023,13 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && state.results) { e.preventDefault(); hideResults(); return; }
   if (e.key === 'Escape' && e.target.id === 'q') { e.preventDefault(); clearTimeout(searchTimer); return; }
   if (e.key === 'Enter' && e.target.id === 'q') { clearTimeout(searchTimer); runSearch(); return; }
-  // The map's resize handle: arrow keys widen or narrow the strip.
-  if (e.target.closest?.('.vmap .grip') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+  // A resize grip (the list's, the panel's, the strip's): arrow keys move its edge.
+  const grip = e.target.closest?.('[data-grip]');
+  if (grip && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault();
-    state.mapW = Math.min(420, Math.max(100, state.mapW + (e.key === 'ArrowLeft' ? 20 : -20)));
-    $('mmap').style.setProperty('--bw', `${state.mapW}px`);
-    e.target.setAttribute('aria-valuenow', state.mapW);
-    redrawMap();
+    const side = grip.dataset.grip, d = e.key === 'ArrowRight' ? 1 : -1;
+    if (side === 'strip') sizeStrip(stripNow().width - d * STRIP.step);
+    else { sizeColumn(side, colWidth(side) + (side === 'rail' ? d : -d) * COLUMNS.step); keepColumn(side); }
     return;
   }
   if (e.key === 'Escape' && state.zoom && !state.zoom.cmp && state.hl && state.found && !e.target.matches?.('input, textarea')) {
@@ -2130,7 +2185,7 @@ function resultsView() {
   return `<div class="stage"><div class="rv"><div class="zhead z2 rhead">${actionBtn({ label: 'Back', kind: 'pri', attrs: `data-rback aria-label="Back to the ${state.zoom ? 'turns' : 'map'}"`, arrow: 'back', key: 'Esc', tip: `Back to the ${state.zoom ? 'turns' : 'map'}` })}
     <nav class="zcrumbs" aria-label="Where you are"><span class="cr">Search</span></nav><h3 class="ztitle">${qHtml(f.q)}</h3>
     <div class="ztop"><span class="rstat">${counts}</span><button class="btn sm zcoll" data-rcoll${groups.length > 1 ? '' : ' hidden'}>${allShut ? 'Expand all' : 'Collapse all'}</button></div><div class="zline"></div></div>
-    <div class="rbody">${cut ? `<p class="rnote">Showing ${n(f.results.length)} of ${n(f.total)} turns. Add a word to narrow it.</p>` : ''}
+    <div class="rbody fades">${cut ? `<p class="rnote">Showing ${n(f.results.length)} of ${n(f.total)} turns. Add a word to narrow it.</p>` : ''}
     ${f.total ? '' : '<p class="rnote">Every word has to appear in the same turn; put a phrase in "quotes" to match it exactly.</p>'}
     ${body}</div></div></div>`;
 }
@@ -2628,12 +2683,22 @@ document.addEventListener('click', (e) => {
 
 // ---------- minimap ----------
 
-// Where the zoomed view's minimap goes: a side strip beside the turn list when the view is at least
-// MAP_WIDE px wide, else a map in the header. Both draw minimap() (model.js), whose lanes are the
+// Where the zoomed view's minimap goes: a side strip beside the turn list when the list keeps its room beside it
+// (stripFit, D149), else a map in the header. Both draw minimap() (model.js), whose lanes are the
 // canvas's columns, with the canvas's colours: green lines, the lineage in coral, coral split dots,
 // ↺ rewinds as dashed rings and ▤ compactions as squares.
-const MAP_WIDE = 900;
-const mapMode = () => ($('view').clientWidth >= MAP_WIDE ? 'strip' : 'header');
+const stripNow = () => stripFit($('view').clientWidth, state.mapW);
+const mapMode = () => stripNow().mode;
+// Sets the strip to the width asked, as far as stripFit allows, and redraws it.
+function sizeStrip(asked) {
+  state.mapW = asked;
+  const fit = stripNow(), box = $('mmap'), grip = box?.querySelector('.grip');
+  if (!grip) return;
+  box.style.setProperty('--bw', `${fit.width}px`);
+  grip.setAttribute('aria-valuenow', fit.width);
+  grip.setAttribute('aria-valuemax', fit.max);
+  redrawMap();
+}
 
 // The turn rows in the list: the one in view (the first reaching past the top third) and the range
 // on screen.
@@ -2911,31 +2976,48 @@ const endScrub = () => {
 document.addEventListener('pointerup', endScrub);
 document.addEventListener('pointercancel', endScrub);
 
-// Drag the strip's left edge to resize it.
-let mapDrag = null;
+// Drag a grip to move its edge (D147, D149): the strip's and the panel's left edges, the session list's right edge.
+let gripDrag = null;
 document.addEventListener('pointerdown', (e) => {
-  if (!e.target.closest?.('.vmap .grip')) return;
+  const grip = e.target.closest?.('[data-grip]');
+  if (!grip) return;
   e.preventDefault();
-  mapDrag = { x: e.clientX, w: state.mapW };
-  $('mmap').classList.add('resizing');
+  const side = grip.dataset.grip;
+  gripDrag = { side, grip, x: e.clientX, w: side === 'strip' ? stripNow().width : colWidth(side) };
+  grip.classList.add('resizing');
 });
 document.addEventListener('pointermove', (e) => {
-  if (!mapDrag) return;
-  state.mapW = Math.min(420, Math.max(100, mapDrag.w + (mapDrag.x - e.clientX)));
-  $('mmap').style.setProperty('--bw', `${state.mapW}px`);
-  $('mmap').querySelector('.grip').setAttribute('aria-valuenow', state.mapW);
-  redrawMap();
+  if (!gripDrag) return;
+  const { side, x, w } = gripDrag, dx = e.clientX - x;
+  if (side === 'strip') sizeStrip(w - dx);
+  else sizeColumn(side, side === 'rail' ? w + dx : w - dx);
 });
-document.addEventListener('pointerup', () => { if (mapDrag) { mapDrag = null; $('mmap')?.classList.remove('resizing'); } });
+document.addEventListener('pointerup', () => {
+  if (!gripDrag) return;
+  gripDrag.grip.classList.remove('resizing');
+  if (gripDrag.side !== 'strip') keepColumn(gripDrag.side);
+  gripDrag = null;
+});
 
-// Across the breakpoint the map moves between header and strip; otherwise it just redraws.
+// Across the breakpoint the map moves between header and strip; otherwise it just redraws. The move changes the
+// list's height and width (its rows rewrap), so the list keeps the row at its top where it was, not its scrollTop.
 new ResizeObserver(() => {
   if (!state.zoom || state.zoom.cmp) return;
   const box = $('mmap');
   if (box && box.classList.contains('vmap') !== (mapMode() === 'strip')) {
-    const st = turnsEl()?.scrollTop ?? 0;
-    render().then(() => { const v = turnsEl(); if (v) v.scrollTop = st; });
-  } else redrawMap();
+    const v = turnsEl(), top = v?.getBoundingClientRect().top ?? 0;
+    const row = v && [...v.querySelectorAll('.turn[data-turn]')].find((el) => el.getBoundingClientRect().bottom > top);
+    const at = row && { s: row.dataset.s, t: row.dataset.turn, off: row.getBoundingClientRect().top - top };
+    const st = v?.scrollTop ?? 0;
+    render().then(() => {
+      const nv = turnsEl();
+      if (!nv) return;
+      const again = at && nv.querySelector(`.turn[data-s="${CSS.escape(at.s)}"][data-turn="${CSS.escape(at.t)}"]`);
+      if (again) nv.scrollTop += again.getBoundingClientRect().top - nv.getBoundingClientRect().top - at.off;
+      else nv.scrollTop = st;
+    });
+  } else if (box?.classList.contains('vmap')) sizeStrip(state.mapW);
+  else redrawMap();
 }).observe($('view'));
 
 // ---------- zoom toast (D46) ----------
@@ -3054,6 +3136,8 @@ window.addEventListener('popstate', async (e) => {
 });
 
 document.addEventListener('dblclick', (e) => {
+  const grip = e.target.closest?.('[data-grip]');
+  if (grip) { if (grip.dataset.grip === 'strip') sizeStrip(STRIP.base); else resetColumn(grip.dataset.grip); return; }
   const hit = e.target.closest?.('.rv [data-hit]');
   if (hit) { openHit(Number(hit.dataset.hit)); return; }
   // A session's card or pill (Session start, a fork's, a continuation's) opens its turns at the top; an
@@ -3064,6 +3148,43 @@ document.addEventListener('dblclick', (e) => {
 });
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+
+// ---------- resizable columns (D147) ----------
+
+// On the wide tier, the grips in the grid's gutters set the session list's and the panel's widths (--rail-w,
+// --panel-w, read by layout.css). Only a side the user dragged gets a width; the other keeps layout.css's. Each width
+// goes through fitColumns, so the limits hold and the view keeps its minimum as the window narrows. Kept per browser
+// (pref); double-click a grip to go back to layout.css's width.
+const WIDE = matchMedia('(min-width: 1100px)');
+const COL_EL = { rail: () => document.querySelector('.rail'), panel: () => $('detail') };
+const dragged = { rail: Number(pref('rail')) || null, panel: Number(pref('panel')) || null }; // px as the user left them; null: layout.css's
+const colWidth = (side) => Math.round(COL_EL[side]().getBoundingClientRect().width);
+// Fits the dragged widths to the grid; `moving` (a side being dragged) gives way first.
+function fitCols(moving = null) {
+  const grid = document.querySelector('.grid');
+  for (const side of ['rail', 'panel']) {
+    const grip = document.querySelector(`[data-grip="${side}"]`);
+    if (!WIDE.matches || !dragged[side]) { grid.style.removeProperty(`--${side}-w`); grip.setAttribute('aria-valuenow', colWidth(side)); }
+  }
+  if (!WIDE.matches || (!dragged.rail && !dragged.panel)) return;
+  const fit = fitColumns(grid.clientWidth, { rail: dragged.rail ?? colWidth('rail'), panel: dragged.panel ?? colWidth('panel') },
+    moving ?? (dragged.rail && dragged.panel ? null : dragged.rail ? 'rail' : 'panel'));
+  for (const side of ['rail', 'panel']) if (dragged[side]) {
+    grid.style.setProperty(`--${side}-w`, `${fit[side]}px`);
+    document.querySelector(`[data-grip="${side}"]`).setAttribute('aria-valuenow', fit[side]);
+  }
+}
+const sizeColumn = (side, w) => { dragged[side] = w; fitCols(side); };
+// At the end of a drag or a key press: keep the width it fitted to.
+const keepColumn = (side) => { dragged[side] = colWidth(side); pref(side, dragged[side]); };
+const resetColumn = (side) => { dragged[side] = null; pref(side, null); fitCols(); };
+for (const side of ['rail', 'panel']) {
+  const grip = document.querySelector(`[data-grip="${side}"]`);
+  grip.setAttribute('aria-valuemin', COLUMNS[side].min);
+  grip.setAttribute('aria-valuemax', COLUMNS[side].max);
+}
+fitCols();
+addEventListener('resize', () => fitCols());
 
 // ---------- theme (D123) ----------
 
@@ -3150,8 +3271,9 @@ function cbPick(id, i, live = false) {
   }
   $('cbtot').innerHTML = cbTotal(list, i);
   $('cbviz').innerHTML = cbDraw(ctx, list, i);
+  const scrub = document.querySelector('#detail [data-cbscrub]');
+  if (scrub) setScrub(scrub, list, i);
   $('cbrest').innerHTML = cbRows(ctx, list, i);
-  document.querySelector('#detail [data-cbscrub]')?.setAttribute('aria-valuetext', cbWhere(list, i));
   if (zoomed && next && !c.start) {
     const d = state.details.get(id);
     const t = d?.turns.find((x) => x.turn === c.turn);
@@ -3163,10 +3285,54 @@ function cbPick(id, i, live = false) {
   ringPick();
 }
 
-document.addEventListener('input', (e) => {
+// The slider (D159): arrow keys step one pick, Home and End go to the first and last.
+document.addEventListener('keydown', (e) => {
   const r = e.target.closest?.('#detail [data-cbscrub]');
-  if (r) cbPick(r.closest('#detail').querySelector('[data-cb]').dataset.cb, Number(r.value), true);
+  const d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
+  if (!r || (d == null && e.key !== 'Home' && e.key !== 'End')) return;
+  e.preventDefault();
+  const id = r.closest('#detail').querySelector('[data-cb]').dataset.cb, ctx = ctxOf(id);
+  if (!ctx) return;
+  const list = callList(ctx), i = Number(r.getAttribute('aria-valuenow'));
+  cbPick(id, e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : Math.max(0, Math.min(list.length - 1, i + d)), true);
 });
+
+// Pressed or dragged: the pick whose place is nearest (D162). Grabbing the thumb keeps where on it you took hold, so a
+// press never moves it; pressing the track goes to the pick nearest there. The drag is kept here, not on the element:
+// a pick that changes the panel's opening draws the panel again, slider included, and the drag goes on over the new one.
+let scrubDrag = null; // { id, grab: px from the thumb's centre to where it was taken, x: where pressed, moved } while held
+function cbScrubTo(e) {
+  const r = document.querySelector('#detail [data-cbscrub]'), ctx = scrubDrag && ctxOf(scrubDrag.id);
+  if (!r || !ctx) return;
+  const b = r.getBoundingClientRect(), list = callList(ctx);
+  const i = viewPlace(list).nearest(((e.clientX - scrubDrag.grab - b.left) / b.width) * VIZ_W);
+  if (i !== Number(r.getAttribute('aria-valuenow'))) cbPick(scrubDrag.id, i, true);
+}
+document.addEventListener('pointerdown', (e) => {
+  const r = e.target.closest?.('#detail [data-cbscrub]');
+  if (!r || e.button !== 0) return;
+  e.preventDefault();
+  r.focus();
+  const thumb = r.querySelector('.cbthumb').getBoundingClientRect(), mid = (thumb.left + thumb.right) / 2;
+  const onThumb = Math.abs(e.clientX - mid) <= thumb.width / 2;
+  scrubDrag = { id: r.closest('[data-cb]').dataset.cb, grab: onThumb ? e.clientX - mid : 0, x: e.clientX, moved: false };
+  if (!onThumb) cbScrubTo(e);
+});
+document.addEventListener('pointermove', (e) => {
+  if (!scrubDrag) return;
+  if (Math.abs(e.clientX - scrubDrag.x) > 2) scrubDrag.moved = true;
+  cbScrubTo(e);
+});
+// A press on the thumb that never dragged is a click: it picks what's nearest where it landed (picks can sit closer
+// together than the thumb is wide), as a press on the track does.
+document.addEventListener('pointerup', (e) => {
+  if (scrubDrag?.grab && !scrubDrag.moved) {
+    scrubDrag.grab = 0;
+    cbScrubTo(e);
+  }
+  scrubDrag = null;
+});
+document.addEventListener('pointercancel', () => { scrubDrag = null; });
 
 document.addEventListener('click', (e) => {
   const el = (sel) => e.target.closest?.(sel);
@@ -3185,9 +3351,9 @@ document.addEventListener('click', (e) => {
     for (const b of box.querySelectorAll('[data-cbview]')) b.setAttribute('aria-pressed', String(b === m));
     const ctx = ctxOf(box.dataset.cb);
     if (ctx) {
-      const list = callList(ctx), r = box.querySelector('[data-cbscrub]');
-      $('cbviz').innerHTML = cbDraw(ctx, list, Number(r.value));
-      r.setAttribute('style', cbInset(list.length));
+      const list = callList(ctx), r = box.querySelector('[data-cbscrub]'), i = Number(r.getAttribute('aria-valuenow'));
+      $('cbviz').innerHTML = cbDraw(ctx, list, i);
+      setScrub(r, list, i);
     }
     return;
   }
@@ -3232,14 +3398,26 @@ document.addEventListener('keydown', (e) => {
 // Esc with the dialog open only closes the dialog, never zooms out under it.
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('cinfo').open) e.stopImmediatePropagation(); }, true);
 
-// The panel's edge fades (panel.css): on at an edge while there's more past it, so a panel cut off by the window reads
-// as scrollable. Checked on scroll, on resize, and whenever its content changes (a render, a fold, a pick).
-function edgeFades() {
-  const el = $('detail');
+// Edge fades (D152, .fades in components.css): on at an edge while there's more past it, so a scroller reads as
+// scrollable, and off at the end it's scrolled to. Checked on scroll, when the scroller or any part directly in it
+// changes size (a bubble's See more, a chart redrawn: no DOM change says so), and when its content changes.
+function fadeEdges(el) {
   const more = el.scrollHeight > el.clientHeight + 1;
   el.classList.toggle('fade-top', more && el.scrollTop > 1);
   el.classList.toggle('fade-bottom', more && el.scrollTop + el.clientHeight < el.scrollHeight - 1);
 }
-$('detail').addEventListener('scroll', edgeFades, { passive: true });
-new ResizeObserver(edgeFades).observe($('detail'));
-new MutationObserver(edgeFades).observe($('detail'), { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
+// Returns a function that stops watching (a search's results list is replaced on every render).
+function watchFades(el) {
+  if (!el) return () => {};
+  const check = () => fadeEdges(el);
+  const sizes = new ResizeObserver(check);
+  const observeParts = () => { sizes.disconnect(); sizes.observe(el); for (const c of el.children) sizes.observe(c); };
+  const changes = new MutationObserver(() => { observeParts(); check(); });
+  el.addEventListener('scroll', check, { passive: true });
+  changes.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
+  observeParts();
+  check();
+  return () => { sizes.disconnect(); changes.disconnect(); el.removeEventListener('scroll', check); };
+}
+watchFades($('detail'));
+watchFades($('raillist'));

@@ -39,7 +39,7 @@ class Fixture {
 
   now() {
     const t = new Date(this.clock).toISOString();
-    this.clock += 60_000;
+    if (!this.paused) this.clock += 60_000;
     return t;
   }
 
@@ -564,10 +564,20 @@ const CASES = {
   'demo-storefront'(fx) {
     fx.cwd = '/Users/demo/code/storefront';
     const src = (f) => `${fx.cwd}/src/checkout/${f}`;
+    // Claude reads before it changes things, a call each, so a turn is several calls and the session's context breakdown
+    // has a realistic number of them (29), growing between the turns' totals, file contents a good part of it. The
+    // reads take seconds: the clock pauses
+    // for them, so every other time in the demo stays as it was.
+    const look = (s, files, ctxs) => {
+      fx.paused = true;
+      files.forEach((f, k) => s.reply({ tools: [{ name: 'Read', input: { file_path: src(f) }, result: sized(`${f} source`, 6000 + 1500 * (k % 3)) }], tokens: 150, ctx: ctxs[k] }));
+      fx.paused = false;
+      return s;
+    };
     const root = fx.session('demo-checkout').title('Checkout redesign');
-    root.prompt('Sketch the new checkout flow: cart, shipping, payment, review')
-      .reply({ text: 'Here is the flow, with a component per step.', writes: [src('Flow.tsx'), src('Steps.tsx')], tokens: 2400, ctx: 38000 })
-      .prompt('Add address autocomplete to the shipping step')
+    look(root.prompt('Sketch the new checkout flow: cart, shipping, payment, review'), ['Cart.tsx', 'Router.tsx', 'App.tsx', 'Order.ts'], [18000, 19200, 20600, 22100])
+      .reply({ text: 'Here is the flow, with a component per step.', writes: [src('Flow.tsx'), src('Steps.tsx')], tokens: 2400, ctx: 24000 });
+    look(root.prompt('Add address autocomplete to the shipping step'), ['Shipping.tsx', 'Address.ts', 'Steps.tsx', 'Form.tsx'], [30000, 38000, 47000, 55000])
       .reply({ text: 'Added, with a fallback to manual entry.', edits: [src('Shipping.tsx')], bash: ['git commit -am "Address autocomplete"'], tokens: 1800, ctx: 64000 });
     const split = root.cursor;
     // The forks happen during the work, in the order a person would make them: a layout idea tried and
@@ -578,7 +588,7 @@ const CASES = {
       .prompt('Keep the shipping section open on mobile')
       .reply({ text: 'Done.', edits: [src('OnePage.tsx')], bash: ['git commit -am "Single-page checkout"'], tokens: 700, ctx: 83000 });
 
-    root.prompt('Wire up the payment step')
+    look(root.prompt('Wire up the payment step'), ['Payment.tsx', 'payments.ts', 'Card.tsx', 'Order.ts', 'Steps.tsx'], [70000, 76000, 83000, 89000, 94000])
       .reply({ text: 'Wired to the payments API with a hand-rolled card form.', edits: [src('Payment.tsx'), `${fx.cwd}/src/api/payments.ts`], tokens: 2100, ctx: 98000 });
     const paid = root.cursor;
 
@@ -591,16 +601,16 @@ const CASES = {
     // A retry in place: the first attempt went the wrong way, so the user rewound and asked again, better.
     root.prompt('Add Apple Pay as a payment option')
       .reply({ text: 'Added a separate Apple Pay flow. It duplicates the card validation.', writes: [src('ApplePay.tsx')], tokens: 900, ctx: 121000 })
-      .rewind(paid)
-      .prompt('Add Apple Pay through the same payment form, reusing its validation')
-      .reply({ text: 'Apple Pay now goes through the shared payment form.', edits: [src('Payment.tsx')], bash: ['git commit -am "Apple Pay"'], tokens: 1500, ctx: 126000 })
-      // An ordinary turn: most of a real session looks like this.
-      .prompt('Run the checkout tests and fix what fails')
+      .rewind(paid);
+    look(root.prompt('Add Apple Pay through the same payment form, reusing its validation'), ['Payment.tsx', 'Validation.ts', 'ApplePay.ts', 'Card.tsx'], [103000, 109000, 115000, 120000])
+      .reply({ text: 'Apple Pay now goes through the shared payment form.', edits: [src('Payment.tsx')], bash: ['git commit -am "Apple Pay"'], tokens: 1500, ctx: 126000 });
+    // An ordinary turn: most of a real session looks like this.
+    look(root.prompt('Run the checkout tests and fix what fails'), ['Payment.test.tsx', 'Shipping.test.tsx', 'Flow.test.tsx'], [131000, 138000, 145000])
       .reply({ bash: [{ command: 'npm test -- checkout', error: 'Exit code 1\nTests: 2 failed, 46 passed, 48 total' }], tokens: 400, ctx: 151000 })
       .reply({ text: 'Two tests failed on the new payment form. Fixed both; all 48 pass.', reads: [src('Payment.test.tsx')], edits: [src('Payment.tsx'), src('Payment.test.tsx')], bash: ['npm test', 'git commit -am "Fix payment tests"'], tokens: 1300, ctx: 168000 })
-      .compact({ trigger: 'manual', preTokens: 168000, postTokens: 14200 })
-      .prompt('Add the order summary sidebar')
-      .reply({ text: 'Added and pushed.', writes: [src('Summary.tsx')], bash: ['git commit -am "Order summary"', 'git push'], tokens: 1300, ctx: 22000 });
+      .compact({ trigger: 'manual', preTokens: 168000, postTokens: 24000 });
+    look(root.prompt('Add the order summary sidebar'), ['Summary.tsx', 'Order.ts'], [26000, 28500])
+      .reply({ text: 'Added and pushed.', writes: [src('Summary.tsx')], bash: ['git commit -am "Order summary"', 'git push'], tokens: 1300, ctx: 31000 });
   },
 
   'demo-api-gateway'(fx) {
@@ -736,6 +746,36 @@ const CASES = {
   // mid-session (the shape grows), a drop with no compaction, a subagent call, a rewound call, a compaction;
   // a fork of it, and a session from before the records (itemised: false). Sizes are chosen so most parts
   // come to round numbers of tokens (4 characters each).
+  // The context breakdown's shapes (D168 to D170): sessions sized around the layout's limits, so its contract is
+  // checked where it bends. Calls per turn as given; each call reads a file and says a little, so the layers have
+  // content; context grows a little per call.
+  'breakdown-shapes'(fx) {
+    const grow = (s, perTurn, { from = 18000, compactAfter = null } = {}) => {
+      let ctx = from;
+      perTurn.forEach((n, t) => {
+        if (compactAfter === t) { s.compact({ trigger: 'manual', preTokens: ctx, postTokens: from + 6000 }); ctx = from + 6000; }
+        s.prompt(`Step ${t + 1} of the import`);
+        for (let c = 0; c < n; c++) {
+          ctx += 900 + ((t * 7 + c * 3) % 5) * 300;
+          s.reply({ text: sized(`Step ${t + 1}, part ${c + 1}`, 60), tools: [{ name: 'Read', input: { file_path: `${fx.cwd}/src/step${t}-${c}.js` }, result: sized('source', 400) }], ctx, tokens: 20 });
+        }
+      });
+      return s;
+    };
+    const ones = (n) => Array.from({ length: n }, () => 1);
+    grow(fx.session('bs-2'), [1]);
+    grow(fx.session('bs-5'), [2, 2]);
+    grow(fx.session('bs-12'), [3, 3, 3, 2]);
+    grow(fx.session('bs-25'), [6, 6, 6, 6]);
+    grow(fx.session('bs-26'), [6, 6, 6, 7]);
+    grow(fx.session('bs-30'), [5, 4, 6, 5, 4, 5], { compactAfter: 3 });
+    grow(fx.session('bs-99'), [20, 20, 20, 20, 18]);
+    grow(fx.session('bs-long-last'), [40, 1, 9, 50]);
+    grow(fx.session('bs-short-last'), [60, 39, 1]);
+    grow(fx.session('bs-many-turns'), ones(130));
+    const src = grow(fx.session('bs-src'), [3, 3, 3, 2]);
+    grow(continuation(src, 'bs-cont', { aiTitle: 'Import, continued' }), [3, 3], { from: 30000 });
+  },
   context(fx) {
     const cwd = fx.cwd;
     const hook = sized('Standup: 3 open PRs', 480);

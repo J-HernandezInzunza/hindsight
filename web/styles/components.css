@@ -61,3 +61,17 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .ib:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .ib[aria-pressed="true"] { background: var(--node); color: var(--green); box-shadow: 0 0 0 1px var(--line); }
 .ib:focus-visible { outline: 2px solid var(--pick); outline-offset: 1px; }
+/* A resize grip (D147): the list's and the panel's edges and the minimap strip's. A double line, centred, that
+   darkens under the pointer and while dragged; blue only for keyboard focus. Each place sets its position and size. */
+.grip { cursor: col-resize; touch-action: none; }
+.grip::after { content: ''; position: absolute; left: calc(50% - 1px); top: 50%; height: 36px; margin-top: -18px; border-left: 3px double var(--mute); opacity: .55; }
+.grip:hover::after, .grip.resizing::after { opacity: 1; border-color: var(--hover); }
+.grip:focus { outline: none; }
+.grip:focus-visible::after { opacity: 1; border-color: var(--pick); }
+/* Edge fades (D152): while a scroller (.fades) has more above or below, a soft fade to its ground (--fade-bg) at
+   that edge says so, since overlay scrollbars hide until you scroll; off at the end it's scrolled to. Sticky, so they
+   ride the edges; each place cancels their room so nothing moves. watchFades() in app.js switches them. */
+.fades::before, .fades::after { content: ''; display: block; position: sticky; z-index: 2; flex: none; height: 24px; pointer-events: none; opacity: 0; transition: opacity .15s ease; }
+.fades::before { top: 0; background: linear-gradient(var(--fade-bg), transparent); }
+.fades::after { bottom: 0; background: linear-gradient(transparent, var(--fade-bg)); }
+.fades.fade-top::before, .fades.fade-bottom::after { opacity: 1; }

@@ -2,7 +2,7 @@
 
 .zhead > .btn.pri { min-width: 144px; } /* "← Back Esc" and "← Zoom out Esc" the same width: the titles start at one x (D89) */
 /* Zoom */
-.zv { border: 1px solid var(--line); border-radius: 10px; overflow: auto; background: var(--bg); }
+.zv { border-radius: 10px; overflow: auto; background: var(--bg); }
 .zhead { position: sticky; top: 0; z-index: 3; background: var(--bg); display: flex; gap: 14px; align-items: flex-start; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .zt { flex: 1 1 260px; }
 /* Turn view header (D47): a quiet identity line under the title, and how it ended on the right. */

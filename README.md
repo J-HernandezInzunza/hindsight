@@ -57,6 +57,13 @@ Zoom into a fork: the turns it shares with its parent fold away, and a likely re
   <img alt="hindsight zoomed into a redo fork: its two inherited turns folded away, a coral marker saying it split after turn 2 and redid turn 3 with an edited prompt, with a Compare side by side button, its own two turns, and an ending on Claude's question. The minimap shows the path back to the start in coral." src="docs/images/fork-light.png">
 </picture>
 
+See what Claude had in context at any call: what was loaded before your first prompt, then how your prompts, Claude's replies and the tools' results added up, call by call.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/context-dark.png">
+  <img alt="hindsight's Context breakdown for a checkout redesign session at its last call: 31k tokens in context at the end of turn 6. An area chart over the whole session's 29 calls shows setup at the bottom, then layers for your prompts, Claude's text and tool calls, and file reads, climbing to a 168k peak, dropping where a manual compaction cleared the conversation, and rising a little in the last turn. Under it, the setup sent with every call (18k) and the conversation so far (13k): the compaction's summary, the files read since, your prompts and Claude's text, with what was new since the call before." src="docs/images/context-light.png">
+</picture>
+
 ## Privacy and security
 
 - **Local only.** It reads your transcripts on your machine and serves them on `127.0.0.1`, behind a random token. No telemetry, no network calls.

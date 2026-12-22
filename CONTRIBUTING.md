@@ -62,12 +62,13 @@ The README's screenshots show the `demo-*` fixtures (invented projects under `/U
 change to `web/` or the demo fixtures, retake them and commit the result:
 
 ```sh
-npm run screenshots   # writes docs/images/timeline-*.png and turns-*.png, light and dark
+npm run screenshots   # writes docs/images/{timeline,turns,fork,search,context}-{light,dark}.png
 ```
 
 It serves the demo fixtures from `/tmp/hindsight-demo`, so no username shows in the header, and
-captures the timeline at 1600×900 and the turn view at 1800×900 with your installed Chrome, in
-Eastern time. Set `CHROME_PATH` if
+captures each shot at 1800×900 with your installed Chrome, in Eastern time, with reduced motion so no
+shot lands mid-transition. A shot that needs the page driven (a search, the context breakdown at a
+given call) says so in `SHOTS` in `scripts/screenshots.mjs`; add new shots there. Set `CHROME_PATH` if
 Chrome isn't found. CI warns on a pull request that changes `web/` without new images.
 
 ## CI

@@ -1,7 +1,7 @@
 /* Design tokens: the colours (each with its light and dark value), the fonts. One colour, one meaning (rule 35).
    Breakpoints, used in layout.css and the view files (CSS can't put them in variables): narrow under 760px, medium
    760 to 1099px, wide from 1100px; the compare view tightens under 600px; the turn view's minimap moves from its
-   header to a side strip at 900px of view width (MAP_WIDE in app.js). */
+   header to a side strip when the turn list keeps 460px beside it (STRIP in model.js, D149). */
 
 /* Colours carry meaning only alongside a symbol and a word. Light and dark follow the system. */
 :root {
@@ -29,6 +29,20 @@
   --hit: light-dark(#ffe27a, #6b5600);
   --hit-ring: light-dark(#8a6800, #ffe27a); /* the highlight's own gold, for the current match's ring and the strip's "Match k of n": 4.8:1 on the strip, 4:1 on the fill; dark uses the light fill */
   --node: light-dark(#ffffff, #15231f);
+  /* The context breakdown's layers (D155): a colour per layer, the same in every session, none of them a colour that
+     means something else here (rule 35). Checked with the dataviz validator (CVD and normal-vision separation, 3:1)
+     on each theme's surface. What Claude Code added is a neutral grey: it isn't a part you or Claude wrote. */
+  --l-setup: light-dark(#1e8a5a, #2f9e6e);
+  --l-prompt: light-dark(#c48a00, #c78f17);
+  --l-text: light-dark(#0b98b0, #27a9bd);
+  --l-tools: light-dark(#b5652b, #d27a3d);
+  --l-added: light-dark(#a3ada9, #5b6964);
+  /* The backdrop and the regions over it (D153): the ground behind the regions, under the band's fade; a region's
+     edge, a step stronger than the lines inside it so it stays apart where its ground meets the backdrop's; and the
+     lift that sets it over the backdrop. */
+  --ground: light-dark(#e9efec, #070d0b);
+  --edge: light-dark(#c3cfca, #33473f);
+  --lift: 0 1px 2px light-dark(rgb(0 0 0 / .05), rgb(0 0 0 / .4)), 0 8px 24px light-dark(rgb(16 40 32 / .07), rgb(0 0 0 / .35));
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }

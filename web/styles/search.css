@@ -3,10 +3,12 @@
 /* Search results (D78): they take the centre while a search is on. A row: the turn's number, then who
    said it and when (and where else the words are), then the snippet with the words marked. */
 #view .rv { flex: 1; min-width: 0; }
-.rv { min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.rv { min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 10px; background: var(--bg); }
 .rv .rhead { position: static; }
 .rhead q { quotes: '“' '”'; }
-.rbody { flex: 1; min-height: 0; overflow: auto; }
+.rbody { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; --fade-bg: var(--bg); } /* thin, like the panel's */
+.rbody::before { margin-bottom: -24px; } /* its edge fades (.fades) take no room */
+.rbody::after { margin-top: -24px; }
 .rnote { margin: 0; padding: 8px 16px; font-size: 13px; color: var(--mute); border-bottom: 1px solid var(--line); }
 .rgrp + .rgrp { border-top: 1px solid var(--line); }
 /* A session's header in the results: a tinted band, so it's clear at a glance which turns belong to

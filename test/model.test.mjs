@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createExtractor } from '../src/index.mjs';
-import { families, lanes, sessionCard, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, OVERPAN, layout, MAP, forkDrop, familyStep, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, withForks, foldTurns, elapsed, shortSpan, THEMES, nextTheme, readTheme, onPath, callList, inContext, contextLayers, kindLabel, glanceBars, fmtTokens, groupTotals, barWidth } from '../web/model.js';
+import { families, lanes, sessionCard, label, splitText, startSession, chipRows, lineage, inLineage, railFilter, RAIL_FILTERS, rescale, dragPan, OVERPAN, layout, MAP, forkDrop, familyStep, minimap, turnScale, stripScale, STRIP_PAD, turnAtY, scrollForTurn, closingQuestion, isQuiet, title, hint, headerFacts, resumeCommand, eventAt, trail, isSelected, turnList, fileCounts, isOutside, foldMiddle, contextStrip, shownChange, splitInfo, story, roughPatches, toolRows, sinceSplit, contextAround, roughCounts, withForks, foldTurns, elapsed, shortSpan, THEMES, nextTheme, readTheme, onPath, callList, inContext, contextLayers, kindLabel, glanceBars, fmtTokens, groupTotals, barWidth, LAYERS, layerOf, BREAKDOWN, callColumns, columnLayout, layerHeights, COLUMNS, fitColumns, STRIP, stripFit } from '../web/model.js';
 
 function load(name) {
   const x = createExtractor({ configDir: fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)) });
@@ -1134,7 +1134,7 @@ test('contextAround: a compaction between two turns starts the next one at its a
   const d = load('demo-storefront').details['demo-checkout'];
   const [t5, t6] = [d.turns[4], d.turns[5]];
   const c = d.compactions[0];
-  assert.deepEqual(contextAround(d, t6), { start: 14200, from: 'compaction', before: c, during: null, after: null });
+  assert.deepEqual(contextAround(d, t6), { start: 24000, from: 'compaction', before: c, during: null, after: null });
   assert.deepEqual(contextAround(d, t5), { start: d.turns[3].context, from: 'prev', before: null, during: null, after: c });
   assert.deepEqual(contextAround(d, d.turns[0]), { start: d.turns[0].contextByCall[0], from: 'first', before: null, during: null, after: null });
 });
@@ -1243,14 +1243,24 @@ test('groupTotals: Setup at its own rounding (the same rows, the same number), t
   assert.deepEqual(groupTotals(600, 290, 890), { setup: '600', conv: '290' });
 });
 
-test('contextLayers: per pick, setup at the bottom, then a band per conversation kind, the largest first', () => {
+test('layerOf: every conversation kind falls in one of four fixed layers, so a kind keeps its colour in every session', () => {
+  assert.deepEqual(LAYERS, ['added', 'prompt', 'text', 'tools']); // what the session started with at the bottom (D159)
+  assert.equal(layerOf('prompt'), 'prompt');
+  assert.equal(layerOf('text'), 'text');
+  assert.equal(layerOf('tool:Read'), 'tools');
+  assert.equal(layerOf('tool:mcp__server__thing'), 'tools');
+  for (const k of ['reminder', 'summary', 'setup', 'copied', 'other', 'attachment:new-kind']) assert.equal(layerOf(k), 'added', k);
+});
+
+test('contextLayers: per pick, setup at the bottom, then the fixed layers present, in LAYERS order (D155)', () => {
   const ctx = loadContext('cx-root');
   const list = callList(ctx);
-  const { kinds, stacks } = contextLayers(ctx, list);
-  assert.equal(kinds[0], 'tool:Read');
+  const { layers, stacks } = contextLayers(ctx, list);
+  // Read, NotebookEdit, ToolSearch and Bash results are one layer; reminders and the summary another.
+  assert.deepEqual(layers, ['added', 'prompt', 'text', 'tools']);
   assert.equal(stacks.length, list.length);
   stacks.forEach((st, i) => {
-    assert.equal(st.length, kinds.length + 1);
+    assert.equal(st.length, layers.length + 1);
     assert.equal(st.at(-1), list[i].total, `the top of pick ${i} is its total`);
     for (let j = 1; j < st.length; j++) assert.ok(st[j] >= st[j - 1]);
   });
@@ -1279,3 +1289,166 @@ test('barWidth: a part above zero is never a blip (a 4% floor), the rest scales 
   assert.ok(barWidth(1, 12000) >= 4);
   assert.equal(barWidth(5, 0), 0);
 });
+
+test('fitColumns: the dragged list and panel stay in their limits and leave the view its minimum', () => {
+  const room = 1240; // a 1280 window's grid
+  assert.equal(COLUMNS.gaps, 24); // two 12px gutters (D153)
+  // Within limits and room: as asked.
+  assert.deepEqual(fitColumns(room, { rail: 280, panel: 480 }), { rail: 280, panel: 480 });
+  // Each side's own limits.
+  assert.deepEqual(fitColumns(room, { rail: 120, panel: 900 }, 'panel'), { rail: COLUMNS.rail.min, panel: room - COLUMNS.gaps - COLUMNS.view - COLUMNS.rail.min });
+  assert.deepEqual(fitColumns(1600, { rail: 999, panel: 999 }), { rail: COLUMNS.rail.max, panel: COLUMNS.panel.max });
+  // Too little room: the side being dragged gives way first, so dragging the list stops at the view's minimum.
+  assert.deepEqual(fitColumns(room, { rail: 400, panel: 500 }, 'rail'), { rail: 296, panel: 500 });
+  assert.deepEqual(fitColumns(room, { rail: 400, panel: 500 }, 'panel'), { rail: 400, panel: 396 });
+  // A narrower window with nothing dragged: the panel gives way first, then the list.
+  assert.deepEqual(fitColumns(1060, { rail: 400, panel: 640 }), { rail: 286, panel: COLUMNS.panel.min });
+  // Never under the limits, even when the window is too narrow for all three.
+  assert.deepEqual(fitColumns(900, { rail: 260, panel: 400 }), { rail: COLUMNS.rail.min, panel: COLUMNS.panel.min });
+  // A test's own limits (rule 39).
+  assert.deepEqual(fitColumns(1000, { rail: 100, panel: 100 }, null, { ...COLUMNS, rail: { min: 150, max: 300 }, panel: { min: 200, max: 400 } }), { rail: 150, panel: 200 });
+});
+
+test('stripFit: the turn view\'s side strip when the list keeps its room beside it, never squeezing the list', () => {
+  const { listMin, base, min } = STRIP;
+  // A 1280 window's view (596): the list would get 416 beside the default strip, under 460: the header map.
+  assert.deepEqual(stripFit(596, 180), { mode: 'header', width: 0, max: 0 });
+  // From a view of listMin + base: the strip, at the width asked, up to what leaves the list its room.
+  assert.deepEqual(stripFit(listMin + base, 180), { mode: 'strip', width: base, max: base });
+  assert.deepEqual(stripFit(800, 180), { mode: 'strip', width: 180, max: 800 - listMin });
+  assert.deepEqual(stripFit(800, 420), { mode: 'strip', width: 800 - listMin, max: 800 - listMin }); // a widened strip shrinks first
+  assert.deepEqual(stripFit(1400, 420), { mode: 'strip', width: 420, max: STRIP.max });
+  assert.deepEqual(stripFit(800, 60), { mode: 'strip', width: min, max: 800 - listMin });
+});
+
+// A pick list like callList's: Session start, then `perTurn[t]` calls for turn t + 1, totals rising by 10 a call.
+function picks(perTurn) {
+  const list = [{ start: true, turn: null, call: 0, of: 0, total: 100, after: null }];
+  perTurn.forEach((n, t) => { for (let c = 1; c <= n; c++) list.push({ start: false, turn: t + 1, call: c, of: n, total: 100 + 10 * list.length, after: null }); });
+  return list;
+}
+const covers = (cols, n) => { let next = 0; for (const c of cols) { assert.equal(c.from, next); assert.ok(c.to >= c.from); next = c.to + 1; } assert.equal(next, n); };
+
+test('callColumns: a column per call up to BREAKDOWN.columns, past it a column per turn as wide as its calls (D156)', () => {
+  assert.equal(BREAKDOWN.columns, 100);
+  // Up to the cap: one column a call.
+  const small = picks([3, 4]);
+  const a = callColumns(small);
+  assert.equal(a.length, small.length);
+  assert.ok(a.every((c, j) => c.from === j && c.to === j && c.calls === 1 && c.value === small[j].total));
+  // Past it: Session start alone, then each turn, its value the turn's end, its width its calls.
+  const big = picks([40, 1, 60, 5]); // 106 calls + Session start
+  const b = callColumns(big);
+  covers(b, big.length);
+  assert.deepEqual(b.map((c) => [c.start, c.turns, c.calls]), [[true, null, 1], [false, [1, 1], 40], [false, [2, 2], 1], [false, [3, 3], 60], [false, [4, 4], 5]]);
+  assert.deepEqual(b.map((c) => c.value), [100, big[40].total, big[41].total, big[101].total, big[106].total]);
+  // A compaction anywhere in a column marks it.
+  big[50].after = 'compaction';
+  assert.deepEqual(callColumns(big).map((c) => c.compaction), [false, false, false, true, false]);
+  // A test's own cap (rule 39).
+  assert.equal(callColumns(small, 5).length, 3);
+});
+
+test('callColumns: past the cap in turns too, neighbouring turns share a column, valued at their highest end', () => {
+  const list = picks(Array.from({ length: 250 }, (_, t) => (t === 10 ? 3 : 1)));
+  const cols = callColumns(list, 100);
+  covers(cols, list.length);
+  assert.ok(cols.length <= 100);
+  assert.deepEqual([cols[0].start, cols[0].calls], [true, 1]);
+  for (const c of cols.slice(1)) assert.equal(c.value, Math.max(...list.slice(c.from, c.to + 1).filter((p, k, arr) => k === arr.length - 1 || arr[k + 1].turn !== p.turn).map((p) => p.total)));
+  const third = cols[3];
+  assert.equal(third.turns[1] - third.turns[0] + 1, 3); // 250 turns in 99 columns: three turns a column
+});
+
+test('columnLayout: by call, even slots; by turn, turns by calls within a min and max (D157, D168)', () => {
+  const W = 300, { start, min, max } = BREAKDOWN;
+  assert.equal(start, 10);
+  // By call: the calls' slots even, at most slotMax (D168).
+  const sixty = columnLayout(picks([30, 29]), W);
+  assert.equal(sixty.byTurn, false);
+  const w1 = sixty.slot(1)[1];
+  assert.ok(sixty.cols.slice(1).every((c) => Math.abs(c.w - w1) < 1e-9));
+  // By turn: one turn of 150 calls among short ones takes at most `max`; a 1-call turn at least `min`.
+  const list = picks([150, 1, 80, 90, 70, 60, 85]);
+  const { byTurn, cols } = columnLayout(list, W);
+  assert.equal(byTurn, true);
+  for (const c of cols.slice(1)) assert.ok(c.w >= min - 1e-6 && c.w <= max + 1e-6, `${c.w}`);
+  assert.ok(Math.abs(cols[1].w - max) < 1e-6, 'the 150-call turn stops at max');
+  assert.ok(Math.abs(cols[2].w - min) < 1e-6, 'the 1-call turn keeps min');
+  // The slider snaps to the nearest pick's place (D162): a hair either side of a place keeps that pick.
+  const near = columnLayout(picks([3, 4]), W).place('centre');
+  for (let i = 0; i < 8; i++) { assert.equal(near.nearest(near.at(i)), i); assert.equal(near.nearest(near.at(i) + 3), i); assert.equal(near.nearest(near.at(i) - 3), i); }
+  assert.equal(near.nearest(-50), 0);
+  assert.equal(near.nearest(W + 50), 7);
+  const half = (near.at(2) + near.at(3)) / 2;
+  assert.equal(near.nearest(half - 0.01), 2);
+  assert.equal(near.nearest(half + 0.01), 3);
+});
+
+test('layerHeights: a layer above zero is never under the floor; the base never gives; the total stays true when it can (D160)', () => {
+  const H = 96, floor = BREAKDOWN.layerFloor;
+  assert.equal(floor, 2);
+  const sum = (h) => Math.round(h.reduce((a, b) => a + b, 0) * 1e6) / 1e6;
+  // No small layer: true heights.
+  assert.deepEqual(layerHeights([48, 24, 24], 96, H, [0]), [48, 24, 24]);
+  // Setup and copied (kept) and a big layer of Claude's text; prompts tiny: lifted to the floor, paid by the text.
+  const h = layerHeights([40000, 20000, 200, 30000, 0], 96000, H, [0, 1]);
+  assert.equal(h[0], 40);
+  assert.equal(h[1], 20);
+  assert.equal(h[2], floor);
+  assert.equal(h[4], 0, 'zero stays zero');
+  assert.equal(sum(h), 90.2, 'the total is the true total (40 + 20 + 0.2 + 30)');
+  assert.ok(h[3] < 30);
+  // Everything but the base tiny: the base keeps its size and the top rises by what the floor couldn't borrow.
+  const early = layerHeights([48000, 300, 100, 0, 0], 96000, H, [0]);
+  assert.deepEqual(early, [48, floor, floor, 0, 0]);
+});
+
+// The breakdown's geometry contract (D168, D170), for every session shape: what both views draw and the slider
+// follows. Each view places its picks its own way: Every call at its bars' centres, Over time at its slots' ends.
+test('columnLayout contract: content even, slots tile the span, each view\'s places in order and found again', () => {
+  const W = 300, { start, slotMax } = BREAKDOWN;
+  assert.equal(slotMax, 12);
+  const shapes = { one: [1], two: [1, 1], seven: [1, 1, 1, 1, 1, 1, 1], uneven: [3, 4], twentyFour: Array.from({ length: 24 }, () => 1),
+    twentyFive: Array.from({ length: 25 }, () => 1), sixty: [30, 29], ninetyNine: Array.from({ length: 98 }, () => 1),
+    byTurn: [150, 1, 80, 90, 70, 60, 85], longLast: [40, 1, 9, 50], shortLast: [60, 39, 1], manyTurns: Array.from({ length: 250 }, (_, t) => (t === 10 ? 3 : 1)) };
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  for (const [name, per] of Object.entries(shapes)) {
+    const list = picks(per), lay = columnLayout(list, W), n = list.length, [x0, x1] = lay.span;
+    // The content is even in the view: flush, or a group centred in it.
+    assert.ok(near(x0, W - x1) && x0 >= -1e-9, `${name}: content ${x0} | ${W - x1}`);
+    // The slots tile the span; Session start a block of its set width; by call, a slot at most slotMax.
+    let end = x0;
+    for (let i = 0; i < n; i++) {
+      const [x, w] = lay.slot(i);
+      assert.ok(near(x, end) && w > 0, `${name}: slot ${i} follows`);
+      if (!lay.byTurn && i) assert.ok(w <= slotMax + 1e-9, `${name}: slot ${i} at most slotMax`);
+      end = x + w;
+    }
+    assert.ok(near(end, x1), `${name}: the slots end at the span's end`);
+    assert.ok(near(lay.cols[0].w, start), `${name}: setup block ${lay.cols[0].w}`);
+    // Every call: each pick at its bar's centre; the first and last under the thumb (within half the widest slot).
+    const c = lay.place('centre');
+    for (let i = 0; i < n; i++) {
+      const [x, w] = lay.slot(i);
+      assert.ok(near(c.at(i), x + w / 2), `${name}: centre ${i}`);
+      assert.equal(c.nearest(c.at(i)), i, `${name}: centre finds ${i}`);
+    }
+    assert.ok(c.at(0) - x0 <= Math.max(start, slotMax) / 2 + 1e-9 && x1 - c.at(n - 1) <= Math.max(start, slotMax) / 2 + 1e-9, `${name}: centre ends under the thumb`);
+    // Over time: each pick at its slot's end, so Session start's block is passed at Home and the last call is the
+    // content's right edge at End.
+    const e = lay.place('end');
+    for (let i = 0; i < n; i++) {
+      const [x, w] = lay.slot(i);
+      assert.ok(near(e.at(i), x + w), `${name}: end ${i}`);
+      assert.equal(e.nearest(e.at(i)), i, `${name}: end finds ${i}`);
+    }
+    assert.ok(near(e.at(0), x0 + start), `${name}: Session start's place is its block's end`);
+    assert.ok(near(e.at(n - 1), x1), `${name}: the last call is the content's right edge`);
+  }
+  // Short sessions are a centred group; from 25 calls the content is flush.
+  assert.ok(columnLayout(picks([1, 1]), W).span[0] > 100);
+  assert.ok(columnLayout(picks(Array.from({ length: 24 }, () => 1)), W).span[0] > 0);
+  assert.ok(near(columnLayout(picks(Array.from({ length: 25 }, () => 1)), W).span[0], 0));
+});
+
