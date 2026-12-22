@@ -7,7 +7,7 @@
 .cc { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .cc p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
 .cc.none { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--line) 6px 7px); opacity: .5; }
-.cc mark { background: none; color: inherit; text-decoration: underline 2px var(--coral); text-underline-offset: 3px; } /* differing words: the split's colour, no fill (D98) */
+.cc mark { background: none; color: inherit; text-decoration: underline 2px var(--coral); text-underline-offset: 3px; } /* differing words: the split's colour, no fill */
 .tn2 { display: inline-grid; place-items: center; min-width: 26px; height: 20px; border-radius: 10px; border: 2px solid var(--green); font-weight: 600; font-size: 11px; color: var(--ink); }
 button.tn2 { background: var(--bg); padding: 0 4px; font-family: var(--sans); cursor: pointer; transition: border-color .12s ease, color .12s ease; }
 button.tn2:hover { border-color: var(--hover); }

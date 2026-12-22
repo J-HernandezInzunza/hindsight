@@ -13,8 +13,8 @@ const TURN_REPLY_CAP = 4000; // per turn; covers ~94% of replies whole
 const TAIL_CAP = 160;
 const SEARCH_LIMIT = 200;
 const SNIPPET = 160;
-const PLACES = 10; // the most places a search result lists (D84)
-const TEXT_CAP = 500_000; // the most /api/text sends of one prompt or reply (D79)
+const PLACES = 10; // the most places a search result lists
+const TEXT_CAP = 500_000; // the most /api/text sends of one prompt or reply
 
 const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
 const REDO_MIN_PREFIX = 12;
@@ -226,7 +226,7 @@ export function createExtractor({ configDir, now = () => new Date(), textCap = T
         branchChange: t.branchChange,
         reply: t.reply === null ? null : t.reply.slice(0, TURN_REPLY_CAP),
         replyTruncated: t.reply !== null && t.reply.length > TURN_REPLY_CAP,
-        // What Claude wrote before its last message (D85): search finds it, so the view can show it.
+        // What Claude wrote before its last message: search finds it, so the view can show it.
         earlier: t.said.slice(0, -1).map((x) => ({ text: x.slice(0, TURN_REPLY_CAP), truncated: x.length > TURN_REPLY_CAP })),
         context: t.context,
         contextByCall: t.contextByCall,
@@ -254,14 +254,14 @@ export function createExtractor({ configDir, now = () => new Date(), textCap = T
     };
   }
 
-  // What each of a session's own calls held (D143): exact totals, parts estimated from text length.
+  // What each of a session's own calls held: exact totals, parts estimated from text length.
   function context(id) {
     const s = model().sessions.find((x) => x.id === id);
     return s ? { sessionId: s.id, ...contextOf(s) } : null;
   }
 
-  // Full-text search (D77): every own turn's prompt, Claude's text and edited files, and every rewound
-  // prompt, numbered by the slot it held (D39). A turn matches when every term is in it; newest first,
+  // Full-text search: every own turn's prompt, Claude's text and edited files, and every rewound
+  // prompt, numbered by the slot it held. A turn matches when every term is in it; newest first,
   // turns found only by a file after the rest.
   // The lowercased text of each session is kept beside the model and rebuilt with it.
   let docsFor = null;
@@ -291,7 +291,7 @@ export function createExtractor({ configDir, now = () => new Date(), textCap = T
     if (!terms.length) return { q, total: 0, results: [] };
     const res = terms.map(termRegex);
     const has = (text) => res.some((re) => text.search(re) >= 0);
-    // Turns found only by a file path come last (D78): a common word floods with folder names.
+    // Turns found only by a file path come last: a common word floods with folder names.
     const found = searchDocs().filter((d) => res.every((re) => d.hay.search(re) >= 0))
       .map((d) => ({ d, fileOnly: !has(d.fields.prompt) && !has(d.fields.reply) }));
     found.sort((x, y) => x.fileOnly - y.fileOnly || cmpNullsLast(y.d.ts, x.d.ts) || cmp(x.d.sessionId, y.d.sessionId) || x.d.turn - y.d.turn);
@@ -308,7 +308,7 @@ export function createExtractor({ configDir, now = () => new Date(), textCap = T
     };
   }
 
-  // A turn's prompt and Claude's final message uncapped (D79), each with its length and its line in the
+  // A turn's prompt and Claude's final message uncapped, each with its length and its line in the
   // transcript; over textCap characters, no text. A rewound prompt is picked by its time. null: unknown.
   function text(id, turn, { rewound = null } = {}) {
     const s = model().sessions.find((x) => x.id === id);
@@ -330,7 +330,7 @@ export function createExtractor({ configDir, now = () => new Date(), textCap = T
 }
 
 // Integers in proportion to the weights that add up to total exactly: each gets its share rounded down,
-// and what's left goes one each to the largest remainders, the earlier first on a tie (rule 27).
+// and what's left goes one each to the largest remainders, the earlier first on a tie.
 export function apportion(weights, total) {
   const sum = weights.reduce((n, w) => n + w, 0);
   if (sum <= 0 || total <= 0) return weights.map(() => 0);
@@ -354,7 +354,7 @@ const CHARS_PER_TOKEN = 4; // only when nothing exact is there to scale against 
 const SETUP_PARTS = new Set(['instructions', 'skill_listing', 'agent_listing_delta', 'mcp_instructions_delta', 'hook_success']);
 const byTokens = (x, y) => y.tokens - x.tokens;
 
-// The setup parts of a session's first call, in characters (D143): system prompt, built-in tools, one part
+// The setup parts of a session's first call, in characters: system prompt, built-in tools, one part
 // per MCP server (its tools, its instructions), instruction files, the skill and agent listings, hook
 // output, an unknown attachment type as its own part, and Other.
 function setupParts(raw, isCopied) {
@@ -395,7 +395,7 @@ function setupParts(raw, isCopied) {
   return parts.filter((p) => p.chars > 0).map((p) => ({ ...p, items: p.items && p.items.filter((i) => i.chars > 0) }));
 }
 
-// start and calls for one session (D143). The first call's exact total is split over the setup parts, the
+// start and calls for one session. The first call's exact total is split over the setup parts, the
 // copied conversation and what the call added (your first prompt); every later call's growth over what
 // came in since the call before. After a compaction or a drop the count starts again: the call's whole
 // conversation, which is its total less the setup so far.
@@ -447,7 +447,7 @@ function contextOf(s) {
 }
 
 // Is `redo` (a fork's first prompt) a retry of `original` (the parent's turn after the split)?
-// Inferred, so the view labels it "likely" (D6). Rule: D18.
+// Inferred, so the view labels it "likely".
 export function redoKind(original, redo) {
   if (original == null || redo == null) return null;
   const a = oneLine(original).toLowerCase();
@@ -474,7 +474,7 @@ export function searchTerms(q) {
   return terms.join('').replace(/"/g, '').length < 2 ? [] : terms;
 }
 
-// A term as a pattern in any case (D92): a "quoted" term matches whole words, each of its spaces any run
+// A term as a pattern in any case: a "quoted" term matches whole words, each of its spaces any run
 // of whitespace; a bare word matches anywhere, inside longer words too. termRegex in web/model.js.
 function termRegex(t) {
   const lit = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -485,11 +485,11 @@ function termRegex(t) {
   return new RegExp(`${before}${p.split(' ').map(lit).join('\\s+')}${after}`, 'giu');
 }
 
-// Every match in a turn (D84), counted as the view marks them: a run of characters any term covers.
+// Every match in a turn, counted as the view marks them: a run of characters any term covers.
 // Places are the snippets that show them, in reading order (prompt, each of Claude's messages, files):
 // a place starts up to 60 characters before its first match and takes every match that ends inside it,
 // so the matches a place counts are exactly the ones its snippet shows.
-// shown: the turn view draws that text (the prompt and every message of Claude's, D85; files only as
+// shown: the turn view draws that text (the prompt and every message of Claude's; files only as
 // chips, not a text to mark). At most PLACES; count still counts every match.
 function placesOf(d, res) {
   const texts = [

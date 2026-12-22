@@ -6,7 +6,7 @@
 .btn:hover { border-color: var(--ink); }
 .btn:disabled { opacity: .45; cursor: default; border-color: var(--line); }
 .btn.pri { background: var(--band); border-color: var(--band); color: #fff; }
-/* The ink border is lost on the band, so a primary button lightens on hover and darkens while pressed (D137). */
+/* The ink border is lost on the band, so a primary button lightens on hover and darkens while pressed. */
 .btn.pri:hover:not(:disabled) { background: color-mix(in srgb, var(--band) 84%, #fff); border-color: color-mix(in srgb, var(--band) 84%, #fff); }
 .btn.pri:active:not(:disabled) { background: color-mix(in srgb, var(--band) 80%, #000); border-color: color-mix(in srgb, var(--band) 80%, #000); }
 .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 99px; margin-right: 6px; white-space: nowrap; }
@@ -17,27 +17,27 @@
 .t-q { background: color-mix(in srgb, var(--ask) 16%, transparent); color: var(--ask); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .chip { font-size: 12px; padding: 1px 7px; border-radius: 5px; background: var(--panel); border: 1px solid var(--line); white-space: nowrap;
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; } /* never wider than its card: cut with "…" (D74) */
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; } /* never wider than its card: cut with "…" */
 .chip.c { background: color-mix(in srgb, var(--green) 14%, transparent); border-color: transparent; }
 .chip.rwc { border: 1.5px dashed var(--mute); background: transparent; color: var(--mute); }
 .chip.cpc { border: 1.5px solid var(--mute); background: transparent; color: var(--mute); }
-/* A rough patch (D94): failed, declined or blocked calls, or a stop; trouble's colour with a "!", no fill. */
+/* A rough patch: failed, declined or blocked calls, or a stop; trouble's colour with a "!", no fill. */
 .chip.rp { border: 1.5px solid color-mix(in srgb, var(--trouble) 55%, transparent); background: transparent; color: var(--trouble); }
 .btn.pri kbd { background: transparent; color: var(--lime); border-color: color-mix(in srgb, var(--lime) 50%, transparent); }
 .link { background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; color: var(--ink); font-size: inherit; }
-.zrow .btn { width: 100%; min-height: 52px; font-size: 14px; } /* room for a second line, so zooming in and out never shifts the panel (D109) */
+.zrow .btn { width: 100%; min-height: 52px; font-size: 14px; } /* room for a second line, so zooming in and out never shifts the panel */
 .zrow { display: grid; gap: 4px; justify-items: center; }
-/* Who said it (D126): one label wherever a prompt, a reply or a file is quoted (speaker() in app.js builds it). You in
+/* Who said it: one label wherever a prompt, a reply or a file is quoted (speaker() in app.js builds it). You in
    grey, Claude in green, Claude asking you something in violet, a file in ink. Places set only its spacing. */
 .who { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
 .who.is-claude { color: var(--green); }
 .who.is-asked { color: var(--ask); }
 .who.is-file { color: var(--ink); }
-/* A disclosure chevron (D125), for anything that folds (the panel's sections, the rail's projects): drawn, not a
+/* A disclosure chevron, for anything that folds (the panel's sections, the rail's projects): drawn, not a
    text triangle, pointing right when folded and down when open, turning between. Put it on a summary's ::before. */
 .fold > summary::before, .rail summary::before, .cbsetup > summary::before { content: ''; flex: none; width: 8px; height: 8px; margin: 0 4px 2px 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; color: var(--mute); }
 .fold[open] > summary::before, .rail details[open] summary::before, .cbsetup[open] > summary::before { transform: rotate(45deg); margin-bottom: 5px; }
-/* An action button (actionBtn, D107, D108): its arrow and key chip are icons, 18px slots centred on the label's line;
+/* An action button (actionBtn): its arrow and key chip are icons, 18px slots centred on the label's line;
    the faster way, when it has one, a quiet second line inside the button. */
 .btn.act { display: inline-grid; justify-items: center; align-content: center; gap: 1px; }
 .btn.act .lbl { display: inline-flex; align-items: center; gap: 6px; }
@@ -56,19 +56,19 @@ kbd { font: 600 11px var(--mono); border: 1px solid var(--line); border-bottom-w
 .btn.act .sub kbd { margin-left: 2px; height: 16px; }
 .btn.act .sub { display: inline-flex; align-items: center; gap: 4px; }
 .btn.sm { min-height: 28px; padding: 2px 10px; font-size: 12.5px; }
-/* An icon button (D144): the breakdown's views, the ⓘ, a dialog's ×. Pressed: a raised chip in green. */
+/* An icon button: the breakdown's views, the ⓘ, a dialog's ×. Pressed: a raised chip in green. */
 .ib { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--mute); cursor: pointer; }
 .ib:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .ib[aria-pressed="true"] { background: var(--node); color: var(--green); box-shadow: 0 0 0 1px var(--line); }
 .ib:focus-visible { outline: 2px solid var(--pick); outline-offset: 1px; }
-/* A resize grip (D147): the list's and the panel's edges and the minimap strip's. A double line, centred, that
+/* A resize grip: the list's and the panel's edges and the minimap strip's. A double line, centred, that
    darkens under the pointer and while dragged; blue only for keyboard focus. Each place sets its position and size. */
 .grip { cursor: col-resize; touch-action: none; }
 .grip::after { content: ''; position: absolute; left: calc(50% - 1px); top: 50%; height: 36px; margin-top: -18px; border-left: 3px double var(--mute); opacity: .55; }
 .grip:hover::after, .grip.resizing::after { opacity: 1; border-color: var(--hover); }
 .grip:focus { outline: none; }
 .grip:focus-visible::after { opacity: 1; border-color: var(--pick); }
-/* Edge fades (D152): while a scroller (.fades) has more above or below, a soft fade to its ground (--fade-bg) at
+/* Edge fades: while a scroller (.fades) has more above or below, a soft fade to its ground (--fade-bg) at
    that edge says so, since overlay scrollbars hide until you scroll; off at the end it's scrolled to. Sticky, so they
    ride the edges; each place cancels their room so nothing moves. watchFades() in app.js switches them. */
 .fades::before, .fades::after { content: ''; display: block; position: sticky; z-index: 2; flex: none; height: 24px; pointer-events: none; opacity: 0; transition: opacity .15s ease; }

@@ -144,7 +144,7 @@ const gone = async (pid) => {
   }
 };
 
-test('serve --detach reuses the server already running for the config dir, at the requested session (#13)', { timeout: 20_000 }, async (t) => {
+test('serve --detach reuses the server already running for the config dir, at the requested session', { timeout: 20_000 }, async (t) => {
   const detach = detachIn(t);
   const first = detach('--session', 'sf-root');
   const second = detach('--session', 'sf-fork');

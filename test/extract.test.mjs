@@ -469,7 +469,7 @@ test('demo (README screenshots): parses cleanly and shows a rewind, a compaction
   for (const name of ['demo-api-gateway', 'demo-docs-site']) assert.deepEqual(open(name).index.warnings, []);
 });
 
-test('rough-patches: tools by name, failed calls with why, stops and files read (D95)', () => {
+test('rough-patches: tools by name, failed calls with why, stops and files read', () => {
   const { index, session } = open('rough-patches');
   assert.deepEqual(index.warnings, []);
   const turns = session('rp-main').turns;
@@ -507,7 +507,7 @@ test('failed: a long command is cut to 200 characters', () => {
   assert.equal(turn.failed[0].command, `echo ${'x'.repeat(195)}`);
 });
 
-// What's in context (D143). The fixture's sizes are chosen so parts come to round numbers: 4 characters a
+// What's in context. The fixture's sizes are chosen so parts come to round numbers: 4 characters a
 // token at the start, 1 in 10 for the drop, 1 in 2 after the compaction, 1 in 5 for the fork.
 function openContext() {
   const x = createExtractor({ configDir: path.join(FIXTURES, 'context'), now: () => new Date(NOW) });
@@ -597,7 +597,7 @@ test('context: an unknown session is null; a session with no call of its own has
   assert.equal(x.session('fn-a').start, null);
 });
 
-test('context: on every fixture the numbers reconcile (D143 rules)', () => {
+test('context: on every fixture the numbers reconcile as the data contract says', () => {
   const sum = (o) => Object.values(o).reduce((n, v) => n + v, 0);
   for (const name of fs.readdirSync(FIXTURES)) {
     const x = createExtractor({ configDir: path.join(FIXTURES, name) });

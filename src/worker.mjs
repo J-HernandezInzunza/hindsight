@@ -1,4 +1,4 @@
-// The extractor, in a worker thread (D120): reading the transcripts takes seconds on a large config dir, and on
+// The extractor, in a worker thread: reading the transcripts takes seconds on a large config dir, and on
 // the main thread it held up everything, the page itself included. The server sends each API call here and
 // awaits the answer; the extractor and its read cache live as long as the server does.
 

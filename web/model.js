@@ -57,9 +57,9 @@ export function lanes(family) {
   return out;
 }
 
-// A session's card (D99): all its own turns, with stats over them, or null when it has none; and the turn each
+// A session's card: all its own turns, with stats over them, or null when it has none; and the turn each
 // fork leaves after, later splits first, kept within the card's turns (one taken before its first turn leaves
-// from the top of them, first - 1). A root's first turn has no card of its own (D94): its card starts at turn 1.
+// from the top of them, first - 1). A root's first turn has no card of its own: its card starts at turn 1.
 export function sessionCard(session, detail, family) {
   const turns = detail.turns;
   const forks = forksLaterFirst(family, session.id);
@@ -73,7 +73,7 @@ export function sessionCard(session, detail, family) {
     pushes: turns.reduce((n, t) => n + t.pushes, 0),
     files: new Set(turns.flatMap((t) => t.files)).size,
     outputTokens: turns.reduce((n, t) => n + t.outputTokens, 0),
-    ...roughCounts(turns), // rough patches (D94, D95)
+    ...roughCounts(turns), // rough patches
     rewinds: detail.rewinds.length,
     compactions: detail.compactions.length,
     start: turns[0].ts,
@@ -103,7 +103,7 @@ export function inLineage(line, id, from) {
   return from === 'end' ? upTo === Infinity : from <= upTo;
 }
 
-// The trail of a selection (D40): the connectors that light up. sel: { id, at }, at a card's first
+// The trail of a selection: the connectors that light up. sel: { id, at }, at a card's first
 // turn, 'end' for its outcome card, or 'whole' for the whole session. Like lineage(), except a card
 // lights its own column only up to itself, and an ancestor's reaches half a turn past the split, to its
 // split dot (layout() carries that stretch as the last turn + 0.5). Read it with inLineage().
@@ -119,7 +119,7 @@ export function isSelected(sel, id, from) {
   return sel.at === 'whole' || String(sel.at) === String(from);
 }
 
-// Whether a session's card or pill (from 'whole') or its outcome card ('end') is on the path to the pick (D128): the
+// Whether a session's card or pill (from 'whole') or its outcome card ('end') is on the path to the pick: the
 // trail runs through it and it isn't the pick itself. The path is coral; the pick, blue. An outcome card is never on a
 // path (the path ends at it only when it's picked). line: trail()'s.
 export function onPath(line, sel, id, from) {
@@ -127,7 +127,7 @@ export function onPath(line, sel, id, from) {
   return line.has(id) && !isSelected(sel, id, from);
 }
 
-// A card's turn list for the panel (D37, D39): its turns in order. Each rewind's discarded prompts come
+// A card's turn list for the panel: its turns in order. Each rewind's discarded prompts come
 // first, struck, numbered by the slot each held (afterTurn + 1 + i); the last carries the discarded
 // turns' commits and file edits; then the kept turn with the same number (kept: true). Compactions sit
 // after the turn they followed. A rewind or compaction outside the session's turns goes to its nearest
@@ -157,7 +157,7 @@ export function turnList(detail, from, to) {
   return rows;
 }
 
-// A session's turn list with a row where each fork left it (D100): { kind: 'fork', id, afterTurn, redo }, after
+// A session's turn list with a row where each fork left it: { kind: 'fork', id, afterTurn, redo }, after
 // the turn it split after (and that turn's compactions), before the next turn's rows; in split order.
 export function withForks(rows, forks) {
   const out = [...rows];
@@ -169,7 +169,7 @@ export function withForks(rows, forks) {
   return out;
 }
 
-// Which rows of a long Turns list stay in view (D100), like How it went: the first cap - 1 turns and the last,
+// Which rows of a long Turns list stay in view, like How it went: the first cap - 1 turns and the last,
 // and every fork row with the turn it left after. A turn's struck rewound prompts (before it) and its compactions
 // (after it) go with it. A boolean per row; null when every turn fits.
 export function foldTurns(rows, cap) {
@@ -180,13 +180,13 @@ export function foldTurns(rows, cap) {
   return rows.map((r) => r.kind === 'fork' || keep.has(turnOf(r)));
 }
 
-// Rough patches counted over some turns (D94, D95): failed calls by why (failed: errors only), and stops.
+// Rough patches counted over some turns: failed calls by why (failed: errors only), and stops.
 export function roughCounts(turns) {
   const why = (w) => turns.reduce((n, t) => n + t.failed.filter((f) => f.why === w).length, 0);
   return { failed: why('error'), declined: why('declined'), blocked: why('blocked'), stopped: turns.reduce((n, t) => n + t.stopped, 0) };
 }
 
-// A range's rough patches (D94), in turn order: each rewind (with the prompt that replaced it), then the
+// A range's rough patches, in turn order: each rewind (with the prompt that replaced it), then the
 // turn's failed calls grouped by why (error, declined, blocked), then the times you stopped Claude.
 // rows: turnList's.
 export function roughPatches(rows) {
@@ -208,7 +208,7 @@ export function roughPatches(rows) {
 }
 
 // A turn's tool calls by tool, most used first (then by name), with how many came back failed, declined
-// or blocked (D95).
+// or blocked.
 export function toolRows(turn) {
   const count = (tool, why) => turn.failed.filter((f) => f.tool === tool && f.why === why).length;
   return Object.entries(turn.tools)
@@ -216,7 +216,7 @@ export function toolRows(turn) {
     .sort((a, b) => b.n - a.n || (a.tool < b.tool ? -1 : 1));
 }
 
-// Since the split (D94): the parent's own turns after the fork left it, and the fork's, with how each ended.
+// Since the split: the parent's own turns after the fork left it, and the fork's, with how each ended.
 export function sinceSplit(fork, parent, parentDetail) {
   const after = parentDetail.turns.filter((t) => t.turn > fork.parent.afterTurn);
   return {
@@ -260,7 +260,7 @@ export function contextAround(detail, t) {
   };
 }
 
-// The Context section's strip (D61, D64). A long session gets a bar per turn (how full the context was at
+// The Context section's strip. A long session gets a bar per turn (how full the context was at
 // its last call); a short one (SHORT_SESSION turns or fewer) a bar per call, one sequence (the hover readout
 // names each bar's turn). Each bar carries the size before it (prev: the last known), for the readout. The fullest is marked; compactions are positions between bars (after the n-th); start
 // and end are the first and last known sizes. null when no turn recorded any.
@@ -289,13 +289,13 @@ export function contextStrip(turns, compactions) {
 // A token count as the view shows it: tenths of a million from 1M, whole thousands from 10,000, tenths of a thousand
 // from 1,000 (3.9k), else as is
 // (kTokens in app.js formats these). shownChange is the change between two counts as shown, so the shown
-// before plus the change is always the shown after (D72); rounding the raw difference could be off by one.
+// before plus the change is always the shown after; rounding the raw difference could be off by one.
 export const shownTokens = (n) => (n >= 1e6 ? Math.round(n / 1e5) * 1e5 : n >= 1e4 ? Math.round(n / 1000) * 1000 : n >= 1000 ? Math.round(n / 100) * 100 : n);
 export const shownChange = (before, after) => shownTokens(after) - shownTokens(before);
 
-// ---------- what's in context (D143, D144) ----------
+// ---------- what's in context ----------
 
-// Context at a glance (D144): Session start as the first column, then each turn's end (a turn with no call has none),
+// Context at a glance: Session start as the first column, then each turn's end (a turn with no call has none),
 // each with the column before it for the readout; the fullest, the end, and where compactions fall (before column k).
 export function glanceBars(d) {
   if (!d.start) return null;
@@ -328,7 +328,7 @@ const tokenRows = (m) => [...m].map(([kind, tokens]) => ({ kind, label: kindLabe
 // What's in context at pick i: setup (the start's parts, plus what loaded later), the conversation so far by kind
 // (a fork's copied conversation first, until a compaction or a drop starts the count again from that call's whole
 // conversation), what the call added, and the largest row of either group (the rows' bars measure against it).
-// Setup and the conversation add up to the pick's exact total (D143's rules).
+// Setup and the conversation add up to the pick's exact total, as docs/data-contract.md says they must.
 export function inContext(ctx, list, i) {
   let late = 0;
   let conv = new Map(ctx.start.copied ? [['copied', ctx.start.copied]] : []);
@@ -350,7 +350,7 @@ export function inContext(ctx, list, i) {
   };
 }
 
-// The context breakdown's charts (D156 to D168): the tunable sizes. Widths are in the view's 300 units (~1px each on
+// The context breakdown's charts: the tunable sizes. Widths are in the view's 300 units (~1px each on
 // the panel), heights in its 96 (1px each).
 export const BREAKDOWN = {
   columns: 100,  // past this many picks, a column per turn (12% of sessions pass it: scan, 2026-12-21)
@@ -361,8 +361,8 @@ export const BREAKDOWN = {
   layerFloor: 2, // Over time: a layer above zero is never thinner than this
 };
 
-// Over time's band heights at one pick (D160), in the view's units: each layer's tokens against the session's peak,
-// but a layer above zero is never under BREAKDOWN.layerFloor (rule 47's floor, for the chart). A lifted layer's extra
+// Over time's band heights at one pick, in the view's units: each layer's tokens against the session's peak,
+// but a layer above zero is never under BREAKDOWN.layerFloor ('s floor, for the chart). A lifted layer's extra
 // comes from the layers that aren't `keep` (setup and what the session started with stay flat, never dipping),
 // shared by how far each is above the floor; when they can't give it all (early calls, all tiny), the top rises by
 // what's left rather than the base dipping.
@@ -378,12 +378,12 @@ export function layerHeights(values, peak, H, keep, floor = BREAKDOWN.layerFloor
   return out;
 }
 
-// Where the breakdown's picks go (D168), in the view's W units: the one geometry both views draw and the slider
+// Where the breakdown's picks go, in the view's W units: the one geometry both views draw and the slider
 // follows. Session start is a block of BREAKDOWN.start. By call, the calls' slots are even; by turn, each column is as
 // wide as its calls at one scale, held within min and max (the scale found by halving; min and max give way when the
 // columns can't keep them). Either way a call's slot is at most slotMax. The content is even in the view: flush to
 // both edges when it fills it, else a group centred in it. Returns span ([x0, x1], the content: the slider's track),
-// slot(i) ([x, w]), and place(kind): where each view puts a pick in its slot (D170), as { at(i), nearest(x) }:
+// slot(i) ([x, w]), and place(kind): where each view puts a pick in its slot, as { at(i), nearest(x) }:
 // - 'centre', Every call: at its bar's centre, the first and last within half a slot of the span's ends;
 // - 'end', Over time: at its slot's end, so Session start's block is passed at Home and the last call is the content's
 //   right edge at End (an area's point has no width, so a centred last point would leave half a slot after it).
@@ -420,7 +420,7 @@ export function columnLayout(list, W, cfg = BREAKDOWN) {
   };
   return { byTurn, cols, span, slot, place };
 }
-// The breakdown's columns (D156). Up to `cap` picks, a column a call. Past it, Session start, then a column per turn,
+// The breakdown's columns. Up to `cap` picks, a column a call. Past it, Session start, then a column per turn,
 // valued at the turn's end; and past the cap in turns too, neighbouring turns share a column, valued at their highest
 // end. Every pick is in exactly one column: { from, to } (indices in the list), calls, turns ([first, last] or null),
 // start, value, compaction (a call in it came after one). columnLayout gives them their places.
@@ -439,7 +439,7 @@ export function callColumns(list, cap = BREAKDOWN.columns) {
   return cols;
 }
 
-// The conversation's layers (D155, D159), in stacking order: what Claude Code added first (a fork's or continuation's
+// The conversation's layers, in stacking order: what Claude Code added first (a fork's or continuation's
 // copied conversation, reminders, a compaction's summary, setup loaded later, anything else), so what the session
 // started with sits at the bottom with setup and what it grew lies on top; then your prompts, Claude's text and tool
 // calls, tool results (every tool's). Fixed, so a kind has the same colour in every session; each tool keeps its row.
@@ -473,9 +473,9 @@ export function fmtTokens(n) {
   return v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : String(v);
 }
 
-// The breakdown's two group totals (D144): Setup at its own rounding, so the same rows always read the same, and the
-// conversation as the shown total less shown Setup, so the two add up to the headline as shown (rule 27, as
-// shownChange, D72). A conversation that's there but under what the headline shows reads "<0.1k" ("<1k" from 10k).
+// The breakdown's two group totals: Setup at its own rounding, so the same rows always read the same, and the
+// conversation as the shown total less shown Setup, so the two add up to the headline as shown (as
+// shownChange does). A conversation that's there but under what the headline shows reads "<0.1k" ("<1k" from 10k).
 export function groupTotals(setup, conv, total) {
   const s = shownTokens(setup);
   const c = shownTokens(total) - s;
@@ -535,7 +535,7 @@ function turnOf(detailOf, d, turn) {
   return (inh && detailOf(inh.sessionId)?.turns?.find((t) => t.turn === turn)) ?? inh ?? null;
 }
 
-// How a fork split from its parent, for its panel (D94, D105, D106): the last shared turn's prompt, Claude's reply
+// How a fork split from its parent, for its panel: the last shared turn's prompt, Claude's reply
 // to it and when it was sent; the parent's next prompt and when; the fork's first and when; the redo guess; and
 // the other forks at the same split, each with when its first turn was.
 export function splitInfo(family, detailOf, fork) {
@@ -557,7 +557,7 @@ export function splitInfo(family, detailOf, fork) {
   };
 }
 
-// The whole session as a story (D39), in order: the turns it shares with its parent, how it started,
+// The whole session as a story, in order: the turns it shares with its parent, how it started,
 // each rewind (tried, then went with), compactions, forks left, pushes, and how it ended (or where it
 // continued). Events: { kind, ... }; turn or afterTurn place each one.
 export function story(family, detailOf, s) {
@@ -592,10 +592,10 @@ export function story(family, detailOf, s) {
   return ev.sort((a, b) => a[0] - b[0]).map(([, e]) => e);
 }
 
-// ---------- the map's geometry (D99) ----------
+// ---------- the map's geometry ----------
 
 // Every size on the map, in px, in one place to read and tune. Even numbers throughout, so nothing lands on a
-// half pixel (rule 26). Plain data: layout() takes it as its last argument, so a test can pass its own.
+// half pixel. Plain data: layout() takes it as its last argument, so a test can pass its own.
 export const MAP = {
   pad: 20, // around the whole map
   lane: { width: 250, gap: 56 }, // a column, and the gap between columns
@@ -607,7 +607,7 @@ export const MAP = {
   // through the card's edge, across, down a rounded corner, a short line into its pill, the pill, and a short
   // line out of it into the fork's card.
   fork: { corner: 24, lineIn: 2, pill: 22, lineOut: 12 },
-  // A card that forks leave has a turn scale under its header, so you can read where each fork left (D103). One
+  // A card that forks leave has a turn scale under its header, so you can read where each fork left. One
   // scale per family: the same turns are the same length on every card.
   scale: {
     // The steps, finest first. Each halves the px a turn of the one before; numbers (the first turn, then every
@@ -624,7 +624,7 @@ export const MAP = {
     ],
     maxHeight: 400, // the family's step: the finest at which its longest card with a scale fits this
     minHeight: 96, // a card shorter than this at the family's step takes the next finer one (2x), once
-    dotGap: 16, // forks a turn apart keep their dots this far apart (rule 34)
+    dotGap: 16, // forks a turn apart keep their dots this far apart
     bottom: 12, // under the last turn
   },
 };
@@ -659,8 +659,8 @@ export function cardScale(card, afters, step, scale = MAP.scale) {
 }
 
 // Each session's card (sessionCard), sized: head is its header (headHeight(s, card)), then its turn scale if forks
-// leave it, at the family's step (D103), else it's compact. Forks that leave at one split stretch to the tallest
-// of them, so they start and end level (rule 17). Session id -> { card, splits, head, compact, scale, h }.
+// leave it, at the family's step, else it's compact. Forks that leave at one split stretch to the tallest
+// of them, so they start and end level. Session id -> { card, splits, head, compact, scale, h }.
 function sizeCards(family, detailOf, headHeight, map) {
   const cards = new Map(family.members.map((s) => [s.id, sessionCard(s, detailOf(s.id), family)]));
   const scaled = [...cards.values()].filter((c) => c.card && c.splits.length);
@@ -694,7 +694,7 @@ function forkPaths(x, y, edge, tx, fork) {
   };
 }
 
-// Where everything on a family's map goes (D99): one card per session with turns, its outcome card (or its
+// Where everything on a family's map goes: one card per session with turns, its outcome card (or its
 // continuation's pill) below it, and each fork's column starting forkDrop() below the dot it leaves from.
 // detailOf: session id -> its detail. headHeight(s, card): the estimated height of a card's header box.
 // Returns the canvas size W x H, and:
@@ -801,7 +801,7 @@ export function minimap(family, detailOf) {
   return { lanes: Math.max(...lane.values()) + 1, maxTurn, sessions, keys };
 }
 
-// Where the turn view's minimap goes (D149): a side strip when the turn list keeps STRIP.listMin beside it at the
+// Where the turn view's minimap goes: a side strip when the turn list keeps STRIP.listMin beside it at the
 // strip's default width, else the map in the header. The strip is as wide as asked (dragged), within its limits and
 // never past what leaves the list its room: a narrower view shrinks a widened strip before it moves to the header.
 export const STRIP = {
@@ -879,7 +879,7 @@ export function scrollForTurn(rows, u) {
 }
 
 // The question a reply ends on, split from the rest so the turn view can show both its start and the
-// question (D57): the final paragraph, or the last sentence when there's no paragraph break or the
+// question: the final paragraph, or the last sentence when there's no paragraph break or the
 // paragraph is long. A whole reply: body + question is the reply. A reply hindsight cut: the same taken
 // from the stored tail (the message's last characters); with no boundary in it, from its first whole word.
 // null when there is nothing to show.
@@ -924,7 +924,7 @@ export const RAIL_FILTERS = [
 // is shown too, as part of the fork; hits (and the counts) stay the matches alone.
 export function railFilter(fams, projectName, q, on) {
   const text = q.trim().toLowerCase();
-  // With quotes, search's terms, each in the name or the project (D92); without, the text as typed.
+  // With quotes, search's terms, each in the name or the project; without, the text as typed.
   const res = text.includes('"') ? queryTerms(text).map(termRegex) : null;
   const has = res ? (s) => res.every((re) => s.search(re) >= 0) : (s) => s.includes(text);
   const tests = RAIL_FILTERS.filter((f) => on.has(f.key)).map((f) => f.test);
@@ -973,7 +973,7 @@ export function dragPan(start, delta, max) {
 // Branches that don't name a piece of work.
 const TRUNKS = new Set(['main', 'master', 'trunk', 'develop', 'dev']);
 
-// What a session is called (D43): the name you gave it or Claude's title; for a fork, its first prompt
+// What a session is called: the name you gave it or Claude's title; for a fork, its first prompt
 // (what it tried); else the last branch it worked on that names the work; else nothing. A root's first
 // prompt is never its title: its first-prompt card already shows it.
 export function title(s) {
@@ -1015,14 +1015,14 @@ export function chipRows(labels, width = 225) {
   let rows = 0;
   let used = width;
   for (const text of labels) {
-    const w = Math.min(width, text.length * 7 + 17); // a chip wider than the row is cut to fit (D74)
+    const w = Math.min(width, text.length * 7 + 17); // a chip wider than the row is cut to fit
     if (used + 4 + w > width) { rows++; used = w; } else used += 4 + w;
   }
   return rows;
 }
 
 
-// The zoom toast's state (D46), kept in the browser: how many times it has shown, and whether you've
+// The zoom toast's state, kept in the browser: how many times it has shown, and whether you've
 // learned double-click (or Esc, or Back/Forward). hint(stored) reads a stored string defensively.
 export function hint(stored) {
   try {
@@ -1038,7 +1038,7 @@ hint.due = (st, shownThisLoad) => !st.learned && st.shown < hint.MAX && !shownTh
 hint.seen = (st) => ({ ...st, shown: st.shown + 1 });
 hint.learn = (st) => ({ ...st, learned: true });
 
-// The turn view header's facts (D47). kind: what the session is relative to its parent (null for a
+// The turn view header's facts. kind: what the session is relative to its parent (null for a
 // root); forks taken off it, rewinds and compactions in it; turns: its own, with their range (null when
 // none); branch: the last one; question: it ended on Claude's question; lastActive; span: its first and
 // last turn's times.
@@ -1061,7 +1061,7 @@ export function headerFacts(s, d, family) {
   };
 }
 
-// Resuming from where a session ended (D48). claude --resume <id> finds a session from any folder, but
+// Resuming from where a session ended. claude --resume <id> finds a session from any folder, but
 // Claude works in the folder it starts in, so the panel also offers this folder form: cd into the
 // session's last folder, then resume (with --fork-session to fork it again). A session that ended in a
 // Claude worktree (.claude/worktrees/<name>) goes back through it from the main checkout with
@@ -1087,7 +1087,7 @@ export const eventAt = {
   split: (afterTurn) => (afterTurn ?? 0) + 0.5,
 };
 
-// ---------- search (D77, D78) ----------
+// ---------- search ----------
 
 // A query's terms, lowercased: "quoted phrases" whole and still in their quotes, other words one by one;
 // under 2 characters in all (quotes don't count), none. The same rule as the server's searchTerms
@@ -1100,7 +1100,7 @@ export function queryTerms(q) {
   return terms.join('').replace(/"/g, '').length < 2 ? [] : terms;
 }
 
-// A term as a pattern in any case (D92): a "quoted" term matches whole words, each of its spaces any run
+// A term as a pattern in any case: a "quoted" term matches whole words, each of its spaces any run
 // of whitespace; a bare word matches anywhere, inside longer words too. The server's termRegex.
 function termRegex(t) {
   const lit = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -1151,7 +1151,7 @@ export function sessionMatches(results, sessionId) {
   return results.map((r, i) => ({ r, i })).filter((x) => x.r.sessionId === sessionId).sort(byReading);
 }
 
-// A search result's match count for its card and the panel (D84): with the places named when some hold
+// A search result's match count for its card and the panel: with the places named when some hold
 // more than one match, so "5 matches" over 4 rows doesn't read as a miscount. When the places stop
 // short of the count (at 10), how many places there are isn't known: only the matches.
 export function matchCount(r) {
@@ -1161,7 +1161,7 @@ export function matchCount(r) {
   return inPlaces < r.count || r.places.length === r.count ? label : `${label} in ${n(r.places.length, 'place', 'places')}`;
 }
 
-// ---------- resizable columns (D147) ----------
+// ---------- resizable columns ----------
 
 // The wide tier's session list and panel, as the user dragged them: each within its limits, and together leaving the
 // view (map or turn view) its minimum. When they don't fit, `moving` (the side being dragged) gives way first, so a
@@ -1171,7 +1171,7 @@ export const COLUMNS = {
   rail: { min: 200, max: 400 },  // the session list; 260 until dragged (layout.css)
   panel: { min: 330, max: 640 }, // until dragged it follows layout.css's clamp(330px, 26vw, 460px)
   view: 420,                     // the map or turn view's least width
-  gaps: 24,                      // the grid's two 12px gutters, where the grips sit (D153)
+  gaps: 24,                      // the grid's two 12px gutters, where the grips sit
   step: 20,                      // one arrow-key press
 };
 export function fitColumns(room, want, moving = null, cols = COLUMNS) {
@@ -1185,7 +1185,7 @@ export function fitColumns(room, want, moving = null, cols = COLUMNS) {
   return w;
 }
 
-// ---------- theme (D123) ----------
+// ---------- theme ----------
 
 // The page's theme: follow the system, or always light, or always dark. The header's button steps through them in
 // this order; the choice is kept in the browser.

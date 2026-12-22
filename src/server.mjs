@@ -14,7 +14,7 @@ export const DEFAULT_IDLE_MS = 15 * 60_000;
 // A forgotten open tab polls forever; this bounds how long a detached server can live.
 export const DEFAULT_MAX_LIFE_MS = 12 * 60 * 60_000;
 
-// Cold reads slower than this are reported. The read runs in a worker (D120), so a slow one no longer holds up the
+// Cold reads slower than this are reported. The read runs in a worker, so a slow one no longer holds up the
 // page; it still delays the data.
 export const SLOW_INDEX_MS = 4000;
 
@@ -38,7 +38,7 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
 export function startServer({ configDir, webDir, idleMs = DEFAULT_IDLE_MS, maxLifeMs = DEFAULT_MAX_LIFE_MS }) {
   webDir = path.resolve(webDir);
 
-  // The extractor runs in a worker (D120), so the page and its files are served at once while the transcripts are
+  // The extractor runs in a worker, so the page and its files are served at once while the transcripts are
   // read. call(method, ...args) asks it and resolves with the answer; calls are answered in the order sent.
   const worker = new Worker(new URL('./worker.mjs', import.meta.url), { workerData: { configDir } });
   const pending = new Map();

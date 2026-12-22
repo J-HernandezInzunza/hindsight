@@ -1,6 +1,6 @@
 /* Search results: the list that takes the centre during a search, and a result's marks in the turn view. */
 
-/* Search results (D78): they take the centre while a search is on. A row: the turn's number, then who
+/* Search results: they take the centre while a search is on. A row: the turn's number, then who
    said it and when (and where else the words are), then the snippet with the words marked. */
 #view .rv { flex: 1; min-width: 0; }
 .rv { min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 10px; background: var(--bg); }
@@ -35,7 +35,7 @@
 .hit .rw { color: var(--trouble); font-weight: 600; white-space: nowrap; }
 .hit .snip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .hit .snip.mono { font: 12px var(--mono); }
-/* A card's places (D84): who said each, the first snippet on two lines, the rest on one. */
+/* A card's places: who said each, the first snippet on two lines, the rest on one. */
 .hit .places { display: grid; gap: 4px; margin-top: 2px; min-width: 0; }
 .hit .place { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: 8px; min-width: 0; }
 .hit .place .who { padding-top: 2px; }
@@ -56,10 +56,10 @@
 .zlist .turn[tabindex="-1"]:focus-visible { outline: none; }
 .hfiles { list-style: none; margin: 0; padding: 0; font: 12px var(--mono); }
 .hfiles li { padding: 2px 0; overflow-wrap: anywhere; }
-/* Search mode over a turn a result opened (D80). */
+/* Search mode over a turn a result opened. */
 .sstrip { display: flex; align-items: center; gap: 8px; padding: 4px 16px; min-height: 36px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 13px; }
 .sstrip q { quotes: '“' '”'; font-weight: 600; }
 .sstrip .grow { flex: 1; }
-.sstrip .scount { color: var(--hit-ring); font-weight: 600; text-decoration-color: var(--hit-ring); } /* the same gold as the ring it points at (D86) */
+.sstrip .scount { color: var(--hit-ring); font-weight: 600; text-decoration-color: var(--hit-ring); } /* the same gold as the ring it points at */
 /* The turn a result opened: ringed, like the selection on the map. */
 .zlist .found { box-shadow: 0 0 0 2px var(--pick); border-radius: 8px; }

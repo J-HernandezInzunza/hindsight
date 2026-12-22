@@ -42,7 +42,7 @@
 .mpill .pg { fill: var(--lime); }
 .mpill.ask .pb { fill: var(--ask); stroke: var(--ask); }
 .mpill .pq { fill: light-dark(#fff, #1d0b07); font: 800 8.5px var(--sans); text-anchor: middle; dominant-baseline: central; }
-/* The turns on screen (UX review 8): a neutral frame, so it doesn't read as a selection or an error; coral stays the
+/* The turns on screen: a neutral frame, so it doesn't read as a selection or an error; coral stays the
    path back to the start. */
 .mband { fill: color-mix(in srgb, var(--ink) 5%, transparent); stroke: color-mix(in srgb, var(--ink) 40%, transparent); stroke-width: 1; stroke-dasharray: 3 3; }
 .mhov path { stroke: var(--green); stroke-width: 1.5; stroke-dasharray: 3 2; }

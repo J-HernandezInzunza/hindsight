@@ -55,7 +55,7 @@ test('later splits take nearer lanes, so connectors never cross a card', () => {
   assert.deepEqual(lanes(families(index)[0]), new Map([['r', 0], ['late', 1], ['late2', 2], ['early', 3]]));
 });
 
-test('one card per session: its own turns, whatever forks leave it, and the turn each fork left after (D99)', () => {
+test('one card per session: its own turns, whatever forks leave it, and the turn each fork left after', () => {
   const { details, byId, index } = load('simple-fork');
   const fam = families(index)[0];
   const root = sessionCard(byId['sf-root'], details['sf-root'], fam);
@@ -112,7 +112,7 @@ test('card stats: commits, pushes and distinct files', () => {
   assert.equal(card.files, new Set(d.turns.flatMap((t) => t.files)).size);
 });
 
-test('title: the custom name, else the AI title, else the branch that names the work, else untitled (D43)', () => {
+test('title: the custom name, else the AI title, else the branch that names the work, else untitled', () => {
   const s = (name, branches = []) => ({ id: 'abcdef1234', name, branches });
   assert.deepEqual(title(s({ custom: 'Mine', ai: 'AI', firstPrompt: 'p' }, ['fix/x'])), { kind: 'name', text: 'Mine' });
   assert.deepEqual(title(s({ custom: null, ai: 'AI', firstPrompt: 'p' }, ['fix/x'])), { kind: 'name', text: 'AI' });
@@ -123,7 +123,7 @@ test('title: the custom name, else the AI title, else the branch that names the 
   assert.deepEqual(title(s({ custom: null, ai: null, firstPrompt: null })), { kind: 'untitled', text: null });
 });
 
-test('title: an unnamed fork is called by its first prompt, before any branch (D43, amended)', () => {
+test('title: an unnamed fork is called by its first prompt, before any branch', () => {
   const fork = (firstPrompt, branches, kind = 'fork') => ({ id: 'f', branches, name: { custom: null, ai: null, firstPrompt }, parent: { id: 'r', kind, missing: false, afterTurn: 2 } });
   assert.deepEqual(title(fork('Try a single-page checkout', ['fix/x'])), { kind: 'prompt', text: 'Try a single-page checkout' });
   // A fork with no turns of its own has no prompt: the root rule applies.
@@ -235,7 +235,7 @@ test('rail filter: no search and no filters keeps every session', () => {
   assert.deepEqual(railHits('', []).hits, ['demo-checkout', 'demo-single-page', 'demo-stripe']);
 });
 
-test('rail filter: a query with quotes matches names by the same terms as search (D92)', () => {
+test('rail filter: a query with quotes matches names by the same terms as search', () => {
   assert.deepEqual(railHits('"payment"', []).hits, ['demo-checkout', 'demo-stripe']); // one by its first prompt
   assert.deepEqual(railHits('"pay"', []).hits, []);
   assert.deepEqual(railHits('"steps" checkout', []).hits, ['demo-single-page']);
@@ -349,7 +349,7 @@ test('layout: the canvas is tall enough for every card, however deep the forks g
   for (const it of L.items) assert.ok(L.H >= bottom(it), `${it.type} of ${it.s?.id} ends at ${bottom(it)}, canvas is ${L.H}`);
 });
 
-test('layout: a fork leaves its parent\'s card at the turn it split after, and starts below that with room for its pill (D99)', () => {
+test('layout: a fork leaves its parent\'s card at the turn it split after, and starts below that with room for its pill', () => {
   const L = laid('fork-of-fork');
   for (const [parent, fork] of [['ff-root', 'ff-a'], ['ff-a', 'ff-b']]) {
     const p = cardOf(L, parent);
@@ -533,16 +533,16 @@ test('isQuiet: a lone session with at most one turn is quiet; one in a family ne
   assert.equal(isQuiet(comp), false);
 });
 
-// ---------- M6: map and panel ----------
+// ---------- map and panel ----------
 
-test('sessionCard: a root\'s first turn has no card of its own; its card starts at turn 1 (D94)', () => {
+test('sessionCard: a root\'s first turn has no card of its own; its card starts at turn 1', () => {
   const lp = load('long-prompt');
   assert.deepEqual(shape([sessionCard(lp.byId['lp-main'], lp.details['lp-main'], families(lp.index)[0]).card]), [[1, 1, '']]);
   const cp = load('compaction');
   assert.deepEqual(shape([sessionCard(cp.byId['cp-main'], cp.details['cp-main'], families(cp.index)[0]).card]), [[1, 4, '']]);
 });
 
-test('sessionCard: rough patches per card: failed calls by why, and stops (D94, D95)', () => {
+test('sessionCard: rough patches per card: failed calls by why, and stops', () => {
   const rp = load('rough-patches');
   const { card: g } = sessionCard(rp.byId['rp-main'], rp.details['rp-main'], families(rp.index).find((f) => f.root.id === 'rp-main'));
   assert.deepEqual([g.failed, g.declined, g.blocked, g.stopped], [2, 1, 2, 1]);
@@ -566,7 +566,7 @@ test('layout: every session with turns has one card; the outcome card carries th
   assert.equal(empty?.titled, true);
 });
 
-// A fork's pill floats between the split and its card, like the start pill above the root (D66): from a dot on
+// A fork's pill floats between the split and its card, like the start pill above the root: from a dot on
 // the parent's line, out through the parent card's edge, across, down a rounded corner into the pill, and on
 // out of it into the card.
 const pillChecks = (L, p, card) => {
@@ -581,7 +581,7 @@ const pillChecks = (L, p, card) => {
   assert.ok(card.y >= p.y + MAP.fork.pill + 10, 'a visible line out of the pill');
 };
 
-test('D66 layout: each fork\'s pill floats between its split and its card, in the crowded case too', () => {
+test('layout: each fork\'s pill floats between its split and its card, in the crowded case too', () => {
   const L = laid('forks-at-one-split');
   const pills = L.items.filter((it) => it.type === 'pill');
   assert.deepEqual(pills.map((p) => p.s.id).sort(), ['ms-a', 'ms-b', 'ms-c']);
@@ -592,14 +592,14 @@ test('D66 layout: each fork\'s pill floats between its split and its card, in th
   assert.equal(laid('missing-parent').items.filter((it) => it.type === 'pill').length, 0);
 });
 
-test('D66 layout: a fork with no turns has its pill above its outcome card', () => {
+test('layout: a fork with no turns has its pill above its outcome card', () => {
   const L = laid('fork-no-turns');
   const pill = L.items.find((it) => it.type === 'pill');
   assert.equal(pill.s.id, 'fn-a');
   pillChecks(L, pill, L.items.find((it) => it.type === 'end' && it.s.id === 'fn-a'));
 });
 
-test('M6 layout: the start pill and continuation pill name the session they select', () => {
+test('layout: the start pill and continuation pill name the session they select', () => {
   const L = laid('continuation', 'ct-src');
   assert.equal(L.items.find((it) => it.type === 'start').s.id, 'ct-src');
   assert.equal(L.items.find((it) => it.type === 'cont').s.id, 'ct-dst');
@@ -633,7 +633,7 @@ const crossings = (L) => {
   return out;
 };
 
-test('layout: no connector crosses a card (D99)', () => {
+test('layout: no connector crosses a card', () => {
   for (const [name, root] of [['demo-storefront'], ['demo-api-gateway'], ['demo-docs-site'], ['fork-of-fork'], ['forks-at-one-split'], ['fork-before-turn-1'], ['continuation', 'ct-src'], ['simple-fork'], ['long-session']]) {
     const { index, details } = load(name);
     for (const fam of families(index).filter((f) => !root || f.root.id === root)) {
@@ -653,7 +653,7 @@ test('layout: the in-card stub runs from the dot to the card\'s edge, and draws 
   assert.ok(L.links.some((l) => l.over && l.id === 'sf-fork' && l.d === `M${dot.cx} ${dot.cy}H${r.x + MAP.lane.width}`));
 });
 
-test('layout: a card no fork leaves is compact: its header and no turn scale (D99)', () => {
+test('layout: a card no fork leaves is compact: its header and no turn scale', () => {
   const L = laid('simple-fork');
   const fork = cardOf(L, 'sf-fork');
   const root = cardOf(L, 'sf-root');
@@ -675,7 +675,7 @@ const pxPerTurn = (L, id) => {
 };
 const scaleHeight = (L, id) => { const c = cardOf(L, id); return c.h - c.head - MAP.scale.bottom; };
 
-test('layout: one scale per family (D103): the longest card with a scale picks the finest step that fits maxHeight, and every card uses it', () => {
+test('layout: one scale per family: the longest card with a scale picks the finest step that fits maxHeight, and every card uses it', () => {
   const L = laid('fork-chain');
   // fc-root 100 turns, fc-a 50, fc-b 30 at 4px a turn: 400, 200, 120px; fc-d (5 turns) has no scale.
   assert.deepEqual(['fc-root', 'fc-a', 'fc-b'].map((id) => pxPerTurn(L, id)), [4, 4, 4]);
@@ -683,7 +683,7 @@ test('layout: one scale per family (D103): the longest card with a scale picks t
   assert.equal(cardOf(L, 'fc-d').compact, true);
 });
 
-test('layout: a card that would be shorter than minHeight at its family\'s step takes one step finer, twice the px a turn (D103)', () => {
+test('layout: a card that would be shorter than minHeight at its family\'s step takes one step finer, twice the px a turn', () => {
   const L = laid('fork-chain');
   // fc-c, 10 turns: 40px at 4px a turn, so 8px: 80px.
   assert.equal(pxPerTurn(L, 'fc-c'), 8);
@@ -721,13 +721,13 @@ test('the map\'s geometry is one config: steps, heights, the fork drop, all read
   assert.equal(scaleHeight(L, 'r'), 200);
 });
 
-test('layout: forks one turn apart on a packed card keep their dots apart (rule 34)', () => {
+test('layout: forks one turn apart on a packed card keep their dots apart', () => {
   const { L } = synth([{ id: 'r', turns: 40 }, { id: 'a', parent: 'r', after: 10, turns: 1 }, { id: 'b', parent: 'r', after: 11, turns: 1 }]);
   const [d1, d2] = L.dots.map((d) => d.cy).sort((x, y) => x - y);
   assert.ok(d2 - d1 >= 16, `${d2 - d1}px apart`);
 });
 
-test('layout: forks that leave at one split line up their outcome cards (rule 17)', () => {
+test('layout: forks that leave at one split line up their outcome cards', () => {
   // Headers of different heights: the taller one's siblings stretch to it.
   const { index, details } = load('forks-at-one-split');
   const L = layout(families(index)[0], (id) => details[id], (s) => (s.id === 'ms-b' ? 120 : 60));
@@ -735,12 +735,12 @@ test('layout: forks that leave at one split line up their outcome cards (rule 17
   assert.equal(new Set(ends).size, 1, `outcome cards at ${ends}`);
 });
 
-test('M6 trail: a fork\'s trail runs through its ancestors up to each split', () => {
+test('trail: a fork\'s trail runs through its ancestors up to each split', () => {
   const fam = families(load('fork-of-fork').index)[0];
   assert.deepEqual([...trail(fam, { id: 'ff-b', at: 'whole' })], [['ff-b', Infinity], ['ff-a', 3.5], ['ff-root', 2.5]]);
 });
 
-test('M6 trail: an outcome card or a whole session lights the full column', () => {
+test('trail: an outcome card or a whole session lights the full column', () => {
   const fam = families(load('fork-of-fork').index)[0];
   assert.deepEqual([...trail(fam, { id: 'ff-a', at: 'end' })], [['ff-a', Infinity], ['ff-root', 2.5]]);
   assert.deepEqual([...trail(fam, { id: 'ff-a', at: 'whole' })], [['ff-a', Infinity], ['ff-root', 2.5]]);
@@ -756,7 +756,7 @@ test('layout: a fork\'s connector lights with the fork\'s trail, not with its pa
   assert.ok(lit({ id: 'ff-b', at: 'whole' }).includes('ff-a'), 'its ancestors\' connectors light too');
 });
 
-test('M6 selection: a session card is outlined when its session is selected whole, not for its outcome card', () => {
+test('selection: a session card is outlined when its session is selected whole, not for its outcome card', () => {
   assert.equal(isSelected({ id: 'a', at: 'whole' }, 'a', 'whole'), true);
   assert.equal(isSelected({ id: 'a', at: 'end' }, 'a', 'whole'), false);
   assert.equal(isSelected({ id: 'a', at: 'end' }, 'a', 'end'), true);
@@ -769,7 +769,7 @@ const rowShape = (rows) => rows.map((r) => (r.kind === 'compaction' ? ['compacti
   : r.kind === 'rewound' ? ['rewound', r.turn, r.prompt, r.commits ?? null, r.files ?? null]
     : ['turn', r.turn, r.prompt, r.kept]));
 
-test('M6 turn list: rewound prompts take the slot they held, struck, then the kept turn with the same number', () => {
+test('turn list: rewound prompts take the slot they held, struck, then the kept turn with the same number', () => {
   const { details } = load('rewind');
   assert.deepEqual(rowShape(turnList(details['rw-main'], 1, 3)), [
     ['turn', 1, 'Create a config loader', false],
@@ -787,7 +787,7 @@ test('M6 turn list: rewound prompts take the slot they held, struck, then the ke
   ]);
 });
 
-test('M6 turn list: compactions sit after the turn they followed, with context tokens', () => {
+test('turn list: compactions sit after the turn they followed, with context tokens', () => {
   const { details } = load('compaction');
   assert.deepEqual(rowShape(turnList(details['cp-main'], 2, 4)), [
     ['turn', 2, 'Write the migration script', false],
@@ -798,7 +798,7 @@ test('M6 turn list: compactions sit after the turn they followed, with context t
   ]);
 });
 
-test('withForks: a fork row after the turn each fork split after, before the next turn; one before turn 1 first (D100)', () => {
+test('withForks: a fork row after the turn each fork split after, before the next turn; one before turn 1 first', () => {
   const { index, details } = load('forks-at-one-split');
   const fam = families(index)[0];
   const forks = fam.members.filter((s) => s.parent);
@@ -814,7 +814,7 @@ test('withForks: a fork row after the turn each fork split after, before the nex
   assert.deepEqual(withForks(turnList(sf.details['sf-root'], 1, 3), [late]).map((r) => r.kind), ['turn', 'turn', 'turn', 'fork']);
 });
 
-test('foldTurns: a long Turns list keeps its first cap - 1 turns and its last in view, every fork row and the turn it left after (D100)', () => {
+test('foldTurns: a long Turns list keeps its first cap - 1 turns and its last in view, every fork row and the turn it left after', () => {
   const turn = (n) => ({ kind: 'turn', turn: n });
   const rows = [turn(1), turn(2), { kind: 'rewound', turn: 3 }, turn(3), { kind: 'compaction', afterTurn: 3 }, turn(4),
     { kind: 'fork', id: 'f', afterTurn: 4 }, turn(5), turn(6), turn(7)];
@@ -823,7 +823,7 @@ test('foldTurns: a long Turns list keeps its first cap - 1 turns and its last in
   assert.deepEqual(foldTurns(rows, 3), [true, true, false, false, false, true, true, false, false, true]);
 });
 
-test('M6 turn list: a session with no turns has an empty list', () => {
+test('turn list: a session with no turns has an empty list', () => {
   const { details } = load('fork-no-turns');
   assert.deepEqual(turnList(details['fn-a'], 1, 9), []);
 });
@@ -893,13 +893,13 @@ test('isOutside: an absolute path (POSIX, a Windows drive, UNC) is outside the s
   for (const f of ['src/a.js', 'README.md', 'src\\win\\b.js', '.env.example']) assert.equal(isOutside(f), false, f);
 });
 
-test('M6 file counts: each file with the number of turns that changed it, most first, and whether one created it', () => {
+test('file counts: each file with the number of turns that changed it, most first, and whether one created it', () => {
   const turns = [{ files: ['a', 'b'], created: ['a'] }, { files: ['b'], created: [] }, { files: [] }, { files: ['c', 'b', 'a'], created: [] }];
   assert.deepEqual(fileCounts(turns), [['b', 3, false], ['a', 2, true], ['c', 1, false]]);
   assert.deepEqual(fileCounts([]), []);
 });
 
-test('M6 split info: what was shared, what the parent did next, what the fork tried, other forks at that split', () => {
+test('split info: what was shared, what the parent did next, what the fork tried, other forks at that split', () => {
   const { index, details } = load('forks-at-one-split');
   const fam = families(index)[0];
   const info = splitInfo(fam, (id) => details[id], fam.members.find((s) => s.id === 'ms-b'));
@@ -919,7 +919,7 @@ test('M6 split info: what was shared, what the parent did next, what the fork tr
   });
 });
 
-test('splitInfo: a split at a turn the parent inherited reads Claude\'s reply from the session that holds it (D105)', () => {
+test('splitInfo: a split at a turn the parent inherited reads Claude\'s reply from the session that holds it', () => {
   // fc-c forks fc-b after turn 65, one of fc-b's own; take a made-up fork of fc-b after turn 45, which fc-b inherited from fc-a.
   const { index, details, byId } = load('fork-chain');
   const fam = families(index)[0];
@@ -948,7 +948,7 @@ test('shortSpan: one day once with its times as a range; across days, the days a
   assert.equal(shortSpan(null, null), '');
 });
 
-test('M6 split info: a fork of a fork reads its parent\'s turns; a fork before turn 1 shares nothing', () => {
+test('split info: a fork of a fork reads its parent\'s turns; a fork before turn 1 shares nothing', () => {
   const ff = load('fork-of-fork');
   const fam = families(ff.index)[0];
   const info = splitInfo(fam, (id) => ff.details[id], fam.members.find((s) => s.id === 'ff-b'));
@@ -961,7 +961,7 @@ test('M6 split info: a fork of a fork reads its parent\'s turns; a fork before t
 
 const storyShape = (ev) => ev.map((e) => [e.kind, e.turn ?? e.afterTurn ?? null]);
 
-test('M6 story: start, each rewind as tried then went with, and how it ended', () => {
+test('story: start, each rewind as tried then went with, and how it ended', () => {
   const { index, details } = load('rewind');
   const fam = families(index)[0];
   const ev = story(fam, (id) => details[id], fam.root);
@@ -971,7 +971,7 @@ test('M6 story: start, each rewind as tried then went with, and how it ended', (
   assert.deepEqual([ev[3].question, ev[3].reply], [false, 'Validated.']);
 });
 
-test('M6 story: compactions, forks left, pushes', () => {
+test('story: compactions, forks left, pushes', () => {
   const cp = load('compaction');
   const cf = families(cp.index)[0];
   assert.deepEqual(storyShape(story(cf, (id) => cp.details[id], cf.root)), [['start', 1], ['compaction', 2], ['compaction', 3], ['end', null]]);
@@ -982,7 +982,7 @@ test('M6 story: compactions, forks left, pushes', () => {
   assert.deepEqual(ev[1].ids, ['sf-fork']);
 });
 
-test('M6 story: a fork starts with the turns it shares; a continued session ends where it moved on', () => {
+test('story: a fork starts with the turns it shares; a continued session ends where it moved on', () => {
   const ff = load('fork-of-fork');
   const fam = families(ff.index)[0];
   const ev = story(fam, (id) => ff.details[id], fam.members.find((s) => s.id === 'ff-a'));
@@ -998,7 +998,7 @@ test('M6 story: a fork starts with the turns it shares; a continued session ends
 });
 
 
-test('hint: the zoom toast shows at most once per load and 3 times in all, never once learned (D46)', () => {
+test('hint: the zoom toast shows at most once per load and 3 times in all, never once learned', () => {
   const fresh = hint(null);
   assert.deepEqual(fresh, { shown: 0, learned: false });
   assert.equal(hint.due(fresh, false), true);
@@ -1014,7 +1014,7 @@ test('hint: the zoom toast shows at most once per load and 3 times in all, never
   assert.deepEqual(hint('{"shown":"x"}'), { shown: 0, learned: false });
 });
 
-test('headerFacts: what kind, what happened in it, its turns and branch, and how it ended (D47)', () => {
+test('headerFacts: what kind, what happened in it, its turns and branch, and how it ended', () => {
   const sf = load('simple-fork');
   const ff = (name) => families(load(name).index)[0];
   const fork = headerFacts(sf.byId['sf-fork'], sf.details['sf-fork'], ff('simple-fork'));
@@ -1045,7 +1045,7 @@ test('headerFacts: what kind, what happened in it, its turns and branch, and how
   assert.deepEqual(headerFacts(mp.byId['mp-a'], mp.details['mp-a'], families(mp.index)[0]).kind, { what: 'missing', afterTurn: null });
 });
 
-test('resumeCommand: the folder form, cd into where the session ended, then resume or fork (D48)', () => {
+test('resumeCommand: the folder form, cd into where the session ended, then resume or fork', () => {
   assert.deepEqual(resumeCommand('/Users/me/app', 'abc'), { kind: 'folder', cmd: "cd '/Users/me/app' && claude --resume abc" });
   assert.equal(resumeCommand('/Users/me/app', 'abc', true).cmd, "cd '/Users/me/app' && claude --resume abc --fork-session");
   // A single quote in the path, POSIX-escaped.
@@ -1087,7 +1087,7 @@ test('eventAt: every timeline event has the spot the minimap draws it at (hover 
   assert.equal(eventAt.split(dst.split), dst.from);
 });
 
-// ---------- M11: cards and panels give more (D94, D95) ----------
+// ---------- cards and panels give more ----------
 
 test('roughPatches: a range\'s rough patches by turn: rewinds, then failed calls grouped by why, then stops', () => {
   const rp = load('rough-patches');
@@ -1147,19 +1147,19 @@ test('contextAround: a compaction inside a turn (its last call is smaller than t
   assert.deepEqual(contextAround(d, d.turns[2]), { start: 20000, from: 'prev', before: null, during: null, after: null });
 });
 
-test('roughCounts: failed calls by why, and stops, over some turns (D94)', () => {
+test('roughCounts: failed calls by why, and stops, over some turns', () => {
   const rp = load('rough-patches').details['rp-main'];
   assert.deepEqual(roughCounts(rp.turns), { failed: 2, declined: 1, blocked: 2, stopped: 1 });
   assert.deepEqual(roughCounts(rp.turns.slice(3)), { failed: 0, declined: 0, blocked: 0, stopped: 0 });
 });
 
-test('theme: the header button cycles System, Light, Dark; a stored choice is read defensively (D123)', () => {
+test('theme: the header button cycles System, Light, Dark; a stored choice is read defensively', () => {
   assert.deepEqual(THEMES, ['system', 'light', 'dark']);
   assert.deepEqual(THEMES.map(nextTheme), ['light', 'dark', 'system']);
   assert.deepEqual(['light', 'dark', 'system', null, '', 'blue', undefined].map(readTheme), ['light', 'dark', 'system', 'system', 'system', 'system', 'system']);
 });
 
-test('onPath: a session card or pill the trail runs through, short of the pick itself, is on the path (D128)', () => {
+test('onPath: a session card or pill the trail runs through, short of the pick itself, is on the path', () => {
   const fam = families(load('fork-of-fork').index)[0];
   // ff-b picked whole: the root and ff-a are on its path; ff-b is the pick, not the path; no outcome card is.
   const whole = { id: 'ff-b', at: 'whole' };
@@ -1172,7 +1172,7 @@ test('onPath: a session card or pill the trail runs through, short of the pick i
   assert.equal(onPath(new Map(), null, 'ff-a', 'whole'), false);
 });
 
-// What's in context (D143, D144): the breakdown's rows at a pick, from the context payload.
+// What's in context: the breakdown's rows at a pick, from the context payload.
 function loadContext(id) {
   const x = createExtractor({ configDir: fileURLToPath(new URL('./fixtures/context', import.meta.url)) });
   return x.context(id);
@@ -1232,7 +1232,7 @@ test('fmtTokens: a count as shown, on the same rounding as shownTokens, so shown
 });
 const shownTokensOf = (n) => (n >= 1e6 ? Math.round(n / 1e5) * 1e5 : n >= 1e4 ? Math.round(n / 1000) * 1000 : n >= 1000 ? Math.round(n / 100) * 100 : n);
 
-test('groupTotals: Setup at its own rounding (the same rows, the same number), the conversation the shown difference (rule 27)', () => {
+test('groupTotals: Setup at its own rounding (the same rows, the same number), the conversation the shown difference', () => {
   const ctx = loadContext('cx-root');
   const list = callList(ctx);
   const at = (i) => { const a = inContext(ctx, list, i); return groupTotals(a.setup.total, a.conv.total, list[i].total); };
@@ -1244,7 +1244,7 @@ test('groupTotals: Setup at its own rounding (the same rows, the same number), t
 });
 
 test('layerOf: every conversation kind falls in one of four fixed layers, so a kind keeps its colour in every session', () => {
-  assert.deepEqual(LAYERS, ['added', 'prompt', 'text', 'tools']); // what the session started with at the bottom (D159)
+  assert.deepEqual(LAYERS, ['added', 'prompt', 'text', 'tools']); // what the session started with at the bottom
   assert.equal(layerOf('prompt'), 'prompt');
   assert.equal(layerOf('text'), 'text');
   assert.equal(layerOf('tool:Read'), 'tools');
@@ -1252,7 +1252,7 @@ test('layerOf: every conversation kind falls in one of four fixed layers, so a k
   for (const k of ['reminder', 'summary', 'setup', 'copied', 'other', 'attachment:new-kind']) assert.equal(layerOf(k), 'added', k);
 });
 
-test('contextLayers: per pick, setup at the bottom, then the fixed layers present, in LAYERS order (D155)', () => {
+test('contextLayers: per pick, setup at the bottom, then the fixed layers present, in LAYERS order', () => {
   const ctx = loadContext('cx-root');
   const list = callList(ctx);
   const { layers, stacks } = contextLayers(ctx, list);
@@ -1292,7 +1292,7 @@ test('barWidth: a part above zero is never a blip (a 4% floor), the rest scales 
 
 test('fitColumns: the dragged list and panel stay in their limits and leave the view its minimum', () => {
   const room = 1240; // a 1280 window's grid
-  assert.equal(COLUMNS.gaps, 24); // two 12px gutters (D153)
+  assert.equal(COLUMNS.gaps, 24); // two 12px gutters
   // Within limits and room: as asked.
   assert.deepEqual(fitColumns(room, { rail: 280, panel: 480 }), { rail: 280, panel: 480 });
   // Each side's own limits.
@@ -1305,7 +1305,7 @@ test('fitColumns: the dragged list and panel stay in their limits and leave the 
   assert.deepEqual(fitColumns(1060, { rail: 400, panel: 640 }), { rail: 286, panel: COLUMNS.panel.min });
   // Never under the limits, even when the window is too narrow for all three.
   assert.deepEqual(fitColumns(900, { rail: 260, panel: 400 }), { rail: COLUMNS.rail.min, panel: COLUMNS.panel.min });
-  // A test's own limits (rule 39).
+  // A test's own limits.
   assert.deepEqual(fitColumns(1000, { rail: 100, panel: 100 }, null, { ...COLUMNS, rail: { min: 150, max: 300 }, panel: { min: 200, max: 400 } }), { rail: 150, panel: 200 });
 });
 
@@ -1329,7 +1329,7 @@ function picks(perTurn) {
 }
 const covers = (cols, n) => { let next = 0; for (const c of cols) { assert.equal(c.from, next); assert.ok(c.to >= c.from); next = c.to + 1; } assert.equal(next, n); };
 
-test('callColumns: a column per call up to BREAKDOWN.columns, past it a column per turn as wide as its calls (D156)', () => {
+test('callColumns: a column per call up to BREAKDOWN.columns, past it a column per turn as wide as its calls', () => {
   assert.equal(BREAKDOWN.columns, 100);
   // Up to the cap: one column a call.
   const small = picks([3, 4]);
@@ -1345,7 +1345,7 @@ test('callColumns: a column per call up to BREAKDOWN.columns, past it a column p
   // A compaction anywhere in a column marks it.
   big[50].after = 'compaction';
   assert.deepEqual(callColumns(big).map((c) => c.compaction), [false, false, false, true, false]);
-  // A test's own cap (rule 39).
+  // A test's own cap.
   assert.equal(callColumns(small, 5).length, 3);
 });
 
@@ -1360,10 +1360,10 @@ test('callColumns: past the cap in turns too, neighbouring turns share a column,
   assert.equal(third.turns[1] - third.turns[0] + 1, 3); // 250 turns in 99 columns: three turns a column
 });
 
-test('columnLayout: by call, even slots; by turn, turns by calls within a min and max (D157, D168)', () => {
+test('columnLayout: by call, even slots; by turn, turns by calls within a min and max', () => {
   const W = 300, { start, min, max } = BREAKDOWN;
   assert.equal(start, 10);
-  // By call: the calls' slots even, at most slotMax (D168).
+  // By call: the calls' slots even, at most slotMax.
   const sixty = columnLayout(picks([30, 29]), W);
   assert.equal(sixty.byTurn, false);
   const w1 = sixty.slot(1)[1];
@@ -1375,7 +1375,7 @@ test('columnLayout: by call, even slots; by turn, turns by calls within a min an
   for (const c of cols.slice(1)) assert.ok(c.w >= min - 1e-6 && c.w <= max + 1e-6, `${c.w}`);
   assert.ok(Math.abs(cols[1].w - max) < 1e-6, 'the 150-call turn stops at max');
   assert.ok(Math.abs(cols[2].w - min) < 1e-6, 'the 1-call turn keeps min');
-  // The slider snaps to the nearest pick's place (D162): a hair either side of a place keeps that pick.
+  // The slider snaps to the nearest pick's place: a hair either side of a place keeps that pick.
   const near = columnLayout(picks([3, 4]), W).place('centre');
   for (let i = 0; i < 8; i++) { assert.equal(near.nearest(near.at(i)), i); assert.equal(near.nearest(near.at(i) + 3), i); assert.equal(near.nearest(near.at(i) - 3), i); }
   assert.equal(near.nearest(-50), 0);
@@ -1385,7 +1385,7 @@ test('columnLayout: by call, even slots; by turn, turns by calls within a min an
   assert.equal(near.nearest(half + 0.01), 3);
 });
 
-test('layerHeights: a layer above zero is never under the floor; the base never gives; the total stays true when it can (D160)', () => {
+test('layerHeights: a layer above zero is never under the floor; the base never gives; the total stays true when it can', () => {
   const H = 96, floor = BREAKDOWN.layerFloor;
   assert.equal(floor, 2);
   const sum = (h) => Math.round(h.reduce((a, b) => a + b, 0) * 1e6) / 1e6;
@@ -1404,7 +1404,7 @@ test('layerHeights: a layer above zero is never under the floor; the base never 
   assert.deepEqual(early, [48, floor, floor, 0, 0]);
 });
 
-// The breakdown's geometry contract (D168, D170), for every session shape: what both views draw and the slider
+// The breakdown's geometry contract, for every session shape: what both views draw and the slider
 // follows. Each view places its picks its own way: Every call at its bars' centres, Over time at its slots' ends.
 test('columnLayout contract: content even, slots tile the span, each view\'s places in order and found again', () => {
   const W = 300, { start, slotMax } = BREAKDOWN;

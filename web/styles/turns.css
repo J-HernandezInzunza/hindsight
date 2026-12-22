@@ -1,11 +1,11 @@
 /* The turn view: its header (shared with search), the turn list, markers, forks, bubbles and full texts. */
 
-.zhead > .btn.pri { min-width: 144px; } /* "← Back Esc" and "← Zoom out Esc" the same width: the titles start at one x (D89) */
+.zhead > .btn.pri { min-width: 144px; } /* "← Back Esc" and "← Zoom out Esc" the same width: the titles start at one x */
 /* Zoom */
 .zv { border-radius: 10px; overflow: auto; background: var(--bg); }
 .zhead { position: sticky; top: 0; z-index: 3; background: var(--bg); display: flex; gap: 14px; align-items: flex-start; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .zt { flex: 1 1 260px; }
-/* Turn view header (D47): a quiet identity line under the title, and how it ended on the right. */
+/* Turn view header: a quiet identity line under the title, and how it ended on the right. */
 .zfacts { font-size: 13px; color: var(--mute); display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; }
 .zfacts .qk { color: var(--ink); font-weight: 600; }
 .zfacts .qk.redo { color: var(--coral); }
@@ -15,10 +15,10 @@
 .zfacts .zchips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .zfacts .chip { font-size: 11.5px; padding: 0 6px; }
 .zhead .zcoll[hidden] { display: block; visibility: hidden; } /* keeps its room: nothing shifts when it shows */
-/* Compact headers (D90). The turn view: two rows, the way back · crumbs › title · Collapse all, then one
+/* Compact headers. The turn view: two rows, the way back · crumbs › title · Collapse all, then one
    muted line: what the session is on the left, "? Left on a question" on the right. The results: one
    row, the way back · Search › the query · the counts · Collapse all. Titles stay on one line, cut with …. */
-/* The turn view's header (D110): the back button beside two lines, where the session came from and its name, each
+/* The turn view's header: the back button beside two lines, where the session came from and its name, each
    with the full width (the path shares its row with the top right); the facts under the name; the map below on narrow
    windows. Two right-hand slots stack items against the edge: top right, Collapse all (and search's counts, left of
    it), in one place in both views and always one height, so nothing moves when it shows; the facts row's end, the
@@ -30,7 +30,7 @@
 .zhead.z2 > .ztitle { grid-area: title; display: block; margin: 0; font: 700 17px/1.3 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .zhead.z2 > .ztop { grid-area: top; display: flex; justify-content: flex-end; align-items: center; gap: 12px; min-height: 24px; }
 /* The back button: the panel's button height, two lines (the key under the label), centred on the header's rows
-   beside it, in every header (D117, D118). */
+   beside it, in every header. */
 .zhead > .btn.act.pri { align-self: center; min-height: 52px; }
 .zhead .ztop .zcoll { min-height: 24px; }
 .zhead .ztop .zcoll[hidden] { display: none; } /* the slot keeps its height, so nothing moves when it shows */
@@ -44,9 +44,9 @@
 .zcrumbs .link { min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; color: inherit; }
 .zcrumbs .link:hover { color: var(--ink); }
 .zcrumbs .sep { flex: none; padding: 0 5px; }
-.zhead > .btn.pri { padding: 4px 12px; } /* every header's back button, compare's too (D108) */
+.zhead > .btn.pri { padding: 4px 12px; } /* every header's back button, compare's too */
 .zline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; min-height: 20px; }
-/* Last active sits at the row's right end; when the facts need the room, it drops under them (D116). */
+/* Last active sits at the row's right end; when the facts need the room, it drops under them. */
 .zline .lastact { margin-left: auto; }
 .zhead .lastact { color: var(--mute); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rstat { font-size: 12.5px; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -64,10 +64,10 @@
 /* Inherited turns shown: they start at their own ▶, so the bar above them carries no line. */
 .turns > .ancbar:has(+ .startrow)::before { display: none; }
 .turns > .endrow::before { bottom: auto; height: 21px; }
-/* Two markers in a row sit 8px apart (rule 34): the second's line runs up through the gap, so it doesn't break. */
+/* Two markers in a row sit 8px apart: the second's line runs up through the gap, so it doesn't break. */
 .turns > .mark + .mark::before { top: -8px; }
 
-/* Forks off this session, in the map's grammar (D113). The dot sits on the line 16px into the row; the line runs right
+/* Forks off this session, in the map's grammar. The dot sits on the line 16px into the row; the line runs right
    at that height (each column carries its stretch: across into it, round a 12px corner at its centre, and on across
    it for the next), down into the column's pill, and out of the pill into the card. 3px lines, centred like the
    turn list's own. */
@@ -82,7 +82,7 @@
 .fc > .drop { position: absolute; top: -6px; height: 6px; left: calc(50% - 1.5px); border-left: 3px solid var(--coral); }
 /* A fork in brief: the map's card without the session's line through it. */
 .fcard { position: relative; display: grid; gap: 2px; align-content: start; background: var(--bg); border: 1.5px solid var(--line); border-radius: 9px; padding: 7px 10px; font-size: 13px; line-height: 1.35; min-width: 0; }
-/* A fork's pill and card open the same thing: pointing at either lights both, as on the map (D114). */
+/* A fork's pill and card open the same thing: pointing at either lights both, as on the map. */
 .fc:hover > .fcard { border-color: var(--hover); }
 .fc:has(:focus-visible) > .fcard { border-color: var(--pick); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 20%, transparent); }
 .fc:hover > .forkpill, .fc:has(:focus-visible) > .forkpill { transform: translateY(-1px) scale(1.05); box-shadow: 0 0 0 3px var(--hover), 0 3px 8px rgb(0 0 0 / .18); }
@@ -112,7 +112,7 @@
 .turns > .mark.cont:last-child::before { bottom: auto; height: 25px; }
 .turn { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 4px 0; }
 .tn { position: relative; z-index: 1; height: 26px; border-radius: 13px; background: var(--bg); border: 2.5px solid var(--green); display: grid; place-items: center; font: 600 12px var(--sans); font-variant-numeric: tabular-nums; margin-top: 4px; }
-/* A turn's number is a button that shows the turn in the panel (D94): ink on hover, with its card; blue once picked. */
+/* A turn's number is a button that shows the turn in the panel: ink on hover, with its card; blue once picked. */
 button.tn { padding: 0; color: var(--ink); cursor: pointer; transition: border-color .12s ease, color .12s ease; }
 button.tn:hover, .zlist .turn:hover > button.tn { border-color: var(--hover); }
 .turn.picked button.tn, .turn.picked:hover > button.tn { border-color: var(--pick); color: var(--pick); }
@@ -120,12 +120,12 @@ button.tn:focus-visible { outline: 2px solid var(--pick); outline-offset: 2px; }
 .tb { border-radius: 8px; padding: 6px 10px; }
 .tb p { margin: 2px 0 0; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
 .tt { font-size: 12px; color: var(--mute); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
-.tt .tctx { margin-left: auto; } /* a turn's context total, in the card's top right (D69) */
-/* It opens the turn's Context breakdown (D144), and Session start's pill opens its own. */
+.tt .tctx { margin-left: auto; } /* a turn's context total, in the card's top right */
+/* It opens the turn's Context breakdown, and Session start's pill opens its own. */
 button.tctx { font: 11.5px var(--sans); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; line-height: 18px; cursor: pointer; }
 button.tctx:hover { border-color: var(--hover); }
 .spill { font: 12px var(--sans); color: var(--ink); background: var(--node); border: 2px solid var(--green); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
-/* Session start's ▶ and pill open the same pick: they light together (rule 41), in ink; blue once it's picked. */
+/* Session start's ▶ and pill open the same pick: they light together, in ink; blue once it's picked. */
 .startrow:not(:has(.spill.on)):has(.spill:hover, button.tn:hover) .spill, .startrow:not(:has(.spill.on)):has(.spill:hover, button.tn:hover) button.tn { border-color: var(--hover); } /* picked, they stay blue */
 .spill.on, .startrow .spill.on:hover { border-color: var(--pick); }
 .spill b { font-weight: 600; }
@@ -141,9 +141,9 @@ button.tctx:focus-visible, .spill:focus-visible { outline: 2px solid var(--pick)
 .turn.startrow .tn { margin-top: 0; }
 .turn.startrow .tb { padding: 0; }
 .turn.startrow button.tn.on { border-color: var(--pick); color: var(--pick); }
-/* Speech bubbles (D51, D54): your prompt ("You", on the page colour, up to 10 lines) and Claude's reply
+/* Speech bubbles: your prompt ("You", on the page colour, up to 10 lines) and Claude's reply
    (on the panel colour, 2 lines), each pointing up-left. Longer text is cut at exactly that many lines,
-   with no dots of its own, and a coral "See more" button on its own line below (D55). A bubble with more
+   with no dots of its own, and a coral "See more" button on its own line below. A bubble with more
    to show is clickable all over (pointer cursor); the button is its keyboard control. */
 .bubble { --bub: var(--panel); margin: 6px 0 2px; padding: 6px 11px; border-radius: 4px 10px 10px 10px; background: var(--bub);
   box-shadow: 0 0 0 1px var(--line); line-height: 1.45; transition: box-shadow .12s ease; }
@@ -160,13 +160,13 @@ button.tctx:focus-visible, .spill:focus-visible { outline: 2px solid var(--pick)
 .reply { --lines: 2; font-size: 13.5px; }
 .reply.ask { --bub: color-mix(in srgb, var(--ask) 9%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ask) 35%, transparent); }
 .reply .qq, .reply .qend { color: var(--ask); }
-/* A reply left on a question (D57): cut, its question repeats under the start, past a dotted break. */
+/* A reply left on a question: cut, its question repeats under the start, past a dotted break. */
 .reply .qend { display: block; margin-top: 4px; padding-top: 4px; border-top: 1px dotted color-mix(in srgb, var(--ask) 45%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
 .reply .qend[hidden], .bubble.open .qend:not(.keep) { display: none; }
 .bubble .cutline { display: none; margin-top: 4px; font-size: 12px; color: var(--mute); font-style: italic; }
 .bubble .cutline .fullbtn { font: 600 12px var(--sans); font-style: normal; color: var(--green); text-decoration: none; }
 .bubble .cutline .fullbtn:hover { text-decoration: underline; }
-/* The full text past the cut (D79): a scroller inside the bubble, so a long paste keeps the list's rhythm. */
+/* The full text past the cut: a scroller inside the bubble, so a long paste keeps the list's rhythm. */
 .bubble.full-open > .bt, .bubble.full-open > .more { display: none; }
 .ftext { margin: 2px 0 4px; }
 .fhead { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 12px; color: var(--mute); }
@@ -179,7 +179,7 @@ button.tctx:focus-visible, .spill:focus-visible { outline: 2px solid var(--pick)
 .fcap { margin: 4px 0; display: grid; gap: 6px; font-size: 13px; }
 .fcap p { margin: 0; }
 .bubble.open .cutline { display: block; }
-/* Claude's earlier messages in a turn (D85): a quiet fold under the prompt; opened, small bubbles on a
+/* Claude's earlier messages in a turn: a quiet fold under the prompt; opened, small bubbles on a
    thin rail, the list scrolling past a set height whatever the number of messages. */
 .efold { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 2px 0; border: 0; background: none; font: 600 12px var(--sans); color: var(--mute); cursor: pointer; }
 .efold:hover { color: var(--ink); }
@@ -191,7 +191,7 @@ button.tctx:focus-visible, .spill:focus-visible { outline: 2px solid var(--pick)
 .elist[hidden] { display: none; }
 .ebub { --bub: var(--bg); --lines: 2; font-size: 13px; margin: 4px 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent); }
 .reply.none { --bub: var(--bg); box-shadow: none; outline: 1px dashed var(--line); outline-offset: 0; color: var(--mute); font-style: italic; }
-/* Each turn is a card (D56): your prompt, Claude's reply and what changed read as one unit. Hovering a
+/* Each turn is a card: your prompt, Claude's reply and what changed read as one unit. Hovering a
    turn outlines its whole card in ink, with its number (user review 2026-12-21: hover never looks like the pick, and
    a bubble is part of its card, so bubbles don't outline themselves). The tint is stronger in dark. */
 .turn:not(.startrow):not(.endrow) { padding: 5px 0; }
@@ -210,7 +210,7 @@ button.tctx:focus-visible, .spill:focus-visible { outline: 2px solid var(--pick)
 .mark.cp .dot { background: var(--bg); border: 2.5px solid var(--mute); border-radius: 3px; }
 .mark.cont .dot { background: var(--green); border-radius: 3px; }
 .frow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-/* Every marker's box starts at the turns' column and fills it, like the bar above them (D114). */
+/* Every marker's box starts at the turns' column and fills it, like the bar above them. */
 .frow > .fbox, .frow > .fbtn, .frow > .rwbox, .frow > .cpbox { flex: 1 1 auto; }
 .fbtn { position: relative; text-align: left; font: 13px/1.35 var(--sans); color: var(--ink); background: var(--bg); border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; min-height: 40px; }
 /* From the box back to the dot's centre: 12px gap + 20px to the centre of the 40px column. */

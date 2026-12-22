@@ -29,7 +29,7 @@
 .ln.on { stroke: var(--coral); }
 .ln.hl:not(.on) { stroke: color-mix(in srgb, var(--coral) 70%, transparent); }
 /* Zoom: the session's whole column morphs into the turn view and back (morph() in app.js, View
-   Transitions API), as a plain sheet lifting off the map (D52). An invisible frame around the column
+   Transitions API), as a plain sheet lifting off the map. An invisible frame around the column
    (.zframe) sets where the sheet starts or lands; the turn view's picture stays unstretched, pinned top
    left and clipped, so text never smears. The sheet's hairline and shadow are drawn on the image pair,
    which also does the clipping, so they are never stretched or clipped away; zooming out, the sheet
@@ -50,33 +50,33 @@
 .startpill, .contpill, .forkpill { position: absolute; z-index: 2; height: 26px; border: 0; padding: 0; border-radius: 13px; font: 600 12px/26px var(--sans); text-align: center; cursor: pointer; }
 .startpill { width: 120px; background: var(--band); color: var(--lime); }
 .contpill { width: 200px; background: var(--panel); color: var(--ink); border: 1.5px solid var(--green); line-height: 23px; }
-/* A fork's pill sits on its first card's top edge, where the connector arrives (D39). x is its centre. */
+/* A fork's pill sits on its first card's top edge, where the connector arrives. x is its centre. */
 .forkpill { translate: -50% 0; height: 22px; padding: 0 11px; border-radius: 11px; font: 600 11.5px/22px var(--sans); background: var(--band); color: var(--lime); white-space: nowrap; }
 .forkpill.redo { background: var(--coral); color: light-dark(#fff, #1d0b07); }
 /* Pills select a whole session: they lift and ring on hover and focus, and keep the ring when selected. */
 .startpill, .contpill, .forkpill { transition: transform .15s ease, box-shadow .15s ease; }
-/* Hover rings in ink, focus in blue (D146: blue is the pick's; keyboard focus keeps it). */
+/* Hover rings in ink, focus in blue (: blue is the pick's, keyboard focus keeps it). */
 .startpill:hover, .contpill:hover, .forkpill:hover { transform: translateY(-1px) scale(1.05); box-shadow: 0 0 0 3px var(--hover), 0 3px 8px rgb(0 0 0 / .18); }
 .startpill:focus-visible, .contpill:focus-visible, .forkpill:focus-visible {
   transform: translateY(-1px) scale(1.05); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 35%, transparent), 0 3px 8px rgb(0 0 0 / .18); }
 .startpill.on, .contpill.on, .forkpill.on { box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 35%, transparent); }
-/* On the path to the pick (D128): a thin coral ring, the path's colour; the pick itself rings blue. */
+/* On the path to the pick: a thin coral ring, the path's colour; the pick itself rings blue. */
 .startpill.path, .contpill.path, .forkpill.path { box-shadow: 0 0 0 2px var(--coral); }
 @media (prefers-reduced-motion: reduce) { .startpill:hover, .contpill:hover, .forkpill:hover, .startpill:focus-visible, .contpill:focus-visible, .forkpill:focus-visible { transform: none; } }
 .seg { position: absolute; background: var(--node); border: 1.5px solid var(--line); border-radius: 9px; padding: 8px 11px; cursor: pointer; overflow: hidden; font-size: 13px; line-height: 1.35; text-align: left; }
 .seg:hover { border-color: var(--mute); }
 .seg:focus-visible { outline: 2px dashed var(--ink); outline-offset: 3px; }
 .seg.on { border-color: var(--pick); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick) 20%, transparent); }
-/* A card the path runs through on the way to the pick (D128): a coral border, plain; the glow is the pick's. */
+/* A card the path runs through on the way to the pick: a coral border, plain; the glow is the pick's. */
 .seg.path { border-color: var(--coral); }
 .seg .k { font-weight: 600; }
 .seg b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; margin-bottom: 3px; }
 .seg .from { color: var(--mute); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
 .seg .when { color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
 .seg .sub { color: var(--mute); font-weight: 400; font-size: 12px; font-variant-numeric: tabular-nums; }
-/* One card per session (D99): its header is a box on the session's line, its border the line itself; inside the
+/* One card per session: its header is a box on the session's line, its border the line itself; inside the
    card the line is quiet and unbroken, top edge to bottom. On the path or picked, the path runs through it: both take
-   a faint coral tint (D128). */
+   a faint coral tint. */
 .seg.card { padding: 0; --spine: color-mix(in srgb, var(--green) 8%, var(--node)); }
 .seg.card.on, .seg.card.path { --spine: color-mix(in srgb, var(--coral) 28%, var(--node)); }
 .seg.card .sp { position: absolute; top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; background: var(--spine); }
@@ -84,7 +84,7 @@
 /* Its turn scale, when forks leave it: a tick per turn, quieter than the map's lines; numbers muted. */
 .lin .tick { stroke: color-mix(in srgb, var(--green) 18%, transparent); stroke-width: 1.5; }
 .lin .tnum { font: 11px var(--sans); fill: var(--mute); font-variant-numeric: tabular-nums; }
-/* The first-prompt card (D35): a label, then the prompt. */
+/* The first-prompt card: a label, then the prompt. */
 .seg.end { background: var(--panel); border-style: dashed; }
 .seg.end .lastp { color: var(--mute); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* The outcome card's last exchange: You, then Claude (coral when it left a question). */
@@ -96,7 +96,7 @@
 .legend p, .legend ul { margin: 0; }
 .legend ul { list-style: none; padding: 0; }
 
-/* Pointing at something a click would pick (D129): one dashed frame in the pick's blue around all of it (a session's
+/* Pointing at something a click would pick: one dashed frame in the pick's blue around all of it (a session's
    pill, card and outcome card, or an outcome card alone), behind the map; framePieces() and preview() in app.js. */
 .hframe { position: absolute; pointer-events: none; border: 2px dashed color-mix(in srgb, var(--pick) 70%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--pick) 6%, transparent); }
 /* The outcome card's speakers a step smaller than elsewhere: the card is small (user). */
