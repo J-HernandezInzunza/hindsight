@@ -456,16 +456,25 @@ test('context-sizes: each turn\'s context is its last message\'s (input + cache 
   assert.deepEqual(session('cs-main').turns.map((x) => x.contextByCall), [[20000], [40000, 50000], []]);
 });
 
-test('demo (README screenshots): parses cleanly and shows a rewind, a compaction, a new-direction fork and an edited redo', () => {
+test('demo (README screenshots): parses cleanly; three attempts from one point, each ending its own way', () => {
   const { index, session } = open('demo-storefront');
   assert.deepEqual(index.warnings, []);
   const byId = Object.fromEntries(index.sessions.map((s) => [s.id, s]));
-  assert.equal(byId['demo-checkout'].name.custom, 'Checkout redesign');
-  assert.deepEqual([byId['demo-checkout'].totals.rewinds, byId['demo-checkout'].totals.compactions], [1, 1]);
-  assert.deepEqual([byId['demo-single-page'].parent.afterTurn, byId['demo-single-page'].parent.redo], [2, null]);
-  assert.deepEqual([byId['demo-stripe'].parent.afterTurn, byId['demo-stripe'].parent.redo], [2, 'edited']);
-  assert.equal(byId['demo-stripe'].last.endsOnQuestion, true);
-  assert.deepEqual(session('demo-checkout').turns.map((t) => t.files.length), [2, 1, 2, 1, 2, 1]);
+  const root = byId['demo-double-charge'];
+  assert.equal(root.name.custom, 'Double charge on payment retry');
+  // The original: stuck, with a rewind, a compaction, failed runs and a stop, and nothing committed.
+  assert.deepEqual([root.totals.rewinds, root.totals.compactions, root.totals.commits, root.totals.pushes], [1, 1, 0, 0]);
+  assert.deepEqual(session('demo-double-charge').turns.map((t) => [t.failed.length, t.stopped]), [[0, 0], [0, 0], [1, 0], [1, 0], [2, 0], [0, 1]]);
+  // Two forks after turn 2, each another way rather than a redo, each in its own worktree.
+  for (const id of ['demo-charge-lock', 'demo-idempotency']) {
+    assert.deepEqual([byId[id].parent.afterTurn, byId[id].parent.redo], [2, null]);
+    assert.ok(byId[id].cwds.at(-1).includes('/.claude/worktrees/'), id);
+  }
+  assert.equal(byId['demo-charge-lock'].last.endsOnQuestion, true);
+  // The one that got there: four turns past a rewind, two commits and a push.
+  const won = byId['demo-idempotency'];
+  assert.deepEqual([won.turnCount, won.totals.rewinds, won.totals.commits, won.totals.pushes, won.last.endsOnQuestion], [4, 1, 2, 1, false]);
+  assert.deepEqual(session('demo-idempotency').turns.map((t) => t.files), [['server/charge.ts', 'src/api/payments.ts'], ['server/charge.ts', 'server/charge.retry.test.ts'], [], []]);
   for (const name of ['demo-api-gateway', 'demo-docs-site']) assert.deepEqual(open(name).index.warnings, []);
 });
 
