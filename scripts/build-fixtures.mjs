@@ -563,54 +563,81 @@ const CASES = {
   // projects under /Users/demo, one family with each feature the view draws.
   'demo-storefront'(fx) {
     fx.cwd = '/Users/demo/code/storefront';
-    const src = (f) => `${fx.cwd}/src/checkout/${f}`;
-    // Claude reads before it changes things, a call each, so a turn is several calls and the session's context breakdown
-    // has a realistic number of them (29), growing between the turns' totals, file contents a good part of it. The
-    // reads take seconds: the clock pauses
-    // for them, so every other time in the demo stays as it was.
+    // A file in the folder the session works in: the main checkout, or a fork's worktree.
+    const at = (s, f) => `${s.cwd}/${f}`;
+    // Claude reads before it changes things, a call each, so a turn is several calls and the context breakdown has a
+    // realistic number of them. The reads take seconds: the clock pauses for them.
     const look = (s, files, ctxs) => {
       fx.paused = true;
-      files.forEach((f, k) => s.reply({ tools: [{ name: 'Read', input: { file_path: src(f) }, result: sized(`${f} source`, 6000 + 1500 * (k % 3)) }], tokens: 150, ctx: ctxs[k] }));
+      files.forEach((f, k) => s.reply({ tools: [{ name: 'Read', input: { file_path: at(s, f) }, result: sized(`${f} source`, 6000 + 1500 * (k % 3)) }], tokens: 150, ctx: ctxs[k] }));
       fx.paused = false;
       return s;
     };
-    const root = fx.session('demo-checkout').title('Checkout redesign');
-    look(root.prompt('Sketch the new checkout flow: cart, shipping, payment, review'), ['Cart.tsx', 'Router.tsx', 'App.tsx', 'Order.ts'], [18000, 19200, 20600, 22100])
-      .reply({ text: 'Here is the flow, with a component per step.', writes: [src('Flow.tsx'), src('Steps.tsx')], tokens: 2400, ctx: 24000 });
-    look(root.prompt('Add address autocomplete to the shipping step'), ['Shipping.tsx', 'Address.ts', 'Steps.tsx', 'Form.tsx'], [30000, 38000, 47000, 55000])
-      .reply({ text: 'Added, with a fallback to manual entry.', edits: [src('Shipping.tsx')], bash: ['git commit -am "Address autocomplete"'], tokens: 1800, ctx: 64000 });
+    // A test run whose output is long: what fills the original attempt's context.
+    // A failed run's result is its error, the output with the summary first.
+    const run = (command, error, n) => {
+      const output = sized(`${command} output`, n);
+      return { name: 'Bash', input: { command }, ...(error ? { error: `Exit code 1\n${error}\n${output}` } : { result: output }) };
+    };
+
+    // A bug report, investigated and reproduced; then three ways to fix it from that point. The original gets stuck
+    // (failed runs, a rewound prompt, an automatic compaction, stopped), one fork ends on a question, and the other
+    // runs on to a pull request, past a rewind of its own.
+    const root = fx.session('demo-double-charge').title('Double charge on payment retry');
+    look(root.prompt('Customers are charged twice when they press Pay again after a timeout. Find out why.'),
+      ['src/checkout/Payment.tsx', 'src/api/payments.ts', 'src/lib/http.ts', 'server/charge.ts', 'server/stripe.ts'], [18000, 21000, 24500, 28000, 31500])
+      .reply({ text: 'The client retries POST /charge after 10 seconds, and the server creates a new PaymentIntent for every request, so a slow first charge and the retry both go through.', tokens: 1900, ctx: 34000 });
+    root.prompt('Write a test that reproduces it')
+      .reply({ text: 'Added a test that sends the same checkout twice and expects one charge. It fails now, with two.', writes: [at(root, 'server/charge.retry.test.ts')], tokens: 1400, ctx: 41000 });
     const split = root.cursor;
-    // The forks happen during the work, in the order a person would make them: a layout idea tried and
-    // dropped, then a second approach to payments tried alongside the main line, which ships.
-    fork(root, 'demo-single-page', { at: split })
-      .prompt('Try a single-page checkout instead of steps')
-      .reply({ text: 'One page, sections collapse as they complete.', writes: [src('OnePage.tsx')], tokens: 2600, ctx: 71000 })
-      .prompt('Keep the shipping section open on mobile')
-      .reply({ text: 'Done.', edits: [src('OnePage.tsx')], bash: ['git commit -am "Single-page checkout"'], tokens: 700, ctx: 83000 });
 
-    look(root.prompt('Wire up the payment step'), ['Payment.tsx', 'payments.ts', 'Card.tsx', 'Order.ts', 'Steps.tsx'], [70000, 76000, 83000, 89000, 94000])
-      .reply({ text: 'Wired to the payments API with a hand-rolled card form.', edits: [src('Payment.tsx'), `${fx.cwd}/src/api/payments.ts`], tokens: 2100, ctx: 98000 });
-    const paid = root.cursor;
+    // Three ways to fix it, tried in parallel from the reproduced bug: the original carries on in the main checkout,
+    // and two forks each try another approach in a worktree of their own. Turns alternate, as they would.
+    const worktree = (s, name) => s.relocate(`${fx.cwd}/.claude/worktrees/${name}`).checkout(name);
+    const lock = worktree(fork(root, 'demo-charge-lock', { at: split }), 'charge-lock');
+    const key = worktree(fork(root, 'demo-idempotency', { at: split }), 'idempotency-key');
 
-    fork(root, 'demo-stripe', { at: split })
-      .prompt('Wire up the payment step with Stripe Elements instead of a hand-rolled card form')
-      .reply({ text: 'Wired with Stripe Elements.', edits: [src('Payment.tsx')], tokens: 1900, ctx: 104000 })
-      .prompt('Handle 3-D Secure challenges')
-      .reply({ text: 'Challenges open in a modal now. Should a failed challenge retry automatically, or send the customer back to the card form?', edits: [src('Payment.tsx')], tokens: 1100, ctx: 117000 });
+    // The original: the prompt leaves the approach open, and the fix goes into the client.
+    look(root.prompt('Fix the double charge'), ['src/checkout/Payment.tsx', 'src/checkout/PayButton.tsx'], [44000, 47000])
+      .reply({ text: 'Disabling the Pay button while a charge is pending.', edits: [at(root, 'src/checkout/PayButton.tsx')], tools: [run('npm test -- charge.retry', 'Tests: 1 failed, 1 total', 2000)], tokens: 900, ctx: 48500 })
+      .reply({ text: 'The Pay button is disabled while a charge is pending, but the retry test still fails: the second request comes from the automatic retry, not the button.', tokens: 600, ctx: 54000 });
+    // A lock on the server.
+    look(lock.prompt('Put a lock around the charge on the server, keyed by the cart'), ['server/charge.ts', 'server/redis.ts'], [44000, 47500])
+      .reply({ text: 'Charges now take a lock per cart, so a retry waits for the first charge and gets its result. The retry test passes.', writes: [at(lock, 'server/lock.ts')], edits: [at(lock, 'server/charge.ts')], tools: [run('npm test -- charge.retry', null, 1500)], tokens: 1500, ctx: 53000 });
+    // An idempotency key: the one that gets there.
+    look(key.prompt('Send an idempotency key with each charge, one per checkout, so a retry gets the first charge back'), ['server/charge.ts', 'server/stripe.ts'], [44000, 47500])
+      .reply({ text: 'Each checkout now sends an idempotency key with its charge, so Stripe returns the first charge to a retry. The retry test passes.', edits: [at(key, 'server/charge.ts'), at(key, 'src/api/payments.ts')], tools: [run('npm test -- charge.retry', null, 1500)], bash: ['git commit -am "Idempotency key per checkout"'], tokens: 1600, ctx: 54000 });
 
-    // A retry in place: the first attempt went the wrong way, so the user rewound and asked again, better.
-    root.prompt('Add Apple Pay as a payment option')
-      .reply({ text: 'Added a separate Apple Pay flow. It duplicates the card validation.', writes: [src('ApplePay.tsx')], tokens: 900, ctx: 121000 })
-      .rewind(paid);
-    look(root.prompt('Add Apple Pay through the same payment form, reusing its validation'), ['Payment.tsx', 'Validation.ts', 'ApplePay.ts', 'Card.tsx'], [103000, 109000, 115000, 120000])
-      .reply({ text: 'Apple Pay now goes through the shared payment form.', edits: [src('Payment.tsx')], bash: ['git commit -am "Apple Pay"'], tokens: 1500, ctx: 126000 });
-    // An ordinary turn: most of a real session looks like this.
-    look(root.prompt('Run the checkout tests and fix what fails'), ['Payment.test.tsx', 'Shipping.test.tsx', 'Flow.test.tsx'], [131000, 138000, 145000])
-      .reply({ bash: [{ command: 'npm test -- checkout', error: 'Exit code 1\nTests: 2 failed, 46 passed, 48 total' }], tokens: 400, ctx: 151000 })
-      .reply({ text: 'Two tests failed on the new payment form. Fixed both; all 48 pass.', reads: [src('Payment.test.tsx')], edits: [src('Payment.tsx'), src('Payment.test.tsx')], bash: ['npm test', 'git commit -am "Fix payment tests"'], tokens: 1300, ctx: 168000 })
-      .compact({ trigger: 'manual', preTokens: 168000, postTokens: 24000 });
-    look(root.prompt('Add the order summary sidebar'), ['Summary.tsx', 'Order.ts'], [26000, 28500])
-      .reply({ text: 'Added and pushed.', writes: [src('Summary.tsx')], bash: ['git commit -am "Order summary"', 'git push'], tokens: 1300, ctx: 31000 });
+    look(root.prompt('Then turn off the automatic retry while a charge is pending'), ['src/lib/http.ts', 'src/lib/retry.ts'], [56000, 57500])
+      .reply({ text: 'Retries now skip POST /charge.', edits: [at(root, 'src/lib/retry.ts')], tools: [run('npm test', 'Tests: 3 failed, 211 passed, 214 total', 120000)], tokens: 700, ctx: 59000 })
+      .reply({ text: 'The retry test passes, but three others fail: they expect every request to retry after a timeout.', tokens: 500, ctx: 83000 });
+    look(lock.prompt('Will that work on the preview deploys?'), ['deploy/preview.yml', 'deploy/production.yml'], [56000, 58500])
+      .reply({ text: "Not yet. The lock needs Redis, and the preview deploys don't run it. Should I add Redis to the preview stack, or fall back to an in-memory lock there?", tokens: 500, ctx: 60000 });
+    // A retry in place: keyed on the cart id, a changed cart would get the old charge back, so the user rewound.
+    const keyed = key.cursor;
+    key.prompt('Key it on the cart id, so the same cart always gets the same charge')
+      .reply({ text: 'Keyed on the cart id. One catch: a customer who changes the cart and pays again would get the first charge back.', edits: [at(key, 'server/charge.ts')], tokens: 500, ctx: 58000 })
+      .rewind(keyed);
+    look(key.prompt('Key it on a hash of the cart contents, so a changed cart is a new charge'), ['server/cart.ts'], [57000])
+      .reply({ text: 'The key now includes a hash of the cart, so a changed cart is a new charge and a retry of the same cart is not. Added a test for both.', edits: [at(key, 'server/charge.ts'), at(key, 'server/charge.retry.test.ts')], tools: [run('npm test -- charge', null, 2500)], bash: ['git commit -am "Key on the cart contents"'], tokens: 1200, ctx: 63000 });
+
+    const broke = root.cursor;
+    root.prompt('Skip those three for now')
+      .reply({ text: 'Marked the three tests as skipped.', edits: [at(root, 'src/lib/retry.test.ts')], tokens: 300, ctx: 86000 })
+      .rewind(broke);
+    look(root.prompt('Fix the three tests that broke'), ['src/lib/retry.test.ts', 'src/checkout/offline.test.ts', 'src/lib/http.test.ts'], [88000, 90000, 92000])
+      .reply({ text: 'Updating the tests to expect no retry for charges.', edits: [at(root, 'src/lib/retry.test.ts'), at(root, 'src/lib/http.test.ts')], tools: [run('npm test', 'Tests: 2 failed, 212 passed, 214 total', 120000)], tokens: 800, ctx: 94000 })
+      .reply({ edits: [at(root, 'src/checkout/offline.test.ts')], tools: [run('npm test', 'Tests: 1 failed, 213 passed, 214 total', 120000)], tokens: 600, ctx: 158000 })
+      .reply({ text: 'One left: the offline checkout test expects a queued charge to retry when the connection comes back.', tokens: 400, ctx: 171000 })
+      .compact({ trigger: 'auto', preTokens: 171000, postTokens: 23000 });
+    key.prompt('Run the whole suite')
+      .reply({ text: 'All 216 tests pass, including the two new ones.', tools: [run('npm test', null, 6000)], tokens: 300, ctx: 66000 });
+    root.prompt('Make the offline test pass without retrying charges')
+      .reply({ text: 'Rewriting the retry helper so it skips every POST request.', reads: [at(root, 'src/lib/retry.ts')], tokens: 500, ctx: 29000 })
+      .reply({ edits: [at(root, 'src/lib/retry.ts')], tokens: 300, ctx: 31000 })
+      .interrupt('[Request interrupted by user for tool use]');
+    key.prompt('Push it and open a PR')
+      .reply({ text: 'Pushed idempotency-key and opened a pull request: "Stop double charges on payment retry".', bash: ['git push -u origin idempotency-key', 'gh pr create --fill'], tokens: 400, ctx: 68000 });
   },
 
   'demo-api-gateway'(fx) {
@@ -625,6 +652,12 @@ const CASES = {
     fork(root, 'demo-token-bucket', { at: split })
       .prompt('Use a token bucket instead, so bursts are allowed')
       .reply({ text: 'Switched to a token bucket.', edits: [`${fx.cwd}/src/limits.ts`], tokens: 1400 });
+    // Days before the storefront's double charge: the same idea, in another project (what a search across both finds).
+    fx.session('demo-gateway-idempotency').title('Idempotency keys for orders')
+      .prompt('Accept an Idempotency-Key header on POST /orders, so a client can retry safely')
+      .reply({ text: 'POST /orders now stores the response under its Idempotency-Key for 24 hours and replays it for a repeat.', writes: [`${fx.cwd}/src/idempotency.ts`], edits: [`${fx.cwd}/src/routes/orders.ts`], tokens: 1700 })
+      .prompt('Return 409 when the same key comes with a different body')
+      .reply({ text: 'A reused key with a different body now gets 409 Conflict.', edits: [`${fx.cwd}/src/idempotency.ts`], bash: ['git commit -am "Idempotency keys for orders"'], tokens: 800 });
   },
 
   'demo-docs-site'(fx) {

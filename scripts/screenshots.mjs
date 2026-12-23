@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// npm run screenshots: retakes docs/images/{timeline,turns,fork}-{light,dark}.png from the demo-* fixtures, so the
+// npm run screenshots: retakes docs/images/<shot>-{light,dark}.png (SHOTS below) from the demo-* fixtures, so the
 // README's images follow every UI change. Uses the installed Chrome (or CHROME_PATH); no dependencies. A shot with
 // search runs it in the page first (over the DevTools protocol, with Node's own WebSocket): type it, pick a result.
+// A compare shot clicks its Compare side by side button.
 // `-- --scale 2 --out <dir>` takes the same shots at twice the pixel density into another directory (defaults: 1, docs/images).
 
 import { spawn } from 'node:child_process';
@@ -20,14 +21,22 @@ const OUT = opts.out ? path.resolve(opts.out) : path.join(ROOT, 'docs', 'images'
 // Each shot: its file name, the window size, and the page's query. All at 1800 wide: the map then fits the
 // demo family's three columns with nothing cut at the edge, and the turn view's minimap shows as the side strip.
 const SHOTS = [
-  { name: 'timeline', size: '1800,900', query: { session: 'demo-checkout' } },
-  { name: 'turns', size: '1800,900', query: { session: 'demo-checkout', view: 'turns' } },
-  { name: 'fork', size: '1800,900', query: { session: 'demo-stripe', view: 'turns' } },
-  // Result 1 in the list: Checkout redesign's turn 3, matched in its prompt, its reply and two files, above a rewound one.
-  { name: 'search', size: '1800,900', query: { session: 'demo-checkout' }, search: { q: 'payment', hit: 1 } },
-  // The context breakdown, Over time, at the session's last call: the whole graph, the layers grown from setup to the
-  // 168k peak, the manual compaction's drop, and the turn after it; the rows under it make up the last call's context.
-  { name: 'context', size: '1800,900', query: { session: 'demo-checkout' }, breakdown: { view: 'time', pick: 'last' } },
+  // The three attempts from the reproduced bug; the panel holds the original's rough patches.
+  { name: 'timeline', size: '1800,900', query: { session: 'demo-double-charge' } },
+  // The same map with the fork that got there picked: the panel's How it split sets its ending beside the original's.
+  // For the website only, which crops the two forks and their endings. Taller than the rest so the zoom control sits
+  // further below the forks, and the crop needs less empty map above them; the map lays out the same.
+  { name: 'attempts', size: '1800,1100', query: { session: 'demo-idempotency' } },
+  { name: 'turns', size: '1800,900', query: { session: 'demo-double-charge', view: 'turns' } },
+  { name: 'fork', size: '1800,900', query: { session: 'demo-idempotency', view: 'turns' } },
+  // The winning fork's rewind side by side: the key on the cart id, discarded, and the turns that replaced it, on to
+  // the pull request.
+  { name: 'rewind', size: '1800,900', query: { session: 'demo-idempotency', view: 'turns' }, compare: '[data-cmpr]' },
+  // Result 3 in the list, in another project two days earlier: the same idea, found from the storefront's fork.
+  { name: 'search', size: '1800,900', query: { session: 'demo-double-charge' }, search: { q: 'idempotency', hit: 2 } },
+  // The context breakdown, Over time, at the original's fullest call (171k, the end of turn 5): the test output that
+  // filled it, the automatic compaction's drop after it; the rows under it make up that call's context.
+  { name: 'context', size: '1800,900', query: { session: 'demo-double-charge' }, breakdown: { view: 'time', pick: 'End of turn 5' } },
 ];
 
 const CHROMES = {
@@ -101,6 +110,7 @@ async function shoot(href, shot, scheme, profile, file) {
     await until(() => js(`Boolean(document.getElementById('q')) && !document.getElementById('loading')`));
     if (shot.breakdown) await breakdown(js, shot.breakdown);
     if (shot.search) await search(js, shot.search);
+    if (shot.compare) await compare(js, shot.compare);
     await js(`document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 500)))))`);
     const shotData = await cdp('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(file, Buffer.from(shotData.result.data, 'base64'));
@@ -118,6 +128,13 @@ async function search(js, { q, hit }) {
   await until(() => js(`document.querySelectorAll('.rv [data-hit]').length > ${hit}`));
   await js(`document.querySelectorAll('.rv [data-hit]')[${hit}].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))`);
   await until(() => js(`Boolean(document.querySelector('#detail [data-open]')) && !document.querySelector('body > .detail')`)); // previewed, its crossfade over
+}
+
+// Clicks the Compare side by side button the selector names, in the turn view, and waits for the comparison.
+async function compare(js, selector) {
+  await until(() => js(`Boolean(document.querySelector(${JSON.stringify(selector)}))`));
+  await js(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  await until(() => js(`Boolean(document.querySelector('.cmp'))`));
 }
 
 // The panel's Context breakdown, in `view`, at the pick whose name starts with `pick` (the slider's aria-valuetext), or

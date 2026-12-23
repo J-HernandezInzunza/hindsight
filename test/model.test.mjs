@@ -195,7 +195,7 @@ test('without a known session in the URL, it starts on the newest session of the
 test('chip rows wrap by estimated width, not by count', () => {
   assert.equal(chipRows([]), 0);
   assert.equal(chipRows(['2 commits', '4 files', 'main']), 1);
-  // The demo's root card: three rows, where three-per-row guessed two and clipped the last.
+  // Three rows, where three-per-row guessed two and clipped the last.
   assert.equal(chipRows(['↺ 1 rewind', '▤ compacted', '2 commits', '1 push', '4 files', 'main']), 3);
   assert.equal(chipRows(['main → feature/a-very-long-branch-name-here']), 1);
 });
@@ -224,58 +224,59 @@ test('lineage: a continuation\'s path runs through its source', () => {
   assert.deepEqual([...lineage(fam, 'ct-dst')], [['ct-dst', Infinity], ['ct-src', 2]]);
 });
 
-const railHits = (q, on) => {
-  const { index } = load('demo-storefront');
+const railHits = (q, on, fixture = 'demo-storefront') => {
+  const { index } = load(fixture);
   const name = (key) => index.projects.find((p) => p.key === key).cwd.split('/').pop();
   const r = railFilter(families(index), name, q, new Set(on));
   return { hits: [...r.hits].sort(), fams: r.fams.map((f) => f.root.id) };
 };
 
 test('rail filter: no search and no filters keeps every session', () => {
-  assert.deepEqual(railHits('', []).hits, ['demo-checkout', 'demo-single-page', 'demo-stripe']);
+  assert.deepEqual(railHits('', []).hits, ['demo-charge-lock', 'demo-double-charge', 'demo-idempotency']);
 });
 
 test('rail filter: a query with quotes matches names by the same terms as search', () => {
-  assert.deepEqual(railHits('"payment"', []).hits, ['demo-checkout', 'demo-stripe']); // one by its first prompt
-  assert.deepEqual(railHits('"pay"', []).hits, []);
-  assert.deepEqual(railHits('"steps" checkout', []).hits, ['demo-single-page']);
+  assert.deepEqual(railHits('"payment"', []).hits, ['demo-double-charge']); // by its title
+  assert.deepEqual(railHits('"charg"', []).hits, []); // whole words: not inside "charge"
+  assert.deepEqual(railHits('"cart" lock', []).hits, ['demo-charge-lock']); // by its first prompt
   assert.deepEqual(railHits('"', []).hits, railHits('', []).hits, 'a lone quote filters nothing yet');
 });
 
 test('rail filter: each filter reads its index field', () => {
   assert.deepEqual(RAIL_FILTERS.map((f) => f.key), ['fork', 'redo', 'rewind', 'compaction', 'question']);
-  assert.deepEqual(railHits('', ['fork']).hits, ['demo-single-page', 'demo-stripe']);
-  assert.deepEqual(railHits('', ['redo']).hits, ['demo-stripe']);
-  assert.deepEqual(railHits('', ['rewind']).hits, ['demo-checkout']);
-  assert.deepEqual(railHits('', ['compaction']).hits, ['demo-checkout']);
-  assert.deepEqual(railHits('', ['question']).hits, ['demo-stripe']);
+  assert.deepEqual(railHits('', ['fork']).hits, ['demo-charge-lock', 'demo-idempotency']);
+  assert.deepEqual(railHits('', ['redo']).hits, []); // the demo's forks each try another way
+  assert.deepEqual(railHits('', ['redo'], 'redo-edited').hits, ['re-a', 're-b']);
+  assert.deepEqual(railHits('', ['rewind']).hits, ['demo-double-charge', 'demo-idempotency']);
+  assert.deepEqual(railHits('', ['compaction']).hits, ['demo-double-charge']);
+  assert.deepEqual(railHits('', ['question']).hits, ['demo-charge-lock']);
 });
 
 test('rail filter: filters narrow together; a family stays when any member matches', () => {
-  assert.deepEqual(railHits('', ['fork', 'question']), { hits: ['demo-stripe'], fams: ['demo-checkout'] });
+  assert.deepEqual(railHits('', ['fork', 'question']), { hits: ['demo-charge-lock'], fams: ['demo-double-charge'] });
   assert.deepEqual(railHits('', ['fork', 'compaction']), { hits: [], fams: [] });
 });
 
 test('rail filter: under a fork filter, a matching fork\'s parent is shown, not dimmed, but not counted', () => {
-  const shown = (q, on) => {
-    const { index } = load('demo-storefront');
-    return [...railFilter(families(index), () => 'proj', q, new Set(on)).shown].sort();
-  };
-  assert.deepEqual(shown('', ['fork']), ['demo-checkout', 'demo-single-page', 'demo-stripe']);
-  assert.deepEqual(railHits('', ['fork']).hits, ['demo-single-page', 'demo-stripe']);
-  // Redo: the parent is shown; a sibling fork that isn't a redo stays dimmed.
-  assert.deepEqual(shown('', ['redo']), ['demo-checkout', 'demo-stripe']);
+  const shownIn = (index, q, on) => [...railFilter(families(index), () => 'proj', q, new Set(on)).shown].sort();
+  const shown = (q, on) => shownIn(load('demo-storefront').index, q, on);
+  assert.deepEqual(shown('', ['fork']), ['demo-charge-lock', 'demo-double-charge', 'demo-idempotency']);
+  assert.deepEqual(railHits('', ['fork']).hits, ['demo-charge-lock', 'demo-idempotency']);
+  // Redo: the parent is shown; a sibling fork that isn't a redo stays dimmed (one of three forks marked a redo).
+  const { index } = load('forks-at-one-split');
+  index.sessions.find((x) => x.id === 'ms-a').parent.redo = 'edited';
+  assert.deepEqual(shownIn(index, '', ['redo']), ['ms-a', 'ms-root']);
   // Other filters say which row matched, so nothing extra is shown.
-  assert.deepEqual(shown('', ['rewind']), ['demo-checkout']);
-  assert.deepEqual(shown('', ['question']), ['demo-stripe']);
-  assert.deepEqual(shown('stripe', []), ['demo-stripe']);
+  assert.deepEqual(shown('', ['rewind']), ['demo-double-charge', 'demo-idempotency']);
+  assert.deepEqual(shown('', ['question']), ['demo-charge-lock']);
+  assert.deepEqual(shown('lock', []), ['demo-charge-lock']);
 });
 
 test('rail filter: search matches a session label or its project name, ignoring case', () => {
-  assert.deepEqual(railHits('STRIPE', []).hits, ['demo-stripe']);
-  assert.deepEqual(railHits('checkout', []).hits, ['demo-checkout', 'demo-single-page']);
-  assert.deepEqual(railHits('storefront', []).hits, ['demo-checkout', 'demo-single-page', 'demo-stripe']);
-  assert.deepEqual(railHits('  stripe ', ['redo']).hits, ['demo-stripe']);
+  assert.deepEqual(railHits('LOCK', []).hits, ['demo-charge-lock']);
+  assert.deepEqual(railHits('idempotency', []).hits, ['demo-idempotency']);
+  assert.deepEqual(railHits('storefront', []).hits, ['demo-charge-lock', 'demo-double-charge', 'demo-idempotency']);
+  assert.deepEqual(railHits('  lock ', ['question']).hits, ['demo-charge-lock']);
 });
 
 test('rescale: the scale stays between 50% and 150%', () => {
@@ -409,9 +410,9 @@ test('minimap: a session spans its own turns, and a fork starts where it split',
 
 test('minimap: rewinds and compactions sit at the same turns as on the canvas', () => {
   const { mm, details } = mapOf('demo-storefront');
-  const root = byIdIn(mm)['demo-checkout'];
-  assert.deepEqual(root.rewinds, details['demo-checkout'].rewinds.map((r) => r.afterTurn + 1));
-  assert.deepEqual(root.compactions, details['demo-checkout'].compactions.map((c) => c.afterTurn));
+  const root = byIdIn(mm)['demo-double-charge'];
+  assert.deepEqual(root.rewinds, details['demo-double-charge'].rewinds.map((r) => r.afterTurn + 1));
+  assert.deepEqual(root.compactions, details['demo-double-charge'].compactions.map((c) => c.afterTurn));
   assert.ok(root.rewinds.length && root.compactions.length);
 });
 
@@ -547,9 +548,9 @@ test('sessionCard: rough patches per card: failed calls by why, and stops', () =
   const { card: g } = sessionCard(rp.byId['rp-main'], rp.details['rp-main'], families(rp.index).find((f) => f.root.id === 'rp-main'));
   assert.deepEqual([g.failed, g.declined, g.blocked, g.stopped], [2, 1, 2, 1]);
   const demo = load('demo-storefront');
-  const fam = families(demo.index).find((f) => f.root.id === 'demo-checkout');
-  const { card: c } = sessionCard(demo.byId['demo-checkout'], demo.details['demo-checkout'], fam);
-  assert.deepEqual([c.from, c.to, c.failed, c.declined, c.blocked, c.stopped], [1, 6, 1, 0, 0, 0]);
+  const fam = families(demo.index).find((f) => f.root.id === 'demo-double-charge');
+  const { card: c } = sessionCard(demo.byId['demo-double-charge'], demo.details['demo-double-charge'], fam);
+  assert.deepEqual([c.from, c.to, c.failed, c.declined, c.blocked, c.stopped], [1, 6, 4, 0, 0, 1]);
 });
 
 test('sessionCard: a fork whose parent is missing is still on a fork', () => {
@@ -1099,11 +1100,14 @@ test('roughPatches: a range\'s rough patches by turn: rewinds, then failed calls
     { turn: 3, kind: 'stopped', count: 1 },
   ]);
   const demo = load('demo-storefront');
-  assert.deepEqual(roughPatches(turnList(demo.details['demo-checkout'], 3, 6)), [
-    { turn: 4, kind: 'rewound', prompt: 'Add Apple Pay as a payment option', commits: 0, files: 1, wentWith: 'Add Apple Pay through the same payment form, reusing its validation' },
-    { turn: 5, kind: 'error', calls: [{ tool: 'Bash', command: 'npm test -- checkout' }] },
+  assert.deepEqual(roughPatches(turnList(demo.details['demo-double-charge'], 3, 6)), [
+    { turn: 3, kind: 'error', calls: [{ tool: 'Bash', command: 'npm test -- charge.retry' }] },
+    { turn: 4, kind: 'error', calls: [{ tool: 'Bash', command: 'npm test' }] },
+    { turn: 5, kind: 'rewound', prompt: 'Skip those three for now', commits: 0, files: 1, wentWith: 'Fix the three tests that broke' },
+    { turn: 5, kind: 'error', calls: [{ tool: 'Bash', command: 'npm test' }, { tool: 'Bash', command: 'npm test' }] },
+    { turn: 6, kind: 'stopped', count: 1 },
   ]);
-  assert.deepEqual(roughPatches(turnList(demo.details['demo-checkout'], 1, 2)), []);
+  assert.deepEqual(roughPatches(turnList(demo.details['demo-double-charge'], 1, 2)), []);
 });
 
 test('toolRows: a turn\'s calls by tool, most used first, with how many failed, were declined or blocked', () => {
@@ -1121,20 +1125,22 @@ test('toolRows: a turn\'s calls by tool, most used first, with how many failed, 
 
 test('sinceSplit: the parent\'s way after the split and the fork\'s, side by side', () => {
   const demo = load('demo-storefront');
-  const fork = demo.byId['demo-stripe'];
-  const parent = demo.byId['demo-checkout'];
-  const after = demo.details['demo-checkout'].turns.filter((t) => t.turn > fork.parent.afterTurn);
-  assert.deepEqual(sinceSplit(fork, parent, demo.details['demo-checkout']), {
-    parent: { turns: 4, commits: 3, pushes: 1, files: new Set(after.flatMap((t) => t.files)).size, question: false, reply: 'Added and pushed.' },
-    fork: { turns: 2, commits: 0, pushes: 0, files: 1, question: true, reply: fork.last.reply },
+  const fork = demo.byId['demo-idempotency'];
+  const parent = demo.byId['demo-double-charge'];
+  const after = demo.details['demo-double-charge'].turns.filter((t) => t.turn > fork.parent.afterTurn);
+  assert.deepEqual(sinceSplit(fork, parent, demo.details['demo-double-charge']), {
+    parent: { turns: 4, commits: 0, pushes: 0, files: new Set(after.flatMap((t) => t.files)).size, question: false, reply: 'Rewriting the retry helper so it skips every POST request.' },
+    fork: { turns: 4, commits: 2, pushes: 1, files: 3, question: false, reply: fork.last.reply },
   });
+  const lock = demo.byId['demo-charge-lock'];
+  assert.deepEqual(sinceSplit(lock, parent, demo.details['demo-double-charge']).fork, { turns: 2, commits: 0, pushes: 0, files: 2, question: true, reply: lock.last.reply });
 });
 
 test('contextAround: a compaction between two turns starts the next one at its after size, and follows the first', () => {
-  const d = load('demo-storefront').details['demo-checkout'];
+  const d = load('demo-storefront').details['demo-double-charge'];
   const [t5, t6] = [d.turns[4], d.turns[5]];
   const c = d.compactions[0];
-  assert.deepEqual(contextAround(d, t6), { start: 24000, from: 'compaction', before: c, during: null, after: null });
+  assert.deepEqual(contextAround(d, t6), { start: 23000, from: 'compaction', before: c, during: null, after: null });
   assert.deepEqual(contextAround(d, t5), { start: d.turns[3].context, from: 'prev', before: null, during: null, after: c });
   assert.deepEqual(contextAround(d, d.turns[0]), { start: d.turns[0].contextByCall[0], from: 'first', before: null, during: null, after: null });
 });

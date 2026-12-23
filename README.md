@@ -8,14 +8,14 @@ Your Claude Code history as a map. See which attempt worked, where it hit rough 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/timeline-dark.png">
-  <img alt="hindsight's map of a checkout redesign session and the two forks that left it after turn 2. Which attempt worked: the original went on to 4 commits and a push; a fork trying a single-page checkout made 1 commit; a redo fork wiring up Stripe Elements ended on Claude's question about 3-D Secure challenges, each shown on a Last active card under its line. The panel beside the map shows the session's rough patches, a rewound prompt and a failed npm test run, and its context, which peaked at 168k tokens with one compaction." src="docs/images/timeline-light.png">
+  <img alt="hindsight's map of a session fixing a double charge on payment retry, and the two forks that left it after turn 2, when the bug was reproduced. Which attempt worked: the original carried on and got stuck, with a rewind, 4 failed calls, a compaction and a stop, and no commits; a fork putting a lock around the charge ended on Claude's question about Redis on the preview deploys; a fork sending an idempotency key with each charge ran 4 turns to 2 commits, a push and a pull request. The panel lists the original's rough patches in order: failed test runs, a rewound &quot;Skip those three for now&quot;, two more failed runs, and the turn where you stopped Claude." src="docs/images/timeline-light.png">
 </picture>
 
 Claude Code lets you fork and rewind conversations, but `/resume` shows them as a flat list. hindsight
 reads your local transcripts and draws every session and fork as a map.
 
-- **Which attempt worked.** How each fork ended: commits, pushes, or a question Claude left you on. Compare a redo with the original, then copy the command to pick it back up.
-- **Rough patches.** Rewound prompts, failed or blocked tool calls, and turns where you stopped Claude.
+- **Which attempt worked.** How each fork ended: commits, pushes, or a question Claude left you on. Copy the command to pick the one you want back up.
+- **Rough patches.** Rewound prompts, failed or blocked tool calls, and turns where you stopped Claude. Compare a rewound prompt with its replacement, or a redo fork with the original, side by side.
 - **Where the context blew up.** How full it got each turn, and every compaction.
 
 Use it to debug a session that went wrong, or walk a teammate through how you got there.
@@ -40,28 +40,35 @@ Search every prompt, reply and edited file across your sessions.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/search-dark.png">
-  <img alt="hindsight searching for &quot;payment&quot;: seven matching turns in two sessions replace the map, grouped by session, each with the prompt, reply or file that matched and the word marked, a rewound prompt struck through. The panel previews the selected turn: its four matches, your prompt and Claude's reply where the word appears, and the files it edited." src="docs/images/search-light.png">
+  <img alt="hindsight searching for &quot;idempotency&quot;: four matching turns in two sessions and two projects replace the map, grouped by session. Two are in the storefront fork that sent an idempotency key with each charge; two are in an api-gateway session from two days earlier that added Idempotency-Key headers to POST /orders. The panel previews that earlier turn: its three matches, your prompt and Claude's reply where the word appears, and the file it edited." src="docs/images/search-light.png">
 </picture>
 
 Zoom into a session and read it turn by turn, with where it forked, rewound and compacted.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/turns-dark.png">
-  <img alt="hindsight zoomed into a session's turns, read top to bottom: markers where two forks left it, a rewind showing the discarded prompt before the retry that replaced it, ordinary turns with their commits and files, and a compaction. A minimap on the right shows the family's three sessions." src="docs/images/turns-light.png">
+  <img alt="hindsight zoomed into the original session's turns, read top to bottom: the bug investigated and reproduced in turns 1 and 2, then the two forks that left after turn 2, side by side with how each ended (one left on a question, the other with 2 commits and a push), then the original's own turn 3, where the retry test still fails. A minimap on the right shows the family's three sessions." src="docs/images/turns-light.png">
 </picture>
 
-Zoom into a fork: the turns it shares with its parent fold away, and a likely redo can be compared side by side with the original.
+Zoom into a fork: the turns it shares with its parent fold away, and the panel sets its ending beside the original's.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/fork-dark.png">
-  <img alt="hindsight zoomed into a redo fork: its two inherited turns folded away, a coral marker saying it split after turn 2 and redid turn 3 with an edited prompt, with a Compare side by side button, its own two turns, and an ending on Claude's question. The minimap shows the path back to the start in coral." src="docs/images/fork-light.png">
+  <img alt="hindsight zoomed into the fork that fixed the double charge: its two inherited turns folded away, a marker saying it split after turn 2, then its own turns: the idempotency key and a commit, a rewind of &quot;Key it on the cart id&quot;, the key on a hash of the cart contents and a second commit, the whole suite passing, and the push. The panel's How it split sets the original's ending (no commits, stopped) beside this fork's (2 commits, pushed)." src="docs/images/fork-light.png">
+</picture>
+
+Compare a rewound prompt with the one that replaced it, and see where each way went.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/rewind-dark.png">
+  <img alt="hindsight comparing a rewound prompt with the one that replaced it, turn 4 two ways in the fork that fixed the double charge. Left, discarded: &quot;Key it on the cart id, so the same cart always gets the same charge&quot;, 1 turn, no commits, 1 file. Right, kept: &quot;Key it on a hash of the cart contents, so a changed cart is a new charge&quot; and a commit, then the whole suite and the push, 3 turns, ending on the pull request. Words that differ between the two prompts are underlined." src="docs/images/rewind-light.png">
 </picture>
 
 See what Claude had in context at any call: what was loaded before your first prompt, then how your prompts, Claude's replies and the tools' results added up, call by call.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/context-dark.png">
-  <img alt="hindsight's Context breakdown for a checkout redesign session at its last call: 31k tokens in context at the end of turn 6. An area chart over the whole session's 29 calls shows setup at the bottom, then layers for your prompts, Claude's text and tool calls, and file reads, climbing to a 168k peak, dropping where a manual compaction cleared the conversation, and rising a little in the last turn. Under it, the setup sent with every call (18k) and the conversation so far (13k): the compaction's summary, the files read since, your prompts and Claude's text, with what was new since the call before." src="docs/images/context-light.png">
+  <img alt="hindsight's Context breakdown for the original session at its fullest call, 171k tokens at the end of turn 5. An area chart over the session's calls shows setup at the bottom, then your prompts, Claude's text and tool calls, and tool results, climbing as the full test suite ran three times, and dropping where it compacted automatically. Under it, the setup sent with every call (18k) and the conversation so far (153k), led by Bash results (106k), with what was new since the call before." src="docs/images/context-light.png">
 </picture>
 
 ## Privacy and security

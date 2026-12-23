@@ -15,44 +15,46 @@ const demo = open('demo-storefront');
 const hits = (r) => r.results.map((x) => [x.sessionId, x.turn, x.rewound]);
 const t = (hhmm) => `2026-01-05T${hhmm}:00.000Z`;
 
-// Words match inside longer ones ("pay" in Payment.tsx), which is what finds paths and identifiers.
+// Words match inside longer ones ("charge" in charge.ts), which is what finds paths and identifiers.
 test('search: a word in a prompt and a reply finds the turn, and the rewound prompt too, newest first', () => {
-  const r = demo.search('apple pay');
-  assert.equal(r.q, 'apple pay');
-  assert.equal(r.total, 2);
-  assert.deepEqual(r.results, [
-    { sessionId: 'demo-checkout', turn: 4, ts: t('09:28'), rewound: false, where: ['prompt', 'reply', 'file'], snippet: 'Add Apple Pay through the same payment form, reusing its validation', file: 'src/checkout/Payment.tsx', at: 4, length: 67,
-      count: 7, places: [
-        { where: 'prompt', snippet: 'Add Apple Pay through the same payment form, reusing its validation', matches: 3, shown: true },
-        { where: 'reply', snippet: 'Apple Pay now goes through the shared payment form.', matches: 3, shown: true },
-        { where: 'file', snippet: 'src/checkout/Payment.tsx', matches: 1, shown: false },
+  const r = demo.search('cart charge');
+  assert.equal(r.q, 'cart charge');
+  assert.equal(r.total, 3);
+  assert.deepEqual(r.results.slice(0, 2), [
+    { sessionId: 'demo-idempotency', turn: 4, ts: t('09:33'), rewound: false, where: ['prompt', 'reply', 'file'], snippet: 'Key it on a hash of the cart contents, so a changed cart is a new charge', file: 'server/charge.ts', at: 24, length: 72,
+      count: 9, places: [
+        { where: 'prompt', snippet: 'Key it on a hash of the cart contents, so a changed cart is a new charge', matches: 3, shown: true },
+        { where: 'reply', snippet: 'The key now includes a hash of the cart, so a changed cart is a new charge and a retry of the same cart is not. Added a test for both.', matches: 4, shown: true },
+        { where: 'file', snippet: 'server/charge.ts', matches: 1, shown: false },
+        { where: 'file', snippet: 'server/charge.retry.test.ts', matches: 1, shown: false },
       ] },
-    { sessionId: 'demo-checkout', turn: 4, ts: t('09:25'), rewound: true, where: ['prompt'], snippet: 'Add Apple Pay as a payment option', file: null, at: 4, length: 33,
-      count: 3, places: [{ where: 'prompt', snippet: 'Add Apple Pay as a payment option', matches: 3, shown: true }] },
+    { sessionId: 'demo-idempotency', turn: 4, ts: t('09:30'), rewound: true, where: ['prompt'], snippet: 'Key it on the cart id, so the same cart always gets the same charge', file: null, at: 14, length: 67,
+      count: 3, places: [{ where: 'prompt', snippet: 'Key it on the cart id, so the same cart always gets the same charge', matches: 3, shown: true }] },
   ]);
+  assert.deepEqual(hits(r)[2], ['demo-charge-lock', 3, false]); // the other fork's prompt
 });
 
 test('search: a turn a fork inherited is found once, in the session that owns it', () => {
-  assert.deepEqual(hits(demo.search('sketch the new checkout')), [['demo-checkout', 1, false]]);
+  assert.deepEqual(hits(demo.search('find out why')), [['demo-double-charge', 1, false]]);
 });
 
 test('search: every word must be in the same turn, in any order and case', () => {
-  assert.deepEqual(hits(demo.search('ELEMENTS stripe')), [['demo-stripe', 3, false]]);
-  assert.equal(demo.search('autocomplete hand-rolled').total, 0); // turn 2 and turn 3
+  assert.deepEqual(hits(demo.search('REDIS preview')), [['demo-charge-lock', 4, false]]);
+  assert.equal(demo.search('reproduces idempotency').total, 0); // turn 2 and turn 3
 });
 
 test('search: a quoted phrase matches only as written', () => {
-  assert.deepEqual(hits(demo.search('"payment form"')), [['demo-checkout', 5, false], ['demo-checkout', 4, false]]);
-  assert.equal(demo.search('"form payment"').total, 0);
+  assert.deepEqual(hits(demo.search('"retry test"')), [['demo-double-charge', 4, false], ['demo-idempotency', 3, false], ['demo-charge-lock', 3, false], ['demo-double-charge', 3, false]]);
+  assert.equal(demo.search('"test retry"').total, 0);
 });
 
 test('search: a quoted word matches whole words only, in any case', () => {
-  assert.deepEqual(hits(demo.search('"pay"')), [['demo-checkout', 4, false], ['demo-checkout', 4, true]]);
+  // "Pay" in a prompt and a reply, not inside PayButton.tsx or payments.ts.
+  assert.deepEqual(hits(demo.search('"pay"')), [['demo-double-charge', 3, false], ['demo-double-charge', 1, false]]);
   assert.deepEqual(hits(demo.search('"PAY"')), hits(demo.search('"pay"')));
   // "." and "/" end a word, so a quoted word still finds a path; "payments" isn't "payment".
-  const files = demo.search('"payment"').results.map((r) => r.file);
-  assert.ok(files.includes('src/checkout/Payment.tsx'));
-  assert.ok(!files.includes('src/api/payments.ts'));
+  assert.ok(demo.search('"lock"').results.some((r) => r.file === 'server/lock.ts'));
+  assert.ok(!demo.search('"payment"').results.some((r) => r.file === 'src/api/payments.ts'));
   // An edge that isn't a word character has no boundary to check.
   assert.equal(demo.search('".tsx"').total, demo.search('.tsx').total);
 });
@@ -73,23 +75,23 @@ test('search: a quoted phrase matches across a line break or extra spaces', (tt)
 });
 
 test('search: a file path matches, and says which file', () => {
-  const [r] = demo.search('summary.tsx').results;
-  assert.deepEqual([r.sessionId, r.turn, r.where, r.file, r.snippet], ['demo-checkout', 6, ['file'], 'src/checkout/Summary.tsx', 'src/checkout/Summary.tsx']);
+  const [r] = demo.search('lock.ts').results;
+  assert.deepEqual([r.sessionId, r.turn, r.where, r.file, r.snippet], ['demo-charge-lock', 3, ['file'], 'server/lock.ts', 'server/lock.ts']);
 });
 
 test('search: a reply match shows the reply around the words', () => {
-  const [r] = demo.search('48 pass').results;
+  const [r] = demo.search('216 tests').results;
   assert.deepEqual([r.turn, r.where], [5, ['reply']]);
-  assert.equal(r.snippet, 'Two tests failed on the new payment form. Fixed both; all 48 pass.');
+  assert.equal(r.snippet, 'All 216 tests pass, including the two new ones.');
 });
 
 test('search: turns found only by a file come after turns found in a prompt or reply', () => {
-  // "checkout" is in turn 1's prompt and turn 5's prompt; turns 2, 4 and 6 only edit src/checkout/ files.
-  const r = demo.search('checkout').results.filter((x) => x.sessionId === 'demo-checkout' && !x.rewound);
+  // "retry" is in the prompts or replies of turns 1 and 3 to 6; turn 2 only writes server/charge.retry.test.ts.
+  const r = demo.search('retry').results.filter((x) => x.sessionId === 'demo-double-charge' && !x.rewound);
   const fileOnly = r.map((x) => x.where.length === 1 && x.where[0] === 'file');
   assert.deepEqual(fileOnly, [...fileOnly].sort((a, b) => a - b), 'no prompt or reply match after a file-only one');
-  assert.deepEqual(r.filter((x) => !fileOnly[r.indexOf(x)]).map((x) => x.turn), [5, 1]);
-  assert.deepEqual(r.filter((x) => fileOnly[r.indexOf(x)]).map((x) => x.turn), [6, 4, 3, 2]);
+  assert.deepEqual(r.filter((x) => !fileOnly[r.indexOf(x)]).map((x) => x.turn), [6, 5, 4, 3, 1]);
+  assert.deepEqual(r.filter((x) => fileOnly[r.indexOf(x)]).map((x) => x.turn), [2]);
 });
 
 test('search: a query under 2 characters, or only spaces and quotes, finds nothing', () => {
@@ -97,7 +99,7 @@ test('search: a query under 2 characters, or only spaces and quotes, finds nothi
 });
 
 test('search: results stop at the limit, and total counts them all', () => {
-  const r = demo.search('payment', 2);
+  const r = demo.search('charge', 2);
   assert.equal(r.results.length, 2);
   assert.ok(r.total > 2);
 });
@@ -191,9 +193,9 @@ test("session: each turn carries Claude's earlier messages, before its last, eac
 });
 
 test('search: the server counts matches as the view marks them', () => {
-  const [r] = demo.search('apple pay').results;
-  const { prompt } = demo.text('demo-checkout', 4);
-  assert.equal(r.places[0].matches, splitMatches(prompt.text, queryTerms('apple pay')).filter(([, m]) => m).length);
+  const [r] = demo.search('cart charge').results;
+  const { prompt } = demo.text('demo-idempotency', 4);
+  assert.equal(r.places[0].matches, splitMatches(prompt.text, queryTerms('cart charge')).filter(([, m]) => m).length);
 });
 
 // ---------- the view's side (web/model.js) ----------
@@ -264,17 +266,17 @@ test("text: a turn's prompt and final reply in full, with their length and trans
 });
 
 test('text: a rewound prompt is picked by its time; it has no reply', () => {
-  const r = demo.text('demo-checkout', 4, { rewound: t('09:25') });
-  assert.deepEqual(r.prompt, { text: 'Add Apple Pay as a payment option', length: 33, line: 40 }); // its line in the demo's transcript
+  const r = demo.text('demo-idempotency', 4, { rewound: t('09:30') });
+  assert.deepEqual(r.prompt, { text: 'Key it on the cart id, so the same cart always gets the same charge', length: 67, line: 27 }); // its line in the fork's transcript
   assert.equal(r.reply, null);
-  assert.equal(demo.text('demo-checkout', 4).prompt.text, 'Add Apple Pay through the same payment form, reusing its validation');
+  assert.equal(demo.text('demo-idempotency', 4).prompt.text, 'Key it on a hash of the cart contents, so a changed cart is a new charge');
 });
 
 test('text: an unknown session, turn or rewound time is null', () => {
   assert.equal(demo.text('nope', 1), null);
-  assert.equal(demo.text('demo-checkout', 99), null);
-  assert.equal(demo.text('demo-stripe', 1), null); // inherited, not the fork's own
-  assert.equal(demo.text('demo-checkout', 4, { rewound: t('10:00') }), null);
+  assert.equal(demo.text('demo-double-charge', 99), null);
+  assert.equal(demo.text('demo-idempotency', 1), null); // inherited, not the fork's own
+  assert.equal(demo.text('demo-idempotency', 4, { rewound: t('10:00') }), null);
 });
 
 test('text: over the cap, no text, only its length and line', () => {

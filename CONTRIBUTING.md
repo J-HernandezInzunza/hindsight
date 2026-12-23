@@ -62,12 +62,12 @@ The README's screenshots show the `demo-*` fixtures (invented projects under `/U
 change to `web/` or the demo fixtures, retake them and commit the result:
 
 ```sh
-npm run screenshots   # writes docs/images/{timeline,turns,fork,search,context}-{light,dark}.png
+npm run screenshots   # writes docs/images/{timeline,attempts,turns,fork,rewind,search,context}-{light,dark}.png
 ```
 
 It serves the demo fixtures from `/tmp/hindsight-demo`, so no username shows in the header, and
-captures each shot at 1800×900 with your installed Chrome, in Eastern time, with reduced motion so no
-shot lands mid-transition. A shot that needs the page driven (a search, the context breakdown at a
+captures each shot at 1800×900 (the website's `attempts` shot at 1800×1100) with your installed Chrome, in
+Eastern time, with reduced motion so no shot lands mid-transition. A shot that needs the page driven (a search, a comparison, the context breakdown at a
 given call) says so in `SHOTS` in `scripts/screenshots.mjs`; add new shots there. Set `CHROME_PATH` if
 Chrome isn't found. For sharper copies elsewhere, `npm run screenshots -- --scale 2 --out <dir>` takes
 the same shots at twice the pixel density (3600×1800) into `<dir>`, leaving `docs/images` alone. CI
