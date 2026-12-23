@@ -24,7 +24,9 @@ const SHOTS = [
   // The three attempts from the reproduced bug; the panel holds the original's rough patches.
   { name: 'timeline', size: '1800,900', query: { session: 'demo-double-charge' } },
   // The same map with the fork that got there picked: the panel's How it split sets its ending beside the original's.
-  { name: 'attempts', size: '1800,900', query: { session: 'demo-idempotency' } },
+  // For the website only, which crops the two forks and their endings. Taller than the rest so the zoom control sits
+  // further below the forks, and the crop needs less empty map above them; the map lays out the same.
+  { name: 'attempts', size: '1800,1100', query: { session: 'demo-idempotency' } },
   { name: 'turns', size: '1800,900', query: { session: 'demo-double-charge', view: 'turns' } },
   { name: 'fork', size: '1800,900', query: { session: 'demo-idempotency', view: 'turns' } },
   // The winning fork's rewind side by side: the key on the cart id, discarded, and the turns that replaced it, on to
