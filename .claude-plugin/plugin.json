@@ -1,6 +1,6 @@
 {
   "name": "hindsight",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Your Claude Code history as a map. See which attempt worked, where it hit rough patches, and where the context blew up.",
   "author": {
     "name": "J-HernandezInzunza",
