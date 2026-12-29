@@ -17,6 +17,7 @@
   ],
   "demoFiles": [
     "CONTRIBUTING.md",
+    "docs/images",
     "scripts",
     "test"
   ]
