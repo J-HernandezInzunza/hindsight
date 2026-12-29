@@ -1,0 +1,22 @@
+{
+  "contract": 1,
+  "record": "npm run record",
+  "make": {
+    "shots": false,
+    "demos": true,
+    "gifs": false
+  },
+  "zoom": false,
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "stories": [
+    "check"
+  ],
+  "demoFiles": [
+    "CONTRIBUTING.md",
+    "scripts",
+    "test"
+  ]
+}

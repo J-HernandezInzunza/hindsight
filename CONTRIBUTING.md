@@ -15,6 +15,8 @@ npm test
 | Command | Does |
 |---|---|
 | `npm test` | runs every `test/*.test.mjs` with `node --test` |
+| `npm run record:preview` | plays the website's demo in a Chrome window, on made-up sessions; saves nothing |
+| `npm run record` | films that demo (see [Demo videos](#demo-videos)) |
 | `npm run fixtures` | rebuilds `test/fixtures/` from `scripts/build-fixtures.mjs` |
 | `node src/cli.mjs serve [--no-open] [--session <id>] [--detach]` | starts the view on `127.0.0.1` (a random port) and opens it, on the given session; `--detach` returns once it's up and leaves it running. Stops after 15 minutes with no page open, or 12 hours |
 | `node src/cli.mjs json [--session <id> \| --search <query>]` | prints the data contract for your config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`) |
@@ -72,6 +74,29 @@ given call) says so in `SHOTS` in `scripts/screenshots.mjs`; add new shots there
 Chrome isn't found. For sharper copies elsewhere, `npm run screenshots -- --scale 2 --out <dir>` takes
 the same shots at twice the pixel density (3600×1800) into `<dir>`, leaving `docs/images` alone. CI
 warns on a pull request that changes `web/` without new images.
+
+### Demo videos
+
+The website's demos of hindsight are filmed here and finished in the `tools-showcase` repo, which adds the captions
+and the pointer. You need Chrome and ffmpeg (`brew install ffmpeg`).
+
+| Run | To | It saves |
+|---|---|---|
+| `npm run record:preview` | watch the demo in a window, at the pace it's filmed; its captions show in the terminal | nothing |
+| `npm run record` | film it in light and dark, in a Chrome you don't see, so you can keep working | `showcase/recorded/<story>/`, which git ignores |
+| `npm run showcase -- hindsight`, in `tools-showcase` | finish what you last recorded | the finished demo, in your copy of the site |
+
+A demo is a folder in `showcase/stories/`: `story.json` has its captions, and `play.mjs` what happens under each one.
+
+| To change | Edit | Then |
+|---|---|---|
+| a caption (up to 48 characters) | `showcase/stories/<story>/story.json` | finish |
+| what's clicked, or how long it stays on a page (`linger`) | `showcase/stories/<story>/play.mjs` | preview, record, finish |
+| the pace of every demo | `showcase/timing.mjs` | preview, record, finish |
+| what the made-up session says | `scripts/build-fixtures.mjs`, then `npm run fixtures` | preview, record, finish |
+
+Demos show the fixtures named `showcase-*` and `demo-*`, never your own sessions. Commit before you record: the live
+site won't show a film made with uncommitted changes, or of something hindsight hasn't released.
 
 ## CI
 
