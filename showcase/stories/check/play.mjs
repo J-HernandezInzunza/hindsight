@@ -14,6 +14,7 @@ export async function play({ scene, click, sees, linger, poster }) {
   await scene('session');
   await click('#detail [data-zin]'); // Zoom into its turns
   await sees('.zlist .efold', '3 earlier messages from Claude');
+  await sees('.vmap', 'Root session', 'The minimap has to stand beside the turns: widen `size` in showcase/stage.mjs.');
   await linger(read.page);
 
   await scene('earlier');

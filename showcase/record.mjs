@@ -11,7 +11,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { demoFixtures, isReady, ROOT, until, withChrome, withDemoSessions } from '../scripts/chrome.mjs';
 import { develop, filmSize, startFilming } from './film.mjs';
-import { cueSheet, setStage, size } from './stage.mjs';
+import { cueSheet, sessionListWidth, setStage, size } from './stage.mjs';
 import { timing } from './timing.mjs';
 
 const readJson = (file) => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
@@ -48,8 +48,11 @@ async function perform(id, address, { theme, film }) {
     await cdp('Page.enable');
     await cdp('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 0, mobile: false });
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'no-preference' }] });
-    // As for someone who already knows the double-click, so its hint doesn't come up over the map.
-    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('hindsight.zoomHint', '{"learned":true}')` });
+    // As for someone who has dragged the session list narrower, and who knows the double-click, so its hint doesn't come
+    // up over the map. The page keeps both in the browser.
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
+      localStorage.setItem('hindsight.railW', '${sessionListWidth}');
+      localStorage.setItem('hindsight.zoomHint', '{"learned":true}');` });
     await cdp('Page.navigate', { url: `${address}&session=${session}` });
     await until(() => isReady(js), 'hindsight to open');
     await js('document.fonts.ready.then(() => true)');

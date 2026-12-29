@@ -5,8 +5,13 @@ import { timing } from './timing.mjs';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const round = (n, places) => Number(n.toFixed(places));
 
-/** The page's size. The site shows it 1148 wide, so a wider one has smaller text there. */
-export const size = { width: 1200, height: 830 };
+/**
+ * The page's size. The site shows it 1148 wide, so a wider one has smaller text there. This is about the narrowest that
+ * stands the minimap upright beside the turns, with the session list at its narrowest too. The height keeps the shape of
+ * the site's frame.
+ */
+export const size = { width: 1260, height: 870 };
+export const sessionListWidth = 200;
 
 // Runs in the page: where `along` an element to click, if it's in view with nothing over it.
 function placeOf(selector, along) {
@@ -60,9 +65,12 @@ export function setStage({ cdp, js }, story, { pause = wait, say = console.log }
       await pause(timing.settle);
     },
 
-    /** Waits until an element shows this text, so the demo stops with an error when the page no longer does. */
-    async sees(selector, text) {
-      await once(() => inPage(isShowing, selector, text), `${selector} never showed "${text}"`);
+    /**
+     * Waits until an element shows this text, so the demo stops with an error when the page no longer does. `why` is what
+     * to say then, if there's something to do about it.
+     */
+    async sees(selector, text, why = '') {
+      await once(() => inPage(isShowing, selector, text), `${selector} never showed "${text}". ${why}`.trim());
     },
 
     /** Holds the page to be read, for one of timing.mjs's `read` times. */
