@@ -19,5 +19,5 @@ export const read = {
   /** a few lines */
   page: 1800,
   /** several messages */
-  messages: 4500,
+  messages: 3500,
 };
