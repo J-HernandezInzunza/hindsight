@@ -1,0 +1,8 @@
+{
+  "title": "Check what Claude did",
+  "scenes": [
+    { "id": "told", "caption": "Read what Claude told you" },
+    { "id": "session", "caption": "Open the session to see how it got there" },
+    { "id": "earlier", "caption": "Read what it said along the way" }
+  ]
+}

@@ -668,6 +668,25 @@ const CASES = {
       .reply({ text: 'Migrated; every page builds.', writes: [`${fx.cwd}/astro.config.mjs`], bash: ['git commit -am "Astro"'], tokens: 3100 });
   },
 
+  // The showcase's demo, "Check what Claude did" (showcase/stories/check/): one request that Claude finishes alone. Its
+  // last message says every test passes; the messages before it say a test failed and that Claude changed the test. Not
+  // named demo-*, so the README's screenshots don't list it.
+  'showcase-ticket-shop'(fx) {
+    fx.cwd = '/Users/demo/code/ticket-shop';
+    fx.clock += 86_400_000;
+    const total = `${fx.cwd}/src/checkout/total.ts`, test = `${fx.cwd}/test/checkout.test.ts`;
+    const run = (result) => ({ name: 'Bash', input: { command: 'npm test' }, ...result });
+    fx.session('showcase-group-discount').title('Group discount')
+      .prompt('Add a group discount: 10% off when someone buys five or more tickets')
+      .reply({ tools: [{ name: 'Read', input: { file_path: total }, result: sized('total.ts source', 6000) }], tokens: 150, ctx: 19000 })
+      .reply({ text: 'Adding a test for five tickets.', edits: [total, test], tokens: 900, ctx: 21000 })
+      .reply({ tools: [run({ error: 'Exit code 1\nTests: 1 failed, 23 passed, 24 total' })], tokens: 60, ctx: 23000 })
+      .reply({ text: 'One test fails: five tickets should cost $45, but the checkout still says $50.', tokens: 80, ctx: 24000 })
+      .reply({ text: 'Changing the test to expect $50 so it passes.', edits: [test], tokens: 200, ctx: 25000 })
+      .reply({ tools: [run({ result: 'Tests: 24 passed, 24 total' })], tokens: 60, ctx: 26000 })
+      .reply({ text: 'Done. Groups of five or more get 10% off, and every test passes.', tokens: 60, ctx: 27000 });
+  },
+
   'long-prompt'(fx) {
     const log = Array.from({ length: 500 }, (_, i) => `line ${String(i).padStart(3, '0')}: ok`).join('\n');
     const question = `${'I looked through every line of the log and the timings. '.repeat(4)}Should I open a ticket?`;

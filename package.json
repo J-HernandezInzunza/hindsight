@@ -14,6 +14,8 @@
   "scripts": {
     "test": "node --test",
     "fixtures": "node scripts/build-fixtures.mjs",
-    "screenshots": "node scripts/screenshots.mjs"
+    "screenshots": "node scripts/screenshots.mjs",
+    "record:preview": "node showcase/record.mjs --preview",
+    "record": "node showcase/record.mjs"
   }
 }

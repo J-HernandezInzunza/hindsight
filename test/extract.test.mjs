@@ -478,6 +478,19 @@ test('demo (README screenshots): parses cleanly; three attempts from one point, 
   for (const name of ['demo-api-gateway', 'demo-docs-site']) assert.deepEqual(open(name).index.warnings, []);
 });
 
+test('showcase demo: Claude says every test passes, and its earlier messages say how', () => {
+  const { index, session } = open('showcase-ticket-shop');
+  assert.deepEqual(index.warnings, []);
+  const [turn, ...rest] = session('showcase-group-discount').turns;
+  assert.deepEqual(rest, []);
+  assert.equal(turn.reply, 'Done. Groups of five or more get 10% off, and every test passes.');
+  assert.deepEqual(turn.earlier.map((m) => m.text), [
+    'Adding a test for five tickets.',
+    'One test fails: five tickets should cost $45, but the checkout still says $50.',
+    'Changing the test to expect $50 so it passes.',
+  ]);
+});
+
 test('rough-patches: tools by name, failed calls with why, stops and files read', () => {
   const { index, session } = open('rough-patches');
   assert.deepEqual(index.warnings, []);
