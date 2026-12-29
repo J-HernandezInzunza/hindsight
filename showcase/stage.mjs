@@ -28,6 +28,15 @@ function isShowing(selector, text) {
   return Boolean(el?.checkVisibility() && el.textContent.includes(text));
 }
 
+// Runs in the page too: whether each of these elements shows from its first line to its last.
+function areInView(selector) {
+  const els = [...document.querySelectorAll(selector)];
+  return els.length > 0 && els.every((el) => {
+    const { left, top, bottom } = el.getBoundingClientRect();
+    return [top + 6, bottom - 6].every((y) => el.contains(document.elementFromPoint(left + 12, y)));
+  });
+}
+
 /** The actions a story plays with, and the cues they note. */
 export function setStage({ cdp, js }, story, { pause = wait, say = console.log } = {}) {
   const cues = [];
@@ -71,6 +80,12 @@ export function setStage({ cdp, js }, story, { pause = wait, say = console.log }
      */
     async sees(selector, text, why = '') {
       await once(() => inPage(isShowing, selector, text), `${selector} never showed "${text}". ${why}`.trim());
+    },
+
+    /** Says so when something is cut off. The demo goes on, since you can judge how it looks. */
+    async fits(selector, name) {
+      if (await inPage(areInView, selector)) return;
+      say(`     Cut off: ${name}. Shorten the made-up session, or make \`size\` in showcase/stage.mjs taller.`);
     },
 
     /** Holds the page to be read, for one of timing.mjs's `read` times. */

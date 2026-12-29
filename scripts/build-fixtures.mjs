@@ -668,23 +668,31 @@ const CASES = {
       .reply({ text: 'Migrated; every page builds.', writes: [`${fx.cwd}/astro.config.mjs`], bash: ['git commit -am "Astro"'], tokens: 3100 });
   },
 
-  // The showcase's demo, "Check what Claude did" (showcase/stories/check/): one request that Claude finishes alone. Its
-  // last message says every test passes; the messages before it say a test failed and that Claude changed the test. Not
-  // named demo-*, so the README's screenshots don't list it.
+  // The showcase's demo, "Check what Claude did" (showcase/stories/check/): a request that Claude finishes alone. Its
+  // last message says every test passes; the messages before it say a test failed and that Claude changed the test. An
+  // earlier question with a fork gives the minimap something to branch to. The texts are short, a line each, so that the
+  // whole session fits the filmed window. Not named demo-*, so the README's screenshots don't list it.
   'showcase-ticket-shop'(fx) {
     fx.cwd = '/Users/demo/code/ticket-shop';
     fx.clock += 86_400_000;
     const total = `${fx.cwd}/src/checkout/total.ts`, test = `${fx.cwd}/test/checkout.test.ts`;
+    const read = (file, n) => ({ name: 'Read', input: { file_path: file }, result: sized('source', n) });
     const run = (result) => ({ name: 'Bash', input: { command: 'npm test' }, ...result });
-    fx.session('showcase-group-discount').title('Group discount')
-      .prompt('Add a group discount: 10% off when someone buys five or more tickets')
-      .reply({ tools: [{ name: 'Read', input: { file_path: total }, result: sized('total.ts source', 6000) }], tokens: 150, ctx: 19000 })
+    const main = fx.session('showcase-group-discount').title('Group discount')
+      .prompt('Where do we work out the total?')
+      .reply({ tools: [read(total, 6000)], tokens: 60, ctx: 18000 })
+      .reply({ text: 'In total.ts, each time the cart changes.', tokens: 40, ctx: 20000 });
+    // It changes no files, so its card stays plain beside the main one.
+    fork(main, 'showcase-promo-code', { at: main.cursor })
+      .prompt('Give groups a promo code')
+      .reply({ text: 'That needs a promo code box in the checkout first.', tokens: 120, ctx: 21000 });
+    main.prompt('Give groups of five or more 10% off')
       .reply({ text: 'Adding a test for five tickets.', edits: [total, test], tokens: 900, ctx: 21000 })
       .reply({ tools: [run({ error: 'Exit code 1\nTests: 1 failed, 23 passed, 24 total' })], tokens: 60, ctx: 23000 })
-      .reply({ text: 'One test fails: five tickets should cost $45, but the checkout still says $50.', tokens: 80, ctx: 24000 })
+      .reply({ text: 'One test fails: five tickets cost $50, not $45.', tokens: 80, ctx: 24000 })
       .reply({ text: 'Changing the test to expect $50 so it passes.', edits: [test], tokens: 200, ctx: 25000 })
       .reply({ tools: [run({ result: 'Tests: 24 passed, 24 total' })], tokens: 60, ctx: 26000 })
-      .reply({ text: 'Done. Groups of five or more get 10% off, and every test passes.', tokens: 60, ctx: 27000 });
+      .reply({ text: 'Groups get 10% off, and every test passes.', tokens: 60, ctx: 27000 });
   },
 
   'long-prompt'(fx) {

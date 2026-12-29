@@ -481,14 +481,16 @@ test('demo (README screenshots): parses cleanly; three attempts from one point, 
 test('showcase demo: Claude says every test passes, and its earlier messages say how', () => {
   const { index, session } = open('showcase-ticket-shop');
   assert.deepEqual(index.warnings, []);
-  const [turn, ...rest] = session('showcase-group-discount').turns;
-  assert.deepEqual(rest, []);
-  assert.equal(turn.reply, 'Done. Groups of five or more get 10% off, and every test passes.');
+  const [asked, turn] = session('showcase-group-discount').turns;
+  assert.deepEqual([asked.earlier ?? [], asked.files], [[], []]);
+  assert.equal(turn.reply, 'Groups get 10% off, and every test passes.');
   assert.deepEqual(turn.earlier.map((m) => m.text), [
     'Adding a test for five tickets.',
-    'One test fails: five tickets should cost $45, but the checkout still says $50.',
+    'One test fails: five tickets cost $50, not $45.',
     'Changing the test to expect $50 so it passes.',
   ]);
+  const promo = index.sessions.find((s) => s.id === 'showcase-promo-code');
+  assert.deepEqual([promo.parent.id, promo.parent.afterTurn, promo.totals.files], ['showcase-group-discount', 1, 0]);
 });
 
 test('rough-patches: tools by name, failed calls with why, stops and files read', () => {
