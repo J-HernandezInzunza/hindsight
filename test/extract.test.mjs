@@ -493,6 +493,19 @@ test('showcase demo: Claude says every test passes, and its earlier messages say
   assert.deepEqual([promo.parent.id, promo.parent.afterTurn, promo.totals.files], ['showcase-group-discount', 1, 0]);
 });
 
+test('showcase demo: two attempts at one bug, and only the second reaches a pull request', () => {
+  const { index, session } = open('showcase-seat-map');
+  assert.deepEqual(index.warnings, []);
+  const byId = Object.fromEntries(index.sessions.map((s) => [s.id, s]));
+  const [first, second] = [byId['showcase-seat-sold-twice'], byId['showcase-seat-hold']];
+  assert.deepEqual([second.parent.id, second.parent.afterTurn], [first.id, 1]);
+  assert.deepEqual([first.turnCount, first.totals.commits, first.totals.pushes], [3, 0, 0]);
+  assert.deepEqual([second.turnCount, second.totals.commits, second.totals.pushes], [2, 1, 1]);
+  assert.deepEqual(session(first.id).turns.map((t) => t.failed?.length ?? 0), [0, 1, 1]);
+  assert.equal(first.last.reply, 'The test still fails: someone can pay between the checks.');
+  assert.equal(second.last.reply, 'Pushed it and opened the pull request.');
+});
+
 test('rough-patches: tools by name, failed calls with why, stops and files read', () => {
   const { index, session } = open('rough-patches');
   assert.deepEqual(index.warnings, []);

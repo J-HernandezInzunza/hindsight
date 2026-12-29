@@ -1,0 +1,8 @@
+{
+  "title": "Find the attempt that worked",
+  "scenes": [
+    { "id": "stopped", "caption": "See where each attempt stopped" },
+    { "id": "beside", "caption": "Set the one that worked beside the first" },
+    { "id": "follow", "caption": "Follow it through to the pull request" }
+  ]
+}

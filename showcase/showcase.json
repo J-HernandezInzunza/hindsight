@@ -12,7 +12,8 @@
     "dark"
   ],
   "stories": [
-    "check"
+    "check",
+    "attempts"
   ],
   "demoFiles": [
     "CONTRIBUTING.md",
