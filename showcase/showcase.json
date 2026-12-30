@@ -14,7 +14,8 @@
   "stories": [
     "check",
     "attempts",
-    "rewind"
+    "rewind",
+    "context"
   ],
   "demoFiles": [
     "CONTRIBUTING.md",

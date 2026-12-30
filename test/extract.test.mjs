@@ -14,7 +14,7 @@ const t = (hhmm) => `2026-01-05T${hhmm}:00.000Z`;
 function open(name) {
   const configDir = path.join(FIXTURES, name);
   const x = createExtractor({ configDir, now: () => new Date(NOW) });
-  return { configDir, index: x.index(), session: (id) => x.session(id) };
+  return { configDir, index: x.index(), session: (id) => x.session(id), context: (id) => x.context(id) };
 }
 
 const zero = { commits: 0, pushes: 0, files: 0, outputTokens: 0, rewinds: 0, compactions: 0 };
@@ -518,6 +518,18 @@ test('showcase demo: a prompt rewound after three turns, and its new wording kep
   assert.deepEqual(turns.map((t) => [t.commits ?? 0, t.pushes ?? 0]), [[0, 0], [1, 0], [0, 0], [0, 1]]);
   assert.equal(turns[2].reply, '12 people, and none of them have paid.');
   assert.equal(turns[3].reply, 'Pushed it and opened the pull request.');
+});
+
+test('showcase demo: 60k before the first prompt, a log that more than doubles it, and a compaction that leaves the 60k', () => {
+  const { index, context } = open('showcase-failed-payments');
+  assert.deepEqual(index.warnings, []);
+  const { start, calls } = context('showcase-failed-payments');
+  assert.equal(Math.round(start.setup.total / 1000), 60);
+  assert.deepEqual(start.setup.parts.map((p) => p.label), ['browser', 'CLAUDE.md files', 'Built-in tools', 'Skills listing', 'System prompt']);
+  const [before, after] = [calls[5], calls[6]]; // the chart's 7th call has the log in it
+  assert.ok(after.total > 2 * before.total);
+  assert.equal(Math.round(after.added['tool:Read'] / 1000), 78);
+  assert.equal(calls[17].after, 'compaction');
 });
 
 test('rough-patches: tools by name, failed calls with why, stops and files read', () => {

@@ -42,17 +42,17 @@ const seen = (address) => ({ args: [...shared, `--window-size=${size.width},${si
 /** Plays a story from start to end. With film, it's filmed; what comes back is the film and its cues. */
 async function perform(id, address, { theme, film }) {
   const story = { id, ...readJson(`showcase/stories/${id}/story.json`) };
-  const { session, setUp, play } = await import(`./stories/${id}/play.mjs`);
+  const { session, remembered, setUp, play } = await import(`./stories/${id}/play.mjs`);
   return withChrome(film ? unseen : seen(address), async (tab) => {
     const { cdp, js } = tab;
     await cdp('Page.enable');
     await cdp('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 0, mobile: false });
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'no-preference' }] });
-    // As for someone who has dragged the session list narrower, and who knows the double-click, so its hint doesn't come
-    // up over the map. The page keeps both in the browser.
-    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
-      localStorage.setItem('hindsight.railW', '${sessionListWidth}');
-      localStorage.setItem('hindsight.zoomHint', '{"learned":true}');` });
+    // hindsight keeps these in the browser. As for someone who has dragged the session list narrower, and who knows the
+    // double-click, so its hint doesn't come up over the map. A story can add its own.
+    const kept = { railW: sessionListWidth, zoomHint: '{"learned":true}', ...remembered };
+    const keep = Object.entries(kept).map(([key, value]) => `localStorage.setItem('hindsight.${key}', '${value}');`);
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: keep.join('\n') });
     await cdp('Page.navigate', { url: `${address}&session=${session}` });
     await until(() => isReady(js), 'hindsight to open');
     await js('document.fonts.ready.then(() => true)');
