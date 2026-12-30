@@ -12,10 +12,12 @@
     "dark"
   ],
   "stories": [
-    "check"
+    "check",
+    "attempts"
   ],
   "demoFiles": [
     "CONTRIBUTING.md",
+    "docs/images",
     "scripts",
     "test"
   ]

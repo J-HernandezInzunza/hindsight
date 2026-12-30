@@ -15,8 +15,8 @@ npm test
 | Command | Does |
 |---|---|
 | `npm test` | runs every `test/*.test.mjs` with `node --test` |
-| `npm run record:preview` | plays the website's demo in a Chrome window, on made-up sessions; saves nothing |
-| `npm run record` | films that demo (see [Demo videos](#demo-videos)) |
+| `npm run record:preview` | plays the website's demos in a Chrome window, on made-up sessions; saves nothing |
+| `npm run record` | films those demos (see [Demo videos](#demo-videos)) |
 | `npm run fixtures` | rebuilds `test/fixtures/` from `scripts/build-fixtures.mjs` |
 | `node src/cli.mjs serve [--no-open] [--session <id>] [--detach]` | starts the view on `127.0.0.1` (a random port) and opens it, on the given session; `--detach` returns once it's up and leaves it running. Stops after 15 minutes with no page open, or 12 hours |
 | `node src/cli.mjs json [--session <id> \| --search <query>]` | prints the data contract for your config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`) |
@@ -82,18 +82,20 @@ and the pointer. You need Chrome and ffmpeg (`brew install ffmpeg`).
 
 | Run | To | It saves |
 |---|---|---|
-| `npm run record:preview` | watch the demo in a window, at the pace it's filmed; its captions show in the terminal | nothing |
-| `npm run record` | film it in light and dark, in a Chrome you don't see, so you can keep working | `showcase/recorded/<story>/`, which git ignores |
+| `npm run record:preview` | watch the demos in a window, at the pace they're filmed; their captions show in the terminal, and highlights don't show yet | nothing |
+| `npm run record` | film them in light and dark, in a Chrome you don't see, so you can keep working | `showcase/recorded/<story>/`, which git ignores |
 | `npm run showcase -- hindsight`, in `tools-showcase` | finish what you last recorded | the finished demo, in your copy of the site |
+
+Add a demo's name to run only that one, as in `npm run record:preview -- attempts`.
 
 A demo is a folder in `showcase/stories/`: `story.json` has its captions, and `play.mjs` what happens under each one.
 
 | To change | Edit | Then |
 |---|---|---|
 | a caption (up to 48 characters) | `showcase/stories/<story>/story.json` | finish |
-| what's clicked, or how long it stays on a page (`linger`) | `showcase/stories/<story>/play.mjs` | preview, record, finish |
-| the pace of every demo | `showcase/timing.mjs` | preview, record, finish |
-| what the made-up session says | `scripts/build-fixtures.mjs`, then `npm run fixtures` | preview, record, finish |
+| what's clicked, how long it stays on a page (`linger`), or the part a step lights up first (`highlight`) | `showcase/stories/<story>/play.mjs` | preview, record, finish |
+| the pace of every demo, or how far and how fast the map zooms | `showcase/timing.mjs` | preview, record, finish |
+| what the made-up sessions say | `scripts/build-fixtures.mjs`, then `npm run fixtures` | preview, record, finish |
 
 Demos show the fixtures named `showcase-*` and `demo-*`, never your own sessions. Commit before you record: the live
 site won't show a film made with uncommitted changes, or of something hindsight hasn't released.

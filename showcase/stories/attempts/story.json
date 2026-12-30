@@ -1,0 +1,11 @@
+{
+  "title": "Find the attempt that worked",
+  "scenes": [
+    { "id": "three", "caption": "Three tries at one bug, on one map" },
+    { "id": "first", "caption": "The first try still fails its test" },
+    { "id": "question", "caption": "One fork stops on a question" },
+    { "id": "worked", "caption": "The other opens a pull request" },
+    { "id": "winner", "caption": "See what the winner did differently" },
+    { "id": "turns", "caption": "And how it got there" }
+  ]
+}

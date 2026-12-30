@@ -42,7 +42,7 @@ const seen = (address) => ({ args: [...shared, `--window-size=${size.width},${si
 /** Plays a story from start to end. With film, it's filmed; what comes back is the film and its cues. */
 async function perform(id, address, { theme, film }) {
   const story = { id, ...readJson(`showcase/stories/${id}/story.json`) };
-  const { session, play } = await import(`./stories/${id}/play.mjs`);
+  const { session, setUp, play } = await import(`./stories/${id}/play.mjs`);
   return withChrome(film ? unseen : seen(address), async (tab) => {
     const { cdp, js } = tab;
     await cdp('Page.enable');
@@ -57,10 +57,11 @@ async function perform(id, address, { theme, film }) {
     await until(() => isReady(js), 'hindsight to open');
     await js('document.fonts.ready.then(() => true)');
     await pause(1000); // the loading screen's fade
+    const { actions, cues } = setStage(tab, story);
+    await setUp?.(actions);
 
     const stop = film && await startFilming(tab);
     await pause(timing.lead);
-    const { actions, cues } = setStage(tab, story);
     await play(actions);
     await pause(timing.tail);
     return film && { film: await stop(), cues };
