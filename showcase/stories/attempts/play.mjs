@@ -17,8 +17,7 @@ const edge = 0.97;
 export const setUp = ({ showWholeMap }) => showWholeMap();
 
 export async function play({ scene, click, sees, fits, linger, poster }) {
-  await scene('three');
-  await linger(read.line);
+  await scene('three', { highlight: '.lin' }); // the map
 
   await scene('first');
   await click(end(session), { along: edge, zoom: 'near' });
@@ -44,6 +43,8 @@ export async function play({ scene, click, sees, fits, linger, poster }) {
   await fits('#detail .fsplit .way', 'the first attempt and the winner side by side');
   await poster();
   await linger(read.messages);
+
+  await scene('turns');
   await click('#detail [data-zin]'); // Zoom into turns
   await sees('.zlist', 'Pushed it and opened the pull request.');
   await sees('.vmap', 'Fork, 1 deep', 'The minimap has to stand beside the turns: widen `size` in showcase/stage.mjs.');

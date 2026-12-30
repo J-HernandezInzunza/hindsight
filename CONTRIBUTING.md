@@ -82,7 +82,7 @@ and the pointer. You need Chrome and ffmpeg (`brew install ffmpeg`).
 
 | Run | To | It saves |
 |---|---|---|
-| `npm run record:preview` | watch the demos in a window, at the pace they're filmed; their captions show in the terminal | nothing |
+| `npm run record:preview` | watch the demos in a window, at the pace they're filmed; their captions show in the terminal, and highlights don't show yet | nothing |
 | `npm run record` | film them in light and dark, in a Chrome you don't see, so you can keep working | `showcase/recorded/<story>/`, which git ignores |
 | `npm run showcase -- hindsight`, in `tools-showcase` | finish what you last recorded | the finished demo, in your copy of the site |
 
@@ -93,7 +93,7 @@ A demo is a folder in `showcase/stories/`: `story.json` has its captions, and `p
 | To change | Edit | Then |
 |---|---|---|
 | a caption (up to 48 characters) | `showcase/stories/<story>/story.json` | finish |
-| what's clicked, or how long it stays on a page (`linger`) | `showcase/stories/<story>/play.mjs` | preview, record, finish |
+| what's clicked, how long it stays on a page (`linger`), or the part a step lights up first (`highlight`) | `showcase/stories/<story>/play.mjs` | preview, record, finish |
 | the pace of every demo, or how far and how fast the map zooms | `showcase/timing.mjs` | preview, record, finish |
 | what the made-up sessions say | `scripts/build-fixtures.mjs`, then `npm run fixtures` | preview, record, finish |
 

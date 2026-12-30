@@ -26,6 +26,13 @@ for (const id of readJson('../showcase/showcase.json').stories) {
   });
 }
 
+test('a caption can say which part of the page to light up first', async () => {
+  const map = { x: 0.2, y: 0.1, width: 0.5, height: 0.85 };
+  const { actions, cues } = setStage({ ...page, js: async () => map }, { id: 'any', scenes: [{ id: 'map', caption: 'One map' }] }, { pause: async () => {}, say: () => {} });
+  await actions.scene('map', { highlight: '.lin' });
+  assert.partialDeepStrictEqual(cues, [{ scene: 'map', highlight: map }]);
+});
+
 test('a film holds each picture until the next one', () => {
   const pictures = [{ at: 1000, data: 'a' }, { at: 1050, data: 'b' }, { at: 1055, data: 'c' }];
   assert.deepEqual([...frames({ pictures, start: 1000, end: 1200 })], ['a', 'a', 'c', 'c', 'c', 'c']);

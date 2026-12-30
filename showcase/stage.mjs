@@ -22,6 +22,15 @@ function placeOf(selector, along) {
   return el.contains(document.elementFromPoint(at.x, at.y)) ? at : null;
 }
 
+// Runs in the page too: an element's place and size, as fractions of the page's.
+function areaOf(selector) {
+  const el = document.querySelector(selector);
+  if (!el) return null;
+  const { left, top, width, height } = el.getBoundingClientRect();
+  const share = (n, of) => Number((n / of).toFixed(4));
+  return { x: share(left, innerWidth), y: share(top, innerHeight), width: share(width, innerWidth), height: share(height, innerHeight) };
+}
+
 // Runs in the page too.
 function isShowing(selector, text) {
   const el = document.querySelector(selector);
@@ -89,12 +98,15 @@ export function setStage({ cdp, js }, story, { pause = wait, say = console.log }
   }
 
   const actions = {
-    /** Lights up a caption. It goes before the step it's about, so a viewer reads what's coming and then sees it. */
-    async scene(id) {
+    /**
+     * Lights up a caption. It goes before the step it's about, so a viewer reads what's coming and then sees it. With
+     * `highlight`, the site shows that element alone for a moment before the rest of the app, to say where to look.
+     */
+    async scene(id, { highlight } = {}) {
       const i = story.scenes.findIndex((scene) => scene.id === id);
       if (i < 0) throw new Error(`${story.id}/story.json has no scene "${id}"`);
       say(`  ${i + 1}. ${story.scenes[i].caption}`);
-      cue({ scene: id });
+      cue({ scene: id, ...(highlight && { highlight: await once(() => inPage(areaOf, highlight), `${highlight} isn't there to be highlighted`) }) });
       await pause(timing.scene);
     },
 
