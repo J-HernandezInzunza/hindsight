@@ -1,0 +1,9 @@
+{
+  "title": "See what filled the context",
+  "scenes": [
+    { "id": "setup", "caption": "60k tokens were in before you typed a word" },
+    { "id": "log", "caption": "Then one log file more than doubled it" },
+    { "id": "compacted", "caption": "It ran out of room and had to compact" },
+    { "id": "still", "caption": "But all of that setup is still there" }
+  ]
+}

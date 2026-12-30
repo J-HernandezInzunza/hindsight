@@ -110,6 +110,13 @@ export function setStage({ cdp, js }, story, { pause = wait, say = console.log }
       await pause(timing.scene);
     },
 
+    /** For a story's `setUp`: clicks something before the film starts, so there's no pointer or cue for it. */
+    async open(selector) {
+      await once(() => inPage(placeOf, selector, 0.5), `${selector} isn't in view to be opened`);
+      await inPage((sel) => document.querySelector(sel).click(), selector);
+      await pause(timing.settle);
+    },
+
     /** Shows all of the map. In a story's `setUp`, the film starts on it. */
     async showWholeMap() {
       await inPage(moveMap, '.sizer', null, 0);

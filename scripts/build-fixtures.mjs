@@ -749,6 +749,69 @@ const CASES = {
       .reply({ text: 'Pushed it and opened the pull request.', bash: ['git push -u origin cart-emails', 'gh pr create --fill'], tokens: 120, ctx: 24000 });
   },
 
+  // The showcase's demo "See what filled the context" (showcase/stories/context/): 60k tokens loaded before the first prompt, a
+  // log of 78k, and a compaction that clears the conversation and leaves the 60k. hindsight shares out each call's total by
+  // the length of its texts, so they're all cut to a twentieth of their real length here.
+  'showcase-failed-payments'(fx) {
+    fx.cwd = '/Users/demo/code/ticket-shop';
+    fx.clock += 4 * 86_400_000;
+    const at = (f) => `${fx.cwd}/${f}`;
+    const long = (label, thousands) => sized(label, thousands * 200);
+    const file = (path, thousands, type = 'Project') => ({ path, type, content: long(path, thousands) });
+    const read = (path, thousands) => ({ name: 'Read', input: { file_path: at(path) }, result: long(path, thousands) });
+
+    const chat = fx.session('showcase-failed-payments').title('Failed payments')
+      .prompt('Some payments fail at checkout. Where do we handle them?')
+      .att('instructions', { files: [file(at('CLAUDE.md'), 9), file(at('.claude/rules/testing.md'), 4), file('~/.claude/CLAUDE.md', 3, 'User')] })
+      .att('skill_listing', { skillCount: 41, names: [], content: long('Skills you can use', 6), isInitial: true })
+      .shape('failed-payments', {
+        system: [{ type: 'text', text: long('You are Claude Code', 4) }],
+        tools: [
+          ...['Bash', 'Read', 'Edit', 'Write', 'Agent', 'WebFetch'].map((name) => toolDef(name, 2 * 200)),
+          ...Array.from({ length: 24 }, (_, i) => toolDef(`mcp__browser__tool_${i + 1}`, Math.round((22 * 200) / 24))),
+        ],
+      });
+
+    // Each call adds what came in since the one before: `adds` is that, in thousands of tokens.
+    let ctx = 60_400;
+    const call = (reply, adds = 0.3) => {
+      chat.reply({ shape: 'failed-payments', tokens: 80, ...reply, ctx });
+      ctx += Math.round(adds * 1000);
+    };
+    const reads = (path, thousands) => call({ tools: [read(path, thousands)] }, thousands + 0.1);
+
+    reads('src/checkout.ts', 3);
+    reads('src/payments.ts', 4);
+    reads('src/orders.ts', 2);
+    reads('src/bank.ts', 3);
+    call({ text: 'In payments.ts. When one fails, it goes in the log.' });
+
+    chat.prompt('Read the log and find out why');
+    reads('logs/payments.log', 78);
+    reads('src/retry.ts', 2);
+    reads('src/timeouts.ts', 1.5);
+    reads('src/config.ts', 2);
+    call({ text: 'The bank times out, and we never try again.' });
+
+    chat.prompt('Try again when that happens');
+    reads('test/retry.test.ts', 2);
+    reads('test/bank.test.ts', 2.5);
+    call({ edits: [at('src/retry.ts')], tokens: 900 }, 1.5);
+    call({ bash: ['npm test'] }, 1);
+    call({ edits: [at('src/bank.ts')], tokens: 700 }, 1.2);
+    call({ bash: ['npm test'] }, 1);
+    call({ text: 'It now tries three times before it gives up.' });
+    chat.compact({ trigger: 'auto', preTokens: ctx, postTokens: 65_000 });
+    ctx = 65_000;
+
+    chat.prompt('Tell the customer if it still fails');
+    reads('src/checkout.ts', 2);
+    reads('src/messages.ts', 1.5);
+    call({ edits: [at('src/checkout.ts')], tokens: 800 }, 1.2);
+    call({ bash: ['npm test'] }, 0.8);
+    call({ text: 'They now see a message, and can pay another way.' });
+  },
+
   'long-prompt'(fx) {
     const log = Array.from({ length: 500 }, (_, i) => `line ${String(i).padStart(3, '0')}: ok`).join('\n');
     const question = `${'I looked through every line of the log and the timings. '.repeat(4)}Should I open a ticket?`;
