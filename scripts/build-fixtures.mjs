@@ -749,7 +749,7 @@ const CASES = {
       .reply({ text: 'Pushed it and opened the pull request.', bash: ['git push -u origin cart-emails', 'gh pr create --fill'], tokens: 120, ctx: 24000 });
   },
 
-  // The showcase's demo "See what filled the context" (showcase/stories/context/): 60k tokens loaded before the first prompt, a
+  // The showcase's demo "See where your context went" (showcase/stories/context/): 60k tokens loaded before the first prompt, a
   // log of 78k, and a compaction that clears the conversation and leaves the 60k. hindsight shares out each call's total by
   // the length of its texts, so they're all cut to a twentieth of their real length here.
   'showcase-failed-payments'(fx) {

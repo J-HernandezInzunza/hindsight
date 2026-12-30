@@ -1,5 +1,5 @@
 {
-  "title": "See what filled the context",
+  "title": "See where your context went",
   "scenes": [
     { "id": "setup", "caption": "60k tokens were in before you typed a word" },
     { "id": "log", "caption": "Then one log file more than doubled it" },
