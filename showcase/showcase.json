@@ -13,7 +13,8 @@
   ],
   "stories": [
     "check",
-    "attempts"
+    "attempts",
+    "rewind"
   ],
   "demoFiles": [
     "CONTRIBUTING.md",

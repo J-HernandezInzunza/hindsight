@@ -507,6 +507,18 @@ test('showcase demo: three attempts at one bug, and only the last reaches a pull
   assert.equal(hold.last.reply, 'Pushed it and opened the pull request.');
 });
 
+test('showcase demo: a prompt rewound after two turns, and its new wording kept to a pull request', () => {
+  const { index, session } = open('showcase-cart-emails');
+  assert.deepEqual(index.warnings, []);
+  const { turns, rewinds } = session('showcase-cart-emails');
+  assert.deepEqual(rewinds.map((r) => [r.afterTurn, r.discarded.map((t) => t.prompt)]), [
+    [1, ['Email people who left tickets in their cart', 'No, not the people who already paid']],
+  ]);
+  assert.equal(turns[1].prompt, 'Email people who left tickets in their cart, but not if they paid');
+  assert.deepEqual(turns.map((t) => [t.commits ?? 0, t.pushes ?? 0]), [[0, 0], [1, 0], [0, 1]]);
+  assert.equal(turns[2].reply, 'Pushed it and opened the pull request.');
+});
+
 test('rough-patches: tools by name, failed calls with why, stops and files read', () => {
   const { index, session } = open('rough-patches');
   assert.deepEqual(index.warnings, []);
