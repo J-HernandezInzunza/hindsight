@@ -17,32 +17,37 @@ const edge = 0.97;
 export const setUp = ({ showWholeMap }) => showWholeMap();
 
 export async function play({ scene, click, sees, fits, linger, poster }) {
-  await scene('stopped');
+  await scene('three');
+  await linger(read.line);
+
+  await scene('first');
   await click(end(session), { along: edge, zoom: 'near' });
   await sees('#detail .exch', 'The test still fails');
   await fits(end(session), 'where the first attempt stopped');
   await linger(read.line);
+
+  await scene('question');
   await click(end(queue), { along: edge, zoom: 'near' });
   await sees('#detail .exch', 'Is that OK?');
   await fits(end(queue), 'where the first fork stopped');
   await linger(read.line);
+
+  await scene('worked');
   await click(end(hold), { along: edge, zoom: 'near' });
   await sees('#detail .exch', 'opened the pull request');
   await fits(end(hold), 'where the second fork stopped');
   await linger(read.line);
 
-  await scene('beside');
+  await scene('winner');
   await click(whole(hold), { along: edge, zoom: 'out' });
   await sees('#detail .fsplit', 'no commits');
-  await fits('#detail .fsplit .way', 'the two attempts side by side');
+  await fits('#detail .fsplit .way', 'the first attempt and the winner side by side');
   await poster();
   await linger(read.messages);
-
-  await scene('follow');
   await click('#detail [data-zin]'); // Zoom into turns
   await sees('.zlist', 'Pushed it and opened the pull request.');
   await sees('.vmap', 'Fork, 1 deep', 'The minimap has to stand beside the turns: widen `size` in showcase/stage.mjs.');
   await sees('.vmap .mhit[data-zoom]', 'Seat sold twice', 'The minimap has to branch: the made-up session needs all its attempts.');
-  await fits('.zlist .turn .reply', "the attempt's turns");
+  await fits('.zlist .turn .reply', "the winner's turns");
   await linger(read.messages);
 }

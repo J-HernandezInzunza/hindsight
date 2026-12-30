@@ -1,8 +1,10 @@
 {
   "title": "Find the attempt that worked",
   "scenes": [
-    { "id": "stopped", "caption": "See where each attempt stopped" },
-    { "id": "beside", "caption": "Set the one that worked beside the first" },
-    { "id": "follow", "caption": "Follow it through to the pull request" }
+    { "id": "three", "caption": "Three tries at one bug, on one map" },
+    { "id": "first", "caption": "The first try still fails its test" },
+    { "id": "question", "caption": "One fork stops on a question" },
+    { "id": "worked", "caption": "The other opens a pull request" },
+    { "id": "winner", "caption": "See what the winner did differently" }
   ]
 }
