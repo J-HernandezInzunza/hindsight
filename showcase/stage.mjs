@@ -1,6 +1,6 @@
 // What a story can do on the page. Each step happens at timing.mjs's pace and is noted in a cue sheet, which tells the
 // showcase site where the captions, the pointer and its clicks go. Nothing is drawn on the page itself.
-import { timing } from './timing.mjs';
+import { map, timing } from './timing.mjs';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const round = (n, places) => Number(n.toFixed(places));
@@ -37,6 +37,42 @@ function areInView(selector) {
   });
 }
 
+// Runs in the page too: zooms and scrolls hindsight's own map a little each frame, the way a trackpad does, until an element
+// is in its middle. Without a scale, until all of the map shows.
+function moveMap(selector, scale, ms) {
+  const view = document.querySelector('.lin');
+  const sizer = view.querySelector('.sizer');
+  const card = document.querySelector(selector);
+  const whole = { width: Number(sizer.dataset.w), height: Number(sizer.dataset.h) };
+  const scaleNow = () => Number(sizer.style.getPropertyValue('--sc'));
+
+  scale ??= Math.min(1, view.clientWidth / whole.width, view.clientHeight / whole.height);
+  // How far to scroll for the card's middle to be in the view's, without going past the map's edges
+  const scroll = (middle, room, length) => Math.max(0, Math.min(length * scale - room, middle * scale - room / 2));
+  const from = { scale: scaleNow(), left: view.scrollLeft, top: view.scrollTop };
+  const to = {
+    scale,
+    left: scroll(card.offsetLeft + card.offsetWidth / 2, view.clientWidth, whole.width),
+    top: scroll(card.offsetTop + card.offsetHeight / 2, view.clientHeight, whole.height),
+  };
+
+  return new Promise((resolve) => {
+    const start = performance.now();
+    const step = () => {
+      const done = ms ? Math.min(1, (performance.now() - start) / ms) : 1;
+      const eased = (1 - Math.cos(Math.PI * done)) / 2;
+      const now = (key) => from[key] + (to[key] - from[key]) * eased;
+      // hindsight scales its map on Ctrl and the wheel, which is also what a pinch sends.
+      view.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -100 * Math.log(now('scale') / scaleNow()), bubbles: true, cancelable: true }));
+      view.scrollLeft = now('left');
+      view.scrollTop = now('top');
+      if (done < 1) requestAnimationFrame(step);
+      else resolve(true);
+    };
+    step();
+  });
+}
+
 /** The actions a story plays with, and the cues they note. */
 export function setStage({ cdp, js }, story, { pause = wait, say = console.log } = {}) {
   const cues = [];
@@ -62,10 +98,22 @@ export function setStage({ cdp, js }, story, { pause = wait, say = console.log }
       await pause(timing.scene);
     },
 
-    /** Leaves the pointer the time to get there, then clicks. `along` is how far across the element: 0.5 is its middle. */
-    async click(selector, { along = 0.5 } = {}) {
+    /** Shows all of the map. In a story's `setUp`, the film starts on it. */
+    async showWholeMap() {
+      await inPage(moveMap, '.sizer', null, 0);
+    },
+
+    /**
+     * Leaves the pointer the time to get there, then clicks. `along` is how far across the element: 0.5 is its middle.
+     * With `zoom`, the map moves meanwhile: 'near' goes up close to the element, and 'out' shows all of the map.
+     */
+    async click(selector, { along = 0.5, zoom } = {}) {
+      if (zoom) {
+        await inPage(moveMap, selector, zoom === 'near' ? map.near : null, map.move);
+        await pause(Math.max(0, timing.glide - map.move));
+      }
       const at = await once(() => inPage(placeOf, selector, along), `${selector} isn't in view to be clicked`);
-      await pause(timing.glide);
+      if (!zoom) await pause(timing.glide);
       cue({ click: { x: round(at.x / size.width, 4), y: round(at.y / size.height, 4) } });
       const mouse = { ...at, button: 'left', clickCount: 1 };
       await cdp('Input.dispatchMouseEvent', { ...mouse, type: 'mouseMoved', button: 'none' });

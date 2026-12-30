@@ -1,25 +1,38 @@
-// Two attempts at one bug in a ticket shop: the first is still failing, and a fork of it reached a pull request.
-// The captions are in story.json, and the made-up session in scripts/build-fixtures.mjs ('showcase-seat-map').
+// Three attempts at one bug in a ticket shop: the first is still failing, one fork of it ended on a question, and the other
+// went on to a pull request. The captions are in story.json, and the made-up session in scripts/build-fixtures.mjs
+// ('showcase-seat-map').
 import { read } from '../../timing.mjs';
 
 /** The session the page opens on: the first attempt. */
 export const session = 'showcase-seat-sold-twice';
-const second = 'showcase-seat-hold';
+const queue = 'showcase-seat-queue';
+const hold = 'showcase-seat-hold'; // the one that worked
 
+const whole = (id) => `.seg.card[data-sel="${id}"]`;
+const end = (id) => `.seg.end[data-sel="${id}"]`; // its last card on the map
 // At a card's right edge, so the pointer isn't over its words.
-const edge = { along: 0.97 };
+const edge = 0.97;
+
+/** The film opens on all three attempts, which only fit zoomed out. */
+export const setUp = ({ showWholeMap }) => showWholeMap();
 
 export async function play({ scene, click, sees, fits, linger, poster }) {
   await scene('stopped');
-  await click(`.seg.end[data-sel="${session}"]`, edge); // its last card on the map
+  await click(end(session), { along: edge, zoom: 'near' });
   await sees('#detail .exch', 'The test still fails');
-  await linger(read.page);
-  await click(`.seg.end[data-sel="${second}"]`, edge);
+  await fits(end(session), 'where the first attempt stopped');
+  await linger(read.line);
+  await click(end(queue), { along: edge, zoom: 'near' });
+  await sees('#detail .exch', 'Is that OK?');
+  await fits(end(queue), 'where the first fork stopped');
+  await linger(read.line);
+  await click(end(hold), { along: edge, zoom: 'near' });
   await sees('#detail .exch', 'opened the pull request');
-  await linger(read.page);
+  await fits(end(hold), 'where the second fork stopped');
+  await linger(read.line);
 
   await scene('beside');
-  await click(`.seg.card[data-sel="${second}"]`, edge); // the whole attempt, not only its end
+  await click(whole(hold), { along: edge, zoom: 'out' });
   await sees('#detail .fsplit', 'no commits');
   await fits('#detail .fsplit .way', 'the two attempts side by side');
   await poster();
@@ -29,7 +42,7 @@ export async function play({ scene, click, sees, fits, linger, poster }) {
   await click('#detail [data-zin]'); // Zoom into turns
   await sees('.zlist', 'Pushed it and opened the pull request.');
   await sees('.vmap', 'Fork, 1 deep', 'The minimap has to stand beside the turns: widen `size` in showcase/stage.mjs.');
-  await sees('.vmap .mhit[data-zoom]', 'Seat sold twice', 'The minimap has to branch: the made-up session needs both attempts.');
-  await fits('.zlist .turn .reply', "the second attempt's turns");
+  await sees('.vmap .mhit[data-zoom]', 'Seat sold twice', 'The minimap has to branch: the made-up session needs all its attempts.');
+  await fits('.zlist .turn .reply', "the attempt's turns");
   await linger(read.messages);
 }

@@ -695,9 +695,9 @@ const CASES = {
       .reply({ text: 'Groups get 10% off, and every test passes.', tokens: 60, ctx: 27000 });
   },
 
-  // The showcase's demo "Find the attempt that worked" (showcase/stories/attempts/): one bug and two attempts at it. The
-  // first keeps failing its test, and a fork from the same point ends on a pull request. Two, since a third would need a
-  // wider window than the site can show at a readable size.
+  // The showcase's demo "Find the attempt that worked" (showcase/stories/attempts/): one bug and three attempts at it. The
+  // first keeps failing its test. Of two forks from the same point, one ends on a question, and the other goes on to a
+  // pull request.
   'showcase-seat-map'(fx) {
     fx.cwd = '/Users/demo/code/ticket-shop';
     fx.clock += 2 * 86_400_000;
@@ -708,15 +708,20 @@ const CASES = {
     const first = fx.session('showcase-seat-sold-twice').title('Seat sold twice')
       .prompt('Two people bought the same seat. Find out why.')
       .reply({ text: 'Both can pay before the first order is saved. I added a test that shows it.', writes: [test], tokens: 300, ctx: 21000 });
-    const second = fork(first, 'showcase-seat-hold', { at: first.cursor });
+    const queue = fork(first, 'showcase-seat-queue', { at: first.cursor });
+    const hold = fork(first, 'showcase-seat-hold', { at: first.cursor });
     first.prompt('Check the seat again before the payment')
       .reply({ text: 'Added the check, but the test still fails.', edits: [seats], tools: [fails], tokens: 400, ctx: 24000 });
-    second.prompt('Hold the seat while someone pays')
+    queue.prompt('Let one person pay at a time')
+      .reply({ text: 'The test passes, but everyone else has to wait. Is that OK?', edits: [seats], tools: [passes], tokens: 400, ctx: 24000 });
+    hold.prompt('Hold the seat while someone pays')
       .reply({ text: 'A seat is now held for 10 minutes, and the test passes.', edits: [seats], tools: [passes], bash: ['git commit -am "Hold a seat during payment"'], tokens: 500, ctx: 25000 });
     first.prompt('Check it after the payment too')
       .reply({ text: 'The test still fails: someone can pay between the checks.', edits: [seats], tools: [fails], tokens: 300, ctx: 27000 });
-    second.prompt('Push it and open a pull request')
-      .reply({ text: 'Pushed it and opened the pull request.', bash: ['git push -u origin hold-seat', 'gh pr create --fill'], tokens: 120, ctx: 26000 });
+    hold.prompt("Free it again if they don't pay")
+      .reply({ text: 'The seat is back on sale after 10 minutes.', edits: [seats, test], tools: [passes], bash: ['git commit -am "Free a held seat"'], tokens: 400, ctx: 27000 });
+    hold.prompt('Push it and open a pull request')
+      .reply({ text: 'Pushed it and opened the pull request.', bash: ['git push -u origin hold-seat', 'gh pr create --fill'], tokens: 120, ctx: 28000 });
   },
 
   'long-prompt'(fx) {

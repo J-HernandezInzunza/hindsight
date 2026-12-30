@@ -94,7 +94,7 @@ A demo is a folder in `showcase/stories/`: `story.json` has its captions, and `p
 |---|---|---|
 | a caption (up to 48 characters) | `showcase/stories/<story>/story.json` | finish |
 | what's clicked, or how long it stays on a page (`linger`) | `showcase/stories/<story>/play.mjs` | preview, record, finish |
-| the pace of every demo | `showcase/timing.mjs` | preview, record, finish |
+| the pace of every demo, or how far and how fast the map zooms | `showcase/timing.mjs` | preview, record, finish |
 | what the made-up sessions say | `scripts/build-fixtures.mjs`, then `npm run fixtures` | preview, record, finish |
 
 Demos show the fixtures named `showcase-*` and `demo-*`, never your own sessions. Commit before you record: the live
