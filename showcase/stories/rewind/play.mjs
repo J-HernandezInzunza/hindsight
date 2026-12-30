@@ -1,4 +1,4 @@
-// A prompt that went wrong, rewound and asked again with a few more words. The captions are in story.json, and the made-up
+// A prompt that went wrong, rewound and asked again with a few more words, which got there. The captions are in story.json, and the made-up
 // session in scripts/build-fixtures.mjs ('showcase-cart-emails').
 import { read } from '../../timing.mjs';
 
@@ -8,7 +8,7 @@ export const session = 'showcase-cart-emails';
 export async function play({ scene, click, sees, fits, linger, poster }) {
   await scene('back');
   await click('#detail [data-zin]'); // Zoom into turns
-  await sees('.zlist .rwbox', '2 turns discarded');
+  await sees('.zlist .rwbox', '3 turns discarded');
   await sees('.vmap', 'Root session', 'The minimap has to stand beside the turns: widen `size` in showcase/stage.mjs.');
   await linger(read.page);
 
@@ -21,8 +21,8 @@ export async function play({ scene, click, sees, fits, linger, poster }) {
   await linger(read.messages);
 
   await scene('kept');
-  await click('.cmp [data-cmp-open][data-turn="3"]'); // the kept try's last turn: it opens among the others
+  await click('.cmp [data-cmp-open][data-turn="4"]'); // the kept try's last turn: it opens among the others
   await sees('#detail .exch', 'opened the pull request');
-  await fits('.zlist .turn[data-turn="3"] .reply', "Claude's last reply");
-  await linger(read.page);
+  await fits('#t-2 .bubble, #t-3 .bubble, #t-4 .bubble', "the kept try's turns");
+  await linger(read.messages);
 }

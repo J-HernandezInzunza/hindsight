@@ -3,6 +3,6 @@
   "scenes": [
     { "id": "back", "caption": "Your first try went wrong, so you went back" },
     { "id": "changed", "caption": "See what you changed in the prompt" },
-    { "id": "kept", "caption": "The new wording led to a pull request" }
+    { "id": "kept", "caption": "That one change got you the result you wanted" }
   ]
 }

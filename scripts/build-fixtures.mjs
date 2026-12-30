@@ -724,8 +724,8 @@ const CASES = {
       .reply({ text: 'Pushed it and opened the pull request.', bash: ['git push -u origin hold-seat', 'gh pr create --fill'], tokens: 120, ctx: 28000 });
   },
 
-  // The showcase's demo "Compare a rewound prompt" (showcase/stories/rewind/): a request that also reached the wrong people,
-  // rewound, and asked again with who to leave out.
+  // The showcase's demo "Compare a rewound prompt" (showcase/stories/rewind/): a request that went from reaching the wrong
+  // people to reaching no one, rewound, and asked again with who to leave out.
   'showcase-cart-emails'(fx) {
     fx.cwd = '/Users/demo/code/ticket-shop';
     fx.clock += 3 * 86_400_000;
@@ -737,12 +737,16 @@ const CASES = {
     chat.prompt('Email people who left tickets in their cart')
       .reply({ text: 'Everyone with tickets in their cart now gets an email.', edits: [emails], tokens: 300, ctx: 22000 })
       .prompt('No, not the people who already paid')
-      .reply({ text: 'Paid orders stay in the cart for a day, so they got one too.', tokens: 80, ctx: 23000 })
+      .reply({ text: 'Now it skips anyone who has an order.', edits: [emails], tokens: 200, ctx: 23000 })
+      .prompt('Now nobody is getting one')
+      .reply({ text: 'Everyone with a cart has an order, so it skips them all.', tokens: 100, ctx: 24000 })
       .rewind(asked);
     chat.prompt('Email people who left tickets in their cart, but not if they paid')
-      .reply({ text: 'Only people who left without paying get an email.', edits: [emails], bash: ['git commit -am "Email unpaid carts"'], tokens: 300, ctx: 22000 })
-      .prompt('Push it and open a pull request')
-      .reply({ text: 'Pushed it and opened the pull request.', bash: ['git push -u origin cart-emails', 'gh pr create --fill'], tokens: 120, ctx: 23000 });
+      .reply({ text: 'It emails people whose order is still unpaid.', edits: [emails], bash: ['git commit -am "Email unpaid carts"'], tokens: 300, ctx: 22000 })
+      .prompt('Show me who would get one today')
+      .reply({ text: '12 people, and none of them have paid.', bash: ['npm run emails -- --dry-run'], tokens: 40, ctx: 23000 })
+      .prompt('This looks great, push it and open a pull request')
+      .reply({ text: 'Pushed it and opened the pull request.', bash: ['git push -u origin cart-emails', 'gh pr create --fill'], tokens: 120, ctx: 24000 });
   },
 
   'long-prompt'(fx) {
